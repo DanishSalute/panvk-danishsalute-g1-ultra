@@ -1,4 +1,4 @@
-# PanVK for Mali-G1-Ultra (unofficial)
+# PanVK DanishSalute for Mali-G1-Ultra (unofficial)
 
 A custom Vulkan driver for running PC games on Android phones with the **Mali-G1-Ultra** GPU, such as the Oppo Find X9. No root needed.
 
@@ -50,7 +50,7 @@ To undo it, select another driver. Your system driver is not changed. If the scr
 
 ## Reporting results
 
-[Open an issue](https://github.com/DanishSalute/panvk-mali-g1-ultra/issues/new), for games that work as well as games that don't. Please include:
+[Open an issue](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/new), for games that work as well as games that don't. Please include:
 
 - Phone model, GPU and Android version
 - App and version, for example GameNative 1.4.2

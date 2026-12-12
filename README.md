@@ -50,14 +50,14 @@ To undo it, select another driver. Your system driver is not changed. If the scr
 
 ## Reporting results
 
-Please include:
+[Open an issue](https://github.com/DanishSalute/panvk-mali-g1-ultra/issues/new), for games that work as well as games that don't. Please include:
 
 - Phone model, GPU and Android version
 - App and version, for example GameNative 1.4.2
 - Game, graphics settings, and DXVK version
 - What happened, with a screenshot if something looks wrong
 
-If the Issues tab is open on this page, post it there. Otherwise, tell the person who shared this link. Logs can contain account details, so check them before posting.
+Logs can contain account details, so check them before posting.
 
 ## Credits
 

@@ -1,0 +1,42 @@
+# How we work on the driver
+
+[ROADMAP.md](ROADMAP.md) says what is left. This page says how one piece of it gets done.
+
+## Rules
+
+1. **One goal at a time.** Take the next unfinished goal of the lowest unfinished milestone. A crash or wrong picture comes before speed.
+2. **Reproduce it in a small test first.** The test runs from a command line in seconds. Always run it on a driver that works too, so a broken test shows up.
+3. **Measure before guessing.** After two wrong guesses, stop and collect data: counters (`tools/gpucount`), logs, or a comparison with the stock driver.
+4. **One change, one patch, one commit.** To undo it, revert the commit and build again.
+5. **The gate decides, not us.** Nobody opens a game with a driver that has not passed `driver/check.sh`.
+6. **Done needs proof.** A goal is finished when a test, a tag or a recorded result shows it.
+
+## One round
+
+| Step | What happens | Result |
+|---|---|---|
+| 1. Pick | Take the goal, mark it `doing` in `progress/milestones.json` | one clear target |
+| 2. Reproduce | Write or extend a test in `tools/` | it fails on ours, passes on a good driver |
+| 3. Fix | Add one patch in `driver/patches/` | the test passes |
+| 4. Check | `driver/check.sh kraid 0.1.0-dev4` | PASS, or back to step 3 |
+| 5. Save | Commit the patch, commit the test, tag the build, push | can be undone |
+| 6. Try it | Run the benchmark game, record the result | real numbers |
+| 7. Update | Mark the goal `done` with its proof, run `python progress/build.py`, commit | the chart moves |
+
+## The gate
+
+`driver/check.sh` builds and packs the driver, then tests exactly what is inside the package on the phone:
+
+- screen buffers: frames are handed back, and every pixel is right in an uncompressed image
+- frame pacing: a game-like loop of 200 frames. It reports the times, it does not judge them yet
+- vktest: all 108 checks. Any check that passed before and fails now stops the driver
+
+Known gap: v0.1.0-dev3 passes the gate and still shows artifacts and stalls in a real game. Compressed screen images are not checked
+yet. Closing this gap is part of M2.
+
+It takes about 2 minutes and shows nothing on the phone's screen.
+Set `NDK` to your Android NDK folder first. `SWITCH=PAN_USE_KRAID=all` tests with the new shader compiler.
+
+## Versions
+
+Development builds (`-dev`) can break. A `-beta` needs M1 to M3 finished. v0.1.0 needs all six milestones.

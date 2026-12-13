@@ -11,5 +11,6 @@ void main() {
   if (MODE == 4) r += u.v[0] + u.v[7] * u.v[12] + u.v[20] * u.v[33] + u.v[41] * u.v[50] + u.v[63];        // constants
   if (MODE == 5 && texture(t[0], uv).x < 0.3) discard;                                         // alpha test
   if (MODE == 6) { r += texture(t[0], uv); o1 = r.yzwx; o2 = r.zwxy; o3 = r.wxyz; }            // four images at once
+  if (MODE == 7) { mediump vec4 h = c; for (int i = 0; i < 24; i++) h = h * h.yzwx + vec4(0.1, 0.2, 0.3, 0.4); r = h; } // arithmetic again, half precision is enough
   o0 = fract(r) * 0.0079; // two steps of 255, so 60 layers add up without reaching white
 }

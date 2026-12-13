@@ -1,0 +1,25 @@
+#!/bin/bash
+# The gate every driver goes through before anyone opens a game with it. Takes about 2 minutes, needs the phone on USB
+# and the vktest app installed. Opens nothing on the phone's screen.
+# usage: driver/check.sh <variant> <version, for example 0.1.0-dev4>
+# Builds, packs, tests exactly what is inside the package, and compares with progress/vktest.txt.
+# Passes only if the screen tests pass and no vktest check that passed before fails now.
+# On a pass it updates progress/vktest.txt and copies the package to the phone's Downloads.
+set -uo pipefail
+export MSYS_NO_PATHCONV=1; cd "$(dirname "$0")/.." || exit 1
+V=$1; VER=$2; T=/data/local/tmp/vkt; R=$(pwd -W 2>/dev/null || pwd); O="$R/driver/out"; NDK=${NDK:?set NDK to your Android NDK folder}; SWITCH=${SWITCH:-A=1}
+fail() { echo "STOP: $1"; exit 1; }
+bash driver/all.sh "$V" | grep -E 'exit|applied|ours|error' ; [ "${PIPESTATUS[0]}" = 0 ] || fail "the build failed, see driver/out/build-$V.log"
+python driver/package.py "$V" "$VER" "$NDK" || fail "packing failed"
+Z="$O/panvk_danishsalute_v${VER}_mali-g1.adpkg.zip"; rm -rf "$O/check"; mkdir -p "$O/check"; unzip -q "$Z" -d "$O/check" || fail "cannot open the package"
+C=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/clang* | grep -E '/clang(\.exe)?$' | head -1)
+for t in anbtest swaptest; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
+adb shell "rm -rf $T/check; mkdir -p $T/check"; adb push "$O/check/libvulkan_g1real.so" "$O/check/libvulkan_panfrost.so" "$R/tools/vksuite.sh" $T/check/ > /dev/null || fail "is the phone connected?"
+adb shell "setprop debug.g1.mask ''; setprop debug.g1.env ''; chmod 755 $T/anbtest $T/swaptest"; E=$(echo "$SWITCH" | tr ';' ' ')
+echo "== screen buffers"; S=$(adb shell "cd $T; $E timeout 60 ./anbtest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r'); echo "$S" | tail -3; [ "$(echo "$S" | tail -1)" = OK ] || fail "screen buffers"
+echo "== frame pacing"; S=$(adb shell "cd $T; $E timeout 60 ./swaptest $T/check/libvulkan_panfrost.so 200 40 2>/dev/null" | tr -d '\r'); echo "$S"; echo "$S" | grep -q 'average' || fail "frame pacing"
+echo "== vktest"; adb shell "sh $T/check/vksuite.sh check check '$SWITCH' > /dev/null; cat $T/suite_check.txt" | tr -d '\r' | awk '{print $1, $2}' > "$O/check/vktest.txt"
+awk 'NR==FNR{old[$1]=$2; next} {now[$1]=$2; c[$2]++} END {for (r in c) printf "%s %d  ", r, c[r]; print ""; for (n in old) if (old[n]=="pass" && now[n]!="pass") {print "WORSE " n " " now[n]; bad=1} else if (old[n]!="pass" && now[n]=="pass") print "FIXED " n; exit bad}' progress/vktest.txt "$O/check/vktest.txt" || fail "checks that passed before fail now"
+cp "$O/check/vktest.txt" progress/vktest.txt; python progress/build.py
+F=/storage/emulated/0/Download/$(basename "$Z"); adb push "$Z" "$F" > /dev/null; adb shell "content call --uri content://media --method scan_file --arg '$F'" > /dev/null
+echo "PASS v$VER, package is in the phone's Downloads"

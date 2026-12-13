@@ -1,5 +1,6 @@
 [
-  {"v": "v0.1.0-dev14", "date": "2026-12-14", "what": "Textures take far less memory. Each one with smaller versions of itself wasted about half a megabyte, up to 27 times its real size", "state": "Newest build. Passes our tests, not yet tried in a game"},
+  {"v": "v0.1.0-dev15", "date": "2026-12-14", "what": "Uncompressed textures take less memory too, up to half. Almost every kind of image now needs about as much as on the phone's own driver", "state": "Newest build. Passes our tests, not yet tried in a game"},
+  {"v": "v0.1.0-dev14", "date": "2026-12-14", "what": "Textures take far less memory. Each one with smaller versions of itself wasted about half a megabyte, up to 27 times its real size", "state": "Passes our tests"},
   {"v": "v0.1.0-dev13", "date": "2026-12-14", "what": "Triangles that end up hidden cost much less. A 3D game went from 45 to 48 fps on average, and its slowest frames got shorter", "state": "Fastest build in the benchmark so far"},
   {"v": "v0.1.0-dev12", "date": "2026-12-14", "what": "Full screen games are no longer grey, and nobody has to change a phone setting for it", "state": "Two test games look right. One stress check fails at random, in older builds too"},
   {"v": "v0.1.0-dev11", "date": "2026-12-14", "what": "Big vertex shaders no longer run out of registers. The slow scenes of a 3D game went from 22, 26 and 23 fps to 36, 40 and 42, and coloured dots on the screen are gone", "state": "Faster than g1fix2 on average"},

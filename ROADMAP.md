@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**31% overall** for v0.1.0-dev14: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**33% overall** for v0.1.0-dev15: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
@@ -16,7 +16,7 @@
 | M3 Pass the driver tests | 93% (100 of 107) | Every vktest check the GPU supports passes. |
 | M4 Keep the GPU busy | 40% (2 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
 | M5 Speed up the vertex stage | 20% (1 of 5) | Vertex work costs no more than on the stock driver. |
-| M6 Use less memory | 25% (1 of 4) | Games fit in memory, and each frame moves no more data than on the stock driver. |
+| M6 Use less memory | 50% (2 of 4) | Games fit in memory, and each frame moves no more data than on the stock driver. |
 | M7 Speed up pixels and shaders | 0% (0 of 5) | Pixel work costs no more than on the stock driver. |
 | M8 Cut the CPU cost | 0% (0 of 3) | The driver leaves the processor to the game. It matters most for PC games. |
 | M9 Smooth frames | 0% (0 of 3) | The benchmark game holds 60 fps, and the slow frames are hard to notice. |
@@ -90,13 +90,13 @@ Vertex work costs no more than on the stock driver.
 | Deferred vertex shading covers 90% of triangles (0%, stock 96%) | To do |  |
 | Vertex stage at 4 M cycles per frame | To do |  |
 
-## M6 Use less memory: 25%
+## M6 Use less memory: 50%
 
 Games fit in memory, and each frame moves no more data than on the stock driver.
 
 | Goal | Status | Proof |
 |---|---|---|
-| PC textures use no more than 1.5 times their PC memory | To do |  |
+| PC textures use no more than 1.5 times their PC memory | Done | tools/memtest.c: at most 1.08 times with v0.1.0-dev15 |
 | The tiler recovers when its memory runs out, instead of crashing the GPU | In progress |  |
 | Screen images are compressed, without artifacts | Done | patch 0003, tools/imagetest.c |
 | At most 330 MB moved per frame in the benchmark game (427 MB, stock 326 MB) | To do |  |

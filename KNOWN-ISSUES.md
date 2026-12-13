@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev14, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev15, 2026-12-14. Remove an entry when its check passes.
 
 ## 1. The GPU is lost when geometry memory runs out
 
@@ -40,8 +40,8 @@ What still needs fixing, most important first. State of v0.1.0-dev14, 2026-12-14
 - **Frame drops:** with v0.1.0-dev13 and a phone left alone, passes 0 to 3 of the benchmark had 4 slow frames in 38 seconds, none above 31 ms. Stock has
   none. Pass 4, played for its full 40 seconds, is the bad one: 34 fps on average, with frames of 212 and 293 ms. Android reports memory pressure
   and closes other apps at that time, so memory use is the main suspect. v0.1.0-dev14 saves about 500 KiB for
-  each ASTC or ETC2 texture with mipmaps (patch 0028), the effect in the game is still to measure. Next: small RGBA8 textures, 804 KiB for
-  256x256 where stock needs 354.
+  each ASTC or ETC2 texture with mipmaps (patch 0028), the effect in the game is still to measure. v0.1.0-dev15 does the same for
+  uncompressed textures (patch 0029). `tools/memtest` now shows about the same sizes as stock for almost every kind of image.
 - Ruled out as causes of the drops by reading the code and with small tests: converting PC textures (already batched, no extra waits), and starting
   work without telling the kernel. Freezes of about 104 ms in `tools/stalltest.sh` come from two busy programs taking turns on the GPU.
 - **Where pixel work is slow,** measured with `tools/pixeltest`, 120 full screen layers, stock against v0.1.0-dev12. Arithmetic, blending and four

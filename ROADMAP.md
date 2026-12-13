@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**27% overall** for v0.1.0-dev5: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**27% overall** for v0.1.0-dev6: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
@@ -62,8 +62,8 @@ Every vktest check the GPU supports passes.
 | `bc.bc1_decode` | To do | result: fail |
 | `bc.bc3_decode` | To do | result: fail |
 | `compat.nested_map` | To do | result: fail |
-| `core.mrt_partial_kill` | To do | result: fail |
 | `mem.image_padding` | To do | result: warn |
+| `perf.tess_small_draw_cost` | To do | result: warn |
 | `compat.texel_buffer_type_punning` | To do | result: warn |
 | `core.null_combined_image_sampler` | To do | result: fail |
 | `stress.vp_index_draw_memory` | To do | result: fail |

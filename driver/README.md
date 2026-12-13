@@ -58,6 +58,23 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 
 - 0006: use one shared queue group on v14, now that it works. `PANVK_KBASE_TILER_IR=0` brings the old layout back.
 
+- 0007: room for pushed combined image/samplers. Pushing more than 16 overwrote other memory. Crashed an emulator in v0.1.0-dev5.
+
+- 0008: render passes give their geometry memory back. 0006 armed the out-of-memory handler but missed this half, so v0.1.0-dev5 lost the
+  GPU in scenes with many triangles. Test: `../tools/drawtest.c`.
+
+- 0009: stop replacing the geometry memory every few frames. Not needed since 0008, and slow.
+
+- 0010: hand work to the GPU when the command ring is full, instead of waiting for it forever.
+
+- 0011: keep earlier colours under a draw that does not write all of its images. They turned black before.
+
+`tools/drawtest.c`, 1.8 million triangles per frame in two passes: about 109 ms per frame with v0.1.0-dev5, 11 ms with v0.1.0-dev6 and
+with g1fix2.
+
+BC textures: the GPU cannot read them, so the base stores them as ETC2, which keeps them small but changes some colours slightly. That is why
+the checks `bc.bc1_decode` and `bc.bc3_decode` fail. `PANVK_BC_MODE=exact PANVK_BC_AFRC=0` gives exact BC1 colours and needs more memory.
+
 ## Solved: stalls of up to 1.3 seconds
 
 In a game, presenting waited for our frame fence while the GPU was idle. The base used a separate kernel queue group for each GPU queue
@@ -71,7 +88,7 @@ Four runs each of `swaptest` (200 frames, 40 clears per frame) with g1fix2 as th
 | one shared group (v0.1.0-dev5) | 1.3 to 2.4 ms | 103 ms |
 | g1fix2 | 6.1 to 7.5 ms | 303 ms |
 
-The stalls have not been measured in a game yet: v0.1.0-dev5 crashed there with VK_ERROR_DEVICE_LOST after 86 seconds. Cause not known yet.
+The stalls have not been measured in a game yet.
 
 ## Versions
 
@@ -80,4 +97,5 @@ The stalls have not been measured in a game yet: v0.1.0-dev5 crashed there with 
 | v0.1.0-dev2 | patch 0001 | crashes when an app shows its first frame, do not use |
 | v0.1.0-dev3 | patch 0002 | starts and draws a 3D game, but with artifacts and stalls. Not usable yet |
 | v0.1.0-dev4 | patch 0003 | clean picture in a 3D game, but stalls of up to 1.3 seconds. Not usable yet |
-| v0.1.0-dev5 | patches 0004 to 0006 | passes the gate, long stalls gone in the stall test, but a 3D game lost the GPU (VK_ERROR_DEVICE_LOST) after 86 seconds. Not usable yet |
+| v0.1.0-dev5 | patches 0004 to 0006 | passes the gate, long stalls gone in the stall test, but a 3D game lost the GPU (VK_ERROR_DEVICE_LOST) after 86 seconds. Do not use |
+| v0.1.0-dev6 | patches 0007 to 0011 | passes the gate, the known GPU losses no longer happen in tests, not yet run in a game |

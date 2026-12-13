@@ -1,6 +1,8 @@
 // Runs a swapchain-like loop without an app: 3 Android screen buffers, each frame waits for the fence that buffer was
 // last handed back with, and nothing waits on the CPU except for frames more than 2 old. Finds fence stalls.
-// usage: swaptest <driver .so> [frames] [clears per frame]
+// usage: swaptest <driver .so> [frames] [clears per frame] [submits per frame] [CPU pause in ms]
+// With more than one submit, the frame is split into a chain of submits joined by semaphores, each mixing compute work
+// (buffer fills) with drawing. The pause lets the GPU run dry between frames, as games do. Finds lost wake-ups.
 #include <android/hardware_buffer.h>
 #include <dlfcn.h>
 #include <stdio.h>
@@ -14,7 +16,7 @@ typedef struct { VkStructureType sType; const void *pNext; const handle_t *handl
 static double ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
 #define CHECK(x) do { int r_ = (x); if (r_) { printf("%s = %d\n", #x, r_); return 1; } } while (0)
 int main(int c, char **v) {
-  setvbuf(stdout, 0, _IONBF, 0); int frames = c > 2 ? atoi(v[2]) : 120, clears = c > 3 ? atoi(v[3]) : 40;
+  setvbuf(stdout, 0, _IONBF, 0); int frames = c > 2 ? atoi(v[2]) : 120, clears = c > 3 ? atoi(v[3]) : 40, subs = c > 4 ? atoi(v[4]) : 1, pause = c > 5 ? atoi(v[5]) : 0;
   void *h = dlopen(v[1], RTLD_NOW); if (!h) { puts(dlerror()); return 1; }
   PFN_vkGetInstanceProcAddr gi = (void *)dlsym(h, "vk_icdGetInstanceProcAddr");
   const handle_t *(*get)(AHardwareBuffer *) = (void *)dlsym(dlopen("libnativewindow.so", RTLD_NOW), "AHardwareBuffer_getNativeHandle");
@@ -26,7 +28,7 @@ int main(int c, char **v) {
   CHECK(((PFN_vkCreateDevice)gi(in, "vkCreateDevice"))(p, &di, 0, &d));
   PFN_vkGetDeviceProcAddr gd = (void *)gi(in, "vkGetDeviceProcAddr");
 #define D(n) PFN_##n n = (PFN_##n)gd(d, #n)
-  D(vkCreateImage); D(vkGetDeviceQueue); D(vkCreateCommandPool); D(vkAllocateCommandBuffers); D(vkBeginCommandBuffer); D(vkEndCommandBuffer); D(vkCmdPipelineBarrier); D(vkCmdClearColorImage); D(vkQueueSubmit); D(vkCreateSemaphore); D(vkCreateFence); D(vkWaitForFences); D(vkResetFences);
+  D(vkCreateImage); D(vkGetDeviceQueue); D(vkCreateCommandPool); D(vkAllocateCommandBuffers); D(vkBeginCommandBuffer); D(vkEndCommandBuffer); D(vkCmdPipelineBarrier); D(vkCmdClearColorImage); D(vkQueueSubmit); D(vkCreateSemaphore); D(vkCreateFence); D(vkWaitForFences); D(vkResetFences); D(vkCreateBuffer); D(vkGetBufferMemoryRequirements); D(vkAllocateMemory); D(vkBindBufferMemory); D(vkCmdFillBuffer);
   VkResult (*use)(VkDevice, VkFormat, VkImageUsageFlags, VkFlags, uint64_t *, uint64_t *) = (void *)gd(d, "vkGetSwapchainGrallocUsage2ANDROID");
   VkResult (*acq)(VkDevice, VkImage, int, VkSemaphore, VkFence) = (void *)gd(d, "vkAcquireImageANDROID");
   VkResult (*rel)(VkQueue, uint32_t, const VkSemaphore *, VkImage, int *) = (void *)gd(d, "vkQueueSignalReleaseImageANDROID");
@@ -40,20 +42,28 @@ int main(int c, char **v) {
     CHECK(vkCreateImage(d, &ci, 0, &im[i]));
   }
   VkQueue qu; vkGetDeviceQueue(d, 0, 0, &qu); VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT}; VkCommandPool cp; vkCreateCommandPool(d, &pi, 0, &cp);
-  VkCommandBuffer cb[2]; VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = cp, .commandBufferCount = 2}; vkAllocateCommandBuffers(d, &cai, cb);
-  VkSemaphore s1[2], s2[2]; VkFence fe[2]; VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO}; VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
-  for (int i = 0; i < 2; i++) { vkCreateSemaphore(d, &si, 0, &s1[i]); vkCreateSemaphore(d, &si, 0, &s2[i]); vkCreateFence(d, &fi, 0, &fe[i]); }
+  enum { MAX = 8 }; if (subs > MAX) subs = MAX; VkCommandBuffer cb[2][MAX]; VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = cp, .commandBufferCount = 2 * MAX}; vkAllocateCommandBuffers(d, &cai, cb[0]);
+  VkBufferCreateInfo bci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = 1 << 20, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT}; VkBuffer bu; vkCreateBuffer(d, &bci, 0, &bu); VkMemoryRequirements mr; vkGetBufferMemoryRequirements(d, bu, &mr);
+  VkMemoryAllocateInfo mai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = __builtin_ctz(mr.memoryTypeBits)}; VkDeviceMemory me; CHECK(vkAllocateMemory(d, &mai, 0, &me)); vkBindBufferMemory(d, bu, me, 0);
+  VkSemaphore s1[2][MAX + 1]; VkFence fe[2]; VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO}; VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
+  for (int i = 0; i < 2; i++) { for (int j = 0; j <= MAX; j++) vkCreateSemaphore(d, &si, 0, &s1[i][j]); vkCreateFence(d, &fi, 0, &fe[i]); }
   double start = ms(), last = start, worst = 0; int slow = 0;
   for (int k = 0; k < frames; k++) {
     int f = k % 2, i = k % 3; CHECK(vkWaitForFences(d, 1, &fe[f], 1, 5000000000ull)); vkResetFences(d, 1, &fe[f]);
-    CHECK(acq(d, im[i], fd[i], s1[f], VK_NULL_HANDLE)); fd[i] = -1;
-    VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; vkBeginCommandBuffer(cb[f], &bi); VkImageSubresourceRange rg = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    for (int j = 0; j < clears; j++) {
-      VkImageMemoryBarrier mb = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = j ? VK_ACCESS_TRANSFER_WRITE_BIT : 0, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .oldLayout = j ? VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL : 0, .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .image = im[i], .subresourceRange = rg};
-      vkCmdPipelineBarrier(cb[f], VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &mb); VkClearColorValue col = {{j / 64.f, 0, 1, 1}}; vkCmdClearColorImage(cb[f], im[i], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &col, 1, &rg);
+    CHECK(acq(d, im[i], fd[i], s1[f][0], VK_NULL_HANDLE)); fd[i] = -1; int first = 1;
+    for (int u = 0; u < subs; u++) {
+      VkCommandBuffer cm = cb[f][u]; VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; vkBeginCommandBuffer(cm, &bi); VkImageSubresourceRange rg = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+      for (int j = 0; j < clears / subs; j++) {
+        if (subs > 1) vkCmdFillBuffer(cm, bu, 0, VK_WHOLE_SIZE, j);
+        VkImageMemoryBarrier mb = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = first ? 0 : VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .oldLayout = first ? 0 : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .image = im[i], .subresourceRange = rg}; first = 0;
+        VkMemoryBarrier gb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT};
+        vkCmdPipelineBarrier(cm, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &gb, 0, 0, 1, &mb); VkClearColorValue col = {{j / 64.f, 0, 1, 1}}; vkCmdClearColorImage(cm, im[i], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &col, 1, &rg);
+      }
+      vkEndCommandBuffer(cm); VkPipelineStageFlags st = VK_PIPELINE_STAGE_TRANSFER_BIT;
+      VkSubmitInfo su = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 1, .pWaitSemaphores = &s1[f][u], .pWaitDstStageMask = &st, .commandBufferCount = 1, .pCommandBuffers = &cm, .signalSemaphoreCount = 1, .pSignalSemaphores = &s1[f][u + 1]};
+      CHECK(vkQueueSubmit(qu, 1, &su, u == subs - 1 ? fe[f] : VK_NULL_HANDLE)); if (pause) usleep(1000 * pause / subs);
     }
-    vkEndCommandBuffer(cb[f]); VkPipelineStageFlags st = VK_PIPELINE_STAGE_TRANSFER_BIT; VkSubmitInfo su = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 1, .pWaitSemaphores = &s1[f], .pWaitDstStageMask = &st, .commandBufferCount = 1, .pCommandBuffers = &cb[f], .signalSemaphoreCount = 1, .pSignalSemaphores = &s2[f]};
-    CHECK(vkQueueSubmit(qu, 1, &su, fe[f])); CHECK(rel(qu, 1, &s2[f], im[i], &fd[i]));
+    CHECK(rel(qu, 1, &s1[f][subs], im[i], &fd[i]));
     double t = ms(); if (t - last > worst) worst = t - last; slow += t - last > 50; last = t;
   }
   printf("%d frames: average %.2f ms, slowest %.1f ms, over 50 ms: %d\n", frames, (ms() - start) / frames, worst, slow); _exit(0);

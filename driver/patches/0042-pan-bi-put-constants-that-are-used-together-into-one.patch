@@ -1,0 +1,143 @@
+From 23e0967c6e41a8eddc5a81200852a8995d1b1f34 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 21:08:46 +0000
+Subject: [PATCH] pan/bi: put constants that are used together into one uniform
+ slot
+
+An instruction can read only one 64-bit uniform slot. If it needed two
+constants from different slots, one of them was copied to a register
+first. This happened for most UBO loads, which take an offset and a buffer
+handle. Give such pairs a slot of their own while at least half of the
+slots are free.
+
+1104 pixel shaders of a 3D game: 480165 instructions, now 476211, and 464
+of them need more than 32 registers, was 485. 459 vertex shaders: 260893
+cycles, now about 250000.
+---
+ .../compiler/bifrost/bifrost_compile.c        |  7 ++
+ .../compiler/bifrost/valhall/va_compiler.h    |  1 +
+ .../bifrost/valhall/va_lower_constants.c      | 81 +++++++++++++++++++
+ 3 files changed, 89 insertions(+)
+
+diff --git a/src/panfrost/compiler/bifrost/bifrost_compile.c b/src/panfrost/compiler/bifrost/bifrost_compile.c
+index 4c616080..6c42cd07 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_compile.c
++++ b/src/panfrost/compiler/bifrost/bifrost_compile.c
+@@ -4402,6 +4402,13 @@ bi_compile_variant_nir(nir_shader *nir,
+       va_lower_isel(ctx);
+       va_optimize(ctx);
+ 
++      if (ctx->inputs->fau.promote_immediates) {
++         bi_foreach_instr_global(ctx, I) {
++            if (I->op != BI_OPCODE_PHI)
++               va_pair_constants(ctx, I);
++         }
++      }
++
+       /* Count how often a specific constant appears. */
+       struct hash_table_u64 *const_hist = _mesa_hash_table_u64_create(ctx);
+       bi_foreach_instr_global_safe(ctx, I) {
+diff --git a/src/panfrost/compiler/bifrost/valhall/va_compiler.h b/src/panfrost/compiler/bifrost/valhall/va_compiler.h
+index 0e95e01c..9659ef8a 100644
+--- a/src/panfrost/compiler/bifrost/valhall/va_compiler.h
++++ b/src/panfrost/compiler/bifrost/valhall/va_compiler.h
+@@ -18,6 +18,7 @@ void va_validate(FILE *fp, bi_context *ctx);
+ void va_repair_fau(bi_builder *b, bi_instr *I);
+ void va_fuse_add_imm(bi_instr *I);
+ void va_lower_constants(bi_context *ctx, bi_instr *I, struct hash_table_u64 *counts, uint32_t min_fau_count);
++void va_pair_constants(bi_context *ctx, bi_instr *I);
+ void va_count_constants(bi_context *ctx, bi_instr *I, struct hash_table_u64 *counts);
+ void va_lower_isel(bi_context *ctx);
+ void va_assign_slots(bi_context *ctx);
+diff --git a/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c b/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c
+index 086ba04a..95abfe32 100644
+--- a/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c
++++ b/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c
+@@ -317,3 +317,84 @@ va_count_constants(bi_context *ctx, bi_instr *I, struct hash_table_u64 *counts)
+       }
+    }
+ }
++
++/* Finds a 64-bit FAU slot that holds both constants in any order. Returns the
++ * word of a, or -1. */
++static int
++va_lookup_pushed_pair(const struct pan_fau_layout *fau, uint32_t a, uint32_t b)
++{
++   for (unsigned w = fau->reserved; w < fau->count; ++w) {
++      const unsigned other = w ^ 1;
++
++      if (other >= fau->reserved && other < fau->count &&
++          BITSET_TEST(fau->is_const, w) && BITSET_TEST(fau->is_const, other) &&
++          fau->words[w].constant == a && fau->words[other].constant == b)
++         return w;
++   }
++
++   return -1;
++}
++
++/*
++ * An instruction can read one 64-bit FAU slot. If it uses two constants that
++ * are not in the same slot, va_repair_fau() copies one of them to a register
++ * first. The most common case are UBO loads, with the offset and the handle of
++ * the buffer. Give such pairs a slot of their own while there are plenty.
++ */
++void
++va_pair_constants(bi_context *ctx, bi_instr *I)
++{
++   struct pan_fau_layout *fau = ctx->info.fau;
++   unsigned srcs[2], n = 0;
++   uint32_t values[2];
++
++   bi_foreach_src(I, s) {
++      if (I->src[s].type == BI_INDEX_FAU &&
++          !(I->src[s].value & BIR_FAU_IMMEDIATE))
++         return;
++
++      if (I->src[s].type != BI_INDEX_CONSTANT ||
++          s < valhall_opcodes[I->op].nr_staging_srcs)
++         continue;
++
++      const struct va_src_info info = va_src_info(I->op, s);
++      const uint32_t value = va_resolve_swizzles(ctx, I, s);
++
++      if (!bi_is_null(va_lookup_constant(value, info,
++                                         valhall_opcodes[I->op].is_signed)))
++         continue;
++
++      if (n == 2 || info.size != VA_SIZE_32)
++         return;
++
++      srcs[n] = s;
++      values[n++] = value;
++   }
++
++   if (n != 2 || values[0] == values[1])
++      return;
++
++   int word = va_lookup_pushed_pair(fau, values[0], values[1]);
++
++   if (word < 0) {
++      const unsigned align = fau->count & 1;
++
++      /* Leave room for constants that are used alone */
++      if (pan_fau_available(fau) < 2 + align + PAN_MAX_PUSH / 2)
++         return;
++
++      if (align)
++         pan_fau_emit_const(fau, values[0]);
++
++      word = pan_fau_emit_const(fau, values[0]);
++      pan_fau_emit_const(fau, values[1]);
++   }
++
++   for (unsigned i = 0; i < 2; ++i) {
++      const unsigned w = word ^ i;
++      bi_index c = bi_fau((enum bir_fau)(BIR_FAU_UNIFORM | (w >> 1)), w & 1);
++
++      c.neg = I->src[srcs[i]].neg;
++      I->src[srcs[i]] = c;
++   }
++}
+-- 
+2.53.0
+

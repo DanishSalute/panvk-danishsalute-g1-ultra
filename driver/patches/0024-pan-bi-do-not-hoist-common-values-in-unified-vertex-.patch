@@ -1,0 +1,33 @@
+From 791d21acfaac7631c68c750c1ee987439d743473 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 17:05:59 +0000
+Subject: [PATCH] pan/bi: do not hoist common values in unified vertex shaders
+
+The shared code of the position, attribute and varying blocks was moved in
+front of them. That kept too many values alive: 459 vertex shaders of a
+game had 9528 spills and 30047 fills, and have 723 and 2508 without it.
+---
+ src/panfrost/compiler/bifrost/bifrost_nir.c | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bifrost_nir.c b/src/panfrost/compiler/bifrost/bifrost_nir.c
+index 4237378..2112569 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_nir.c
++++ b/src/panfrost/compiler/bifrost/bifrost_nir.c
+@@ -1549,8 +1549,11 @@ bifrost_handle_unified_idvs_shader(nir_shader *nir)
+       NIR_PASS(progress, nir, nir_opt_cse);
+    }
+ 
+-   /* Hoist common values before the predicated blocks. */
+-   NIR_PASS(_, nir, nir_opt_gcm, true);
++   /* Do not hoist common values before the predicated blocks.  One invocation
++    * runs a single block, so that saves code size but no work, and it keeps
++    * the values of all blocks alive at once.  Large shaders then run out of
++    * registers and spill.
++    */
+ }
+ 
+ static const char *
+-- 
+2.53.0
+

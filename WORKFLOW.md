@@ -17,7 +17,7 @@
 |---|---|---|
 | 1. Pick | Take the goal, mark it `doing` in `progress/milestones.json` | one clear target |
 | 2. Reproduce | Write or extend a test in `tools/` | it fails on ours, passes on a good driver |
-| 3. Fix | Add one patch in `driver/patches/` | the test passes |
+| 3. Fix | Add one patch in `driver/patches/` with `driver/edit.sh` | the test passes |
 | 4. Check | `driver/check.sh kraid 0.1.0-dev4` | PASS, or back to step 3 |
 | 5. Save | Commit the patch, commit the test, tag the build, push | can be undone |
 | 6. Try it | Run the benchmark game, record the result | real numbers |
@@ -27,12 +27,12 @@
 
 `driver/check.sh` builds and packs the driver, then tests exactly what is inside the package on the phone:
 
-- screen buffers: frames are handed back, and every pixel is right in an uncompressed image
+- screen buffers: frames are handed back, with solid colours
+- picture: a detailed image drawn by our driver and read back by the phone's own driver. Every pixel must match
 - frame pacing: a game-like loop of 200 frames. It reports the times, it does not judge them yet
 - vktest: all 108 checks. Any check that passed before and fails now stops the driver
 
-Known gap: v0.1.0-dev3 passes the gate and still shows artifacts and stalls in a real game. Compressed screen images are not checked
-yet. Closing this gap is part of M2.
+Known gap: the gate does not catch stalls that only show up in a real game.
 
 It takes about 2 minutes and shows nothing on the phone's screen.
 Set `NDK` to your Android NDK folder first. `SWITCH=PAN_USE_KRAID=all` tests with the new shader compiler.

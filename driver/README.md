@@ -117,4 +117,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev5 | patches 0004 to 0006 | passes the gate, long stalls gone in the stall test, but a 3D game lost the GPU (VK_ERROR_DEVICE_LOST) after 86 seconds. Do not use |
 | v0.1.0-dev6 | patches 0007 to 0011 | a 3D game still lost the GPU (read from address 0x10000000), an emulator's picture was grey on the screen. Do not use |
 | v0.1.0-dev7 | patches 0012 to 0018 | first 3D game run without a lost GPU, about 44 fps, but the phone ran out of memory after a minute |
-| v0.1.0-dev8 | patches 0019 and 0020, 0014 removed | passes the gate with and without Kraid, 100 of 108 vktest checks pass, not yet run in a game |
+| v0.1.0-dev8 | patches 0019 and 0020, 0014 removed | first full run of a 3D game's benchmark, no crash: 53, 22, 26, 49 and 26 fps. g1fix2 does about 43, 37, 37, 42 and 40. An emulator's picture is still grey on the screen |

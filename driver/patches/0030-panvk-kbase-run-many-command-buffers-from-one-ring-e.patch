@@ -1,0 +1,311 @@
+From a839be9124dbd44b66ad460b0afe269a5e29cfb1 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 19:24:50 +0000
+Subject: [PATCH] panvk/kbase: run many command buffers from one ring entry
+
+Every command buffer got its own ring entry on each subqueue, with a
+cache flush before and after it and a system-wide completion signal that
+interrupts the CPU. A submission of 30 command buffers made 90 entries,
+180 flushes and 90 interrupts, and one of 200 filled the 64 KiB ring and
+blocked vkQueueSubmit until the GPU had worked through it.
+
+Call up to 16 command buffers from one entry, and clean the caches once
+at its end instead of at the end of each command buffer. That clean is
+only there because the CPU may recycle command memory afterwards, which
+it cannot do before the submission has finished.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c |  46 +++---
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c  | 135 ++++++++++++++----
+ 2 files changed, 131 insertions(+), 50 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index b721ab2..a7688c3 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -611,27 +611,31 @@ finish_cs(struct panvk_cmd_buffer *cmdbuf, uint32_t subqueue)
+       }
+    }
+ 
+-   /* We need a clean because descriptor/CS memory can be returned to the
+-    * command pool where they get recycled. If we don't clean dirty cache lines,
+-    * those cache lines might get evicted asynchronously and their content
+-    * pushed back to main memory after the CPU has written new stuff there. */
+-   struct cs_index flush_id = cs_scratch_reg32(b, 0);
+-
+-   panvk_per_arch(panvk_instr_begin_work)(subqueue, cmdbuf,
+-                                          PANVK_INSTR_WORK_TYPE_FLUSH_CACHE);
+-   cs_move32_to(b, flush_id, 0);
+-   cs_flush_caches(b, MALI_CS_FLUSH_MODE_CLEAN, MALI_CS_FLUSH_MODE_CLEAN,
+-                   MALI_CS_OTHER_FLUSH_MODE_NONE, flush_id,
+-                   cs_defer(SB_IMM_MASK, SB_ID(IMM_FLUSH)));
+-   cs_wait_slot(b, SB_ID(IMM_FLUSH));
+-   struct panvk_instr_end_args instr_info_flush = {
+-      .flush_cache = {
+-         .l2 = MALI_CS_FLUSH_MODE_CLEAN,
+-         .lsc = MALI_CS_FLUSH_MODE_CLEAN,
+-         .other = MALI_CS_OTHER_FLUSH_MODE_NONE,
+-      }};
+-   panvk_per_arch(panvk_instr_end_work)(
+-      subqueue, cmdbuf, PANVK_INSTR_WORK_TYPE_FLUSH_CACHE, &instr_info_flush);
++   /* On kbase the ring entry does this once for all command buffers in it,
++    * see kbase_subqueue_emit_job(). */
++   if (!to_panvk_physical_device(dev->vk.physical)->kbase_node_path[0]) {
++      /* We need a clean because descriptor/CS memory can be returned to the
++       * command pool where they get recycled. If we don't clean dirty cache lines,
++       * those cache lines might get evicted asynchronously and their content
++       * pushed back to main memory after the CPU has written new stuff there. */
++      struct cs_index flush_id = cs_scratch_reg32(b, 0);
++
++      panvk_per_arch(panvk_instr_begin_work)(subqueue, cmdbuf,
++                                             PANVK_INSTR_WORK_TYPE_FLUSH_CACHE);
++      cs_move32_to(b, flush_id, 0);
++      cs_flush_caches(b, MALI_CS_FLUSH_MODE_CLEAN, MALI_CS_FLUSH_MODE_CLEAN,
++                      MALI_CS_OTHER_FLUSH_MODE_NONE, flush_id,
++                      cs_defer(SB_IMM_MASK, SB_ID(IMM_FLUSH)));
++      cs_wait_slot(b, SB_ID(IMM_FLUSH));
++      struct panvk_instr_end_args instr_info_flush = {
++         .flush_cache = {
++            .l2 = MALI_CS_FLUSH_MODE_CLEAN,
++            .lsc = MALI_CS_FLUSH_MODE_CLEAN,
++            .other = MALI_CS_OTHER_FLUSH_MODE_NONE,
++         }};
++      panvk_per_arch(panvk_instr_end_work)(
++         subqueue, cmdbuf, PANVK_INSTR_WORK_TYPE_FLUSH_CACHE, &instr_info_flush);
++   }
+ 
+    /* If this is a secondary command buffer, we don't poison the reg file to
+     * preserve the render pass context. We also don't poison the reg file if the
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 458ace4..63721eb 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -59,7 +59,9 @@
+ /* Worst-case size of one ring entry, in bytes. Diagnostic breadcrumbs add a
+  * few extra LS stores, so keep this conservatively above the normal panthor
+  * kernel ring slot size. */
+-#define KBASE_RING_JOB_MAX_SIZE 512
++#define KBASE_RING_JOB_MAX_SIZE 1024
++/* Command buffers in one entry, each needs three instructions. */
++#define KBASE_RING_JOB_MAX_STREAMS 16
+ /* Generous timeout for the synchronous submission model. */
+ #define KBASE_WAIT_TIMEOUT_NS  (10ll * 1000000000ll)
+ #define KBASE_SEQNO_LS_COPY_OFFSET       16
+@@ -537,12 +539,22 @@ kbase_heap_desc_addr(const struct panvk_gpu_queue *queue)
+           queue->kbase_heap_slot * KBASE_HEAP_DESC_SLOT_STRIDE;
+ }
+ 
++/* Streams called from one ring entry. */
++struct kbase_job {
++   struct {
++      uint64_t addr;
++      uint32_t size;
++   } streams[KBASE_RING_JOB_MAX_STREAMS];
++   uint32_t stream_count;
++   uint32_t flush_id;
++};
++
+ static VkResult
+ kbase_subqueue_emit_job(struct panvk_gpu_queue *queue, uint32_t subqueue,
+-                        uint64_t stream_addr, uint32_t stream_size,
+-                        uint32_t flush_id, uint64_t gpu_id,
++                        const struct kbase_job *job, uint64_t gpu_id,
+                         const uint64_t *wait_seqnos)
+ {
++   uint32_t flush_id = job->flush_id;
+    struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
+    const struct drm_panthor_csif_info *csif_info = panvk_get_csif_props(dev);
+    struct panvk_subqueue *subq = &queue->subqueues[subqueue];
+@@ -700,7 +712,7 @@ kbase_subqueue_emit_job(struct panvk_gpu_queue *queue, uint32_t subqueue,
+       cs_wait_slot(&b, SB_ID(LS));
+    }
+ 
+-   if (stream_size) {
++   if (job->stream_count) {
+       /* Make CPU-written command-stream/descriptor memory visible to the
+        * GPU before calling into it (0x233 flush, same as the panthor
+        * kernel: clean+invalidate L2/LSC, invalidate other caches). */
+@@ -711,9 +723,14 @@ kbase_subqueue_emit_job(struct panvk_gpu_queue *queue, uint32_t subqueue,
+                       cs_defer(0, SB_ID(IMM_FLUSH)));
+       cs_wait_slot(&b, SB_ID(IMM_FLUSH));
+ 
+-      cs_move64_to(&b, addr64, stream_addr);
+-      cs_move32_to(&b, val32, stream_size);
+-      cs_call(&b, addr64, val32);
++      /* Every stream waits for its own work before it returns, and the
++       * registers and scoreboard state it leaves are what the next one
++       * expects, as when the panthor kernel runs them one after another. */
++      for (uint32_t i = 0; i < job->stream_count; i++) {
++         cs_move64_to(&b, addr64, job->streams[i].addr);
++         cs_move32_to(&b, val32, job->streams[i].size);
++         cs_call(&b, addr64, val32);
++      }
+    }
+ 
+    if (PANVK_DEBUG(KBASE_DIAG)) {
+@@ -750,8 +767,21 @@ kbase_subqueue_emit_job(struct panvk_gpu_queue *queue, uint32_t subqueue,
+       cs_wait_slot(&b, SB_ID(IMM_FLUSH));
+    }
+ 
+-   cs_move64_to(&b, addr64, seqno_addr);
+    cs_wait_slots(&b, dev->csf.sb.all_mask);
++
++   /* Write dirty lines back before the CPU learns that the work is done.
++    * It may recycle descriptor and CS memory from then on, and a line
++    * evicted later would replace what it wrote.  One clean for all streams
++    * of this entry, finish_cs() leaves it to us. */
++   if (job->stream_count) {
++      cs_move32_to(&b, val32, 0);
++      cs_flush_caches(&b, MALI_CS_FLUSH_MODE_CLEAN, MALI_CS_FLUSH_MODE_CLEAN,
++                      MALI_CS_OTHER_FLUSH_MODE_NONE, val32,
++                      cs_defer(0, SB_ID(IMM_FLUSH)));
++      cs_wait_slot(&b, SB_ID(IMM_FLUSH));
++   }
++
++   cs_move64_to(&b, addr64, seqno_addr);
+    if (PANVK_DEBUG(KBASE_DIAG)) {
+       cs_move64_to(&b, val64, KBASE_SEQNO_MARK_POST_WAIT | target_seqno);
+       cs_store64(&b, val64, addr64, KBASE_SEQNO_MARK_POST_WAIT_OFFSET);
+@@ -790,8 +820,9 @@ kbase_subqueue_emit_job(struct panvk_gpu_queue *queue, uint32_t subqueue,
+    subq->kbase.last_job_offset = offset;
+    subq->kbase.last_job_size = padded_size;
+    subq->kbase.last_job_entry_size = entry_size;
+-   subq->kbase.last_stream_addr = stream_addr;
+-   subq->kbase.last_stream_size = stream_size;
++   const uint32_t last = MAX2(job->stream_count, 1) - 1;
++   subq->kbase.last_stream_addr = job->streams[last].addr;
++   subq->kbase.last_stream_size = job->streams[last].size;
+    subq->kbase.last_flush_id = flush_id;
+ 
+    /* kbase queue rings follow the proprietary userspace model: CPU-written
+@@ -805,16 +836,18 @@ kbase_subqueue_emit_job(struct panvk_gpu_queue *queue, uint32_t subqueue,
+    subq->kbase.emitted_jobs++;
+ 
+    mesa_logd("kbase: emitted subqueue %u job %" PRIu64
+-             ": ring offset %u, entry %u/%u bytes, stream 0x%" PRIx64
++             ": ring offset %u, entry %u/%u bytes, %u streams, first 0x%" PRIx64
+              "/%u, flush %u",
+              subqueue, subq->kbase.emitted_jobs, offset, entry_size,
+-             padded_size, stream_addr, stream_size, flush_id);
++             padded_size, job->stream_count, job->streams[0].addr,
++             job->streams[0].size, flush_id);
+ 
+    if (dev->debug.decode_ctx && PANVK_DEBUG(DUMP)) {
+       pandecode_user_msg(dev->debug.decode_ctx,
+          "\nSubqueue %d Ringbuffer Trampoline [job %lu, gpu_va: %lx, cpu=%p, Size %u bytes, to %lx]:\n",
+          subqueue, subq->kbase.emitted_jobs, subq->kbase.ringbuf_dev + offset,
+-         subq->kbase.ringbuf_cpu + offset, padded_size, stream_addr);
++         subq->kbase.ringbuf_cpu + offset, padded_size,
++         job->streams[0].addr);
+ 
+       pandecode_cs_binary(dev->debug.decode_ctx,
+                            subq->kbase.ringbuf_dev + offset,
+@@ -1610,10 +1643,14 @@ kbase_submit_init_subqueues(struct panvk_gpu_queue *queue)
+       if (!subq->kbase.init_pending)
+          continue;
+ 
++      const struct kbase_job job = {
++         .streams[0] = {subq->kbase.init_stream_addr,
++                        subq->kbase.init_stream_size},
++         .stream_count = 1,
++         .flush_id = subq->kbase.init_flush_id,
++      };
+       VkResult res =
+-         kbase_subqueue_emit_job(queue, subqueue, subq->kbase.init_stream_addr,
+-                                 subq->kbase.init_stream_size,
+-                                 subq->kbase.init_flush_id,
++         kbase_subqueue_emit_job(queue, subqueue, &job,
+                                  phys_dev->kmod.dev->props.gpu_id, NULL);
+       if (res != VK_SUCCESS)
+          return panvk_errorf(dev->vk.physical, VK_ERROR_INITIALIZATION_FAILED,
+@@ -3320,6 +3357,30 @@ kbase_wait_sync_targets(
+    return VK_SUCCESS;
+ }
+ 
++/* Writes one ring entry for each subqueue that has streams, and empties the
++ * jobs. */
++static VkResult
++kbase_emit_jobs(struct panvk_gpu_queue *queue,
++                struct kbase_job jobs[static PANVK_SUBQUEUE_COUNT],
++                uint64_t gpu_id, uint32_t *touched)
++{
++   for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
++      if (!jobs[i].stream_count)
++         continue;
++
++      VkResult result = kbase_subqueue_emit_job(queue, i, &jobs[i], gpu_id,
++                                                queue->kbase_gpu_waits[i]);
++      if (result != VK_SUCCESS)
++         return result;
++
++      memset(queue->kbase_gpu_waits[i], 0, sizeof(queue->kbase_gpu_waits[i]));
++      jobs[i].stream_count = 0;
++      *touched |= BITFIELD_BIT(i);
++   }
++
++   return VK_SUCCESS;
++}
++
+ /* Incoming CPU syncs are resolved before emission.  The new work itself is
+  * only published here; completion is represented by the seqno snapshot and
+  * consumed later by fence/semaphore waits. */
+@@ -3381,28 +3442,44 @@ panvk_queue_submit_ioctl_kbase(struct panvk_queue_submit *submit,
+     * make sure things are GPU-visible. */
+    pan_kmod_flush_bo_map_syncs(dev->kmod.dev);
+ 
+-   uint32_t touched = 0;
++   /* Every ring entry costs two cache flushes and an interrupt, so put as
++    * many command buffers as fit into one.  Entries are only written between
++    * command buffers: when the ring is full, kbase_subqueue_reserve_ring()
++    * waits for earlier entries, and those may wait for other subqueues of
++    * their last command buffer. */
++   const uint64_t gpu_id = submit->phys_dev->kmod.dev->props.gpu_id;
++   struct kbase_job jobs[PANVK_SUBQUEUE_COUNT] = {0};
++   uint32_t touched = 0, prev_subqueue = 0;
++   bool full = false;
++
+    for (uint32_t i = 0; i < submit->qsubmit_count; i++) {
+       const struct drm_panthor_queue_submit *qsubmit = &submit->qsubmits[i];
++      const uint32_t subqueue = qsubmit->queue_index;
+ 
+       if (!qsubmit->stream_size)
+          continue;
+ 
+-      result = kbase_subqueue_emit_job(queue, qsubmit->queue_index,
+-                                       qsubmit->stream_addr,
+-                                       qsubmit->stream_size,
+-                                       qsubmit->latest_flush,
+-                                       submit->phys_dev->kmod.dev->props.gpu_id,
+-                                       queue->kbase_gpu_waits[qsubmit->queue_index]);
+-      if (result != VK_SUCCESS)
+-         return vk_queue_set_lost(&queue->vk, "kbase: ring emission failed");
+-
+-      memset(queue->kbase_gpu_waits[qsubmit->queue_index], 0,
+-             sizeof(queue->kbase_gpu_waits[0]));
++      /* The streams of a command buffer are in subqueue order. */
++      if (full && subqueue <= prev_subqueue) {
++         result = kbase_emit_jobs(queue, jobs, gpu_id, &touched);
++         if (result != VK_SUCCESS)
++            return vk_queue_set_lost(&queue->vk, "kbase: ring emission failed");
++         full = false;
++      }
+ 
+-      touched |= BITFIELD_BIT(qsubmit->queue_index);
++      struct kbase_job *job = &jobs[subqueue];
++      if (!job->stream_count)
++         job->flush_id = qsubmit->latest_flush;
++      job->streams[job->stream_count].addr = qsubmit->stream_addr;
++      job->streams[job->stream_count].size = qsubmit->stream_size;
++      full |= ++job->stream_count == KBASE_RING_JOB_MAX_STREAMS;
++      prev_subqueue = subqueue;
+    }
+ 
++   result = kbase_emit_jobs(queue, jobs, gpu_id, &touched);
++   if (result != VK_SUCCESS)
++      return vk_queue_set_lost(&queue->vk, "kbase: ring emission failed");
++
+    u_foreach_bit(i, touched)
+       kbase_subqueue_publish(queue, i);
+ 
+-- 
+2.53.0
+

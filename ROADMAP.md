@@ -86,7 +86,7 @@ Vertex work costs no more than on the stock driver.
 | Goal | Status | Proof |
 |---|---|---|
 | Find why the tiler waits for vertex positions (10.5 M cycles per frame, stock 2.7 M) | To do |  |
-| Vertex stage under 6 M cycles per frame (15.2 M, stock 4.0 M) | To do |  |
+| Vertex stage under 6 M cycles per frame (7.0 M with v0.1.0-dev11, was 15.2 M on g1fix2, stock 4.0 M) | In progress |  |
 | Deferred vertex shading works | To do |  |
 | Deferred vertex shading covers 90% of triangles (0%, stock 96%) | To do |  |
 | Vertex stage at 4 M cycles per frame | To do |  |

@@ -30,7 +30,7 @@
 <text x="608" y="339" font-size="16" font-weight="600" fill="#efefef">40%</text>
 <text x="666" y="339" font-size="13" fill="#9c9c9c">2 of 5 goals</text>
 <text x="24" y="380" font-size="14" font-weight="600" fill="#efefef">M5  Speed up the vertex stage</text>
-<text x="584" y="380" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Find why the tiler waits for vertex positions</text>
+<text x="584" y="380" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Vertex stage under 6 M cycles per frame</text>
 <rect x="24" y="390" width="560" height="12" rx="4" fill="#12305a"/>
 <text x="608" y="401" font-size="16" font-weight="600" fill="#efefef">0%</text>
 <text x="666" y="401" font-size="13" fill="#9c9c9c">0 of 5 goals</text>

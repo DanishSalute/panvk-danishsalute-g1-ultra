@@ -21,7 +21,7 @@
 | 4. Check | `driver/check.sh kraid 0.1.0-dev4` | PASS, or back to step 3 |
 | 5. Save | Commit the patch, commit the test, tag the build, push | can be undone |
 | 6. Try it | Run the benchmark game, record the result | real numbers |
-| 7. Update | Mark the goal `done` with its proof, run `python progress/build.py`, commit | the chart moves |
+| 7. Update | Mark the goal `done` with its proof, add the version to the top of `progress/updates.json`, run `python progress/build.py`, commit | the chart and the front page move |
 
 ## The gate
 

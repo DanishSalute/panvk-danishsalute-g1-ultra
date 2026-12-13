@@ -10,12 +10,55 @@ This is a fork of [faux123's PanVK driver](https://github.com/faux123/panvk-faux
 
 The releases here are faux123's driver with two fixes. On this branch we build our own from source. It is not ready for use yet.
 
+Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driver-performs) | [Install](#install)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/progress-dark.svg">
   <img alt="Progress of our own driver per milestone, same numbers as in ROADMAP.md" src="progress/progress-light.svg">
 </picture>
 
-What is done and what is missing: [ROADMAP.md](ROADMAP.md). How we work: [WORKFLOW.md](WORKFLOW.md).
+### Milestones
+
+<!-- milestones: written by progress/build.py -->
+**29% overall** with v0.1.0-dev12. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+
+| Milestone | Progress | Goals done | Next |
+|---|---|---|---|
+| **M1** Build our own driver | `██████████` 100% | 5 of 5 | Complete |
+| **M2** Run a game cleanly | `███████░░░` 71% | 5 of 7 | No frame waits more than 50 ms on a fence in a game |
+| **M3** Pass the driver tests | `█████████░` 92% | 99 of 107 | 8 checks left |
+| **M4** Keep the GPU busy | `████░░░░░░` 40% | 2 of 5 | Queues wait for each other on the GPU, without the CPU |
+| **M5** Speed up the vertex stage | `░░░░░░░░░░` 0% | 0 of 5 | Vertex stage under 6 M cycles per frame |
+| **M6** Use less memory | `██░░░░░░░░` 25% | 1 of 4 | The tiler recovers when its memory runs out, instead of crashing the GPU |
+| **M7** Speed up pixels and shaders | `░░░░░░░░░░` 0% | 0 of 5 | Kraid's effect on speed measured |
+| **M8** Cut the CPU cost | `░░░░░░░░░░` 0% | 0 of 3 | CPU time per draw measured, against stock |
+| **M9** Smooth frames | `░░░░░░░░░░` 0% | 0 of 3 | 60 fps in the benchmark game |
+| **M10** Run cool | `░░░░░░░░░░` 0% | 0 of 4 | Power and temperature measured off the charger, against stock |
+| **M11** Run PC games | `░░░░░░░░░░` 0% | 0 of 4 | Fallout: New Vegas plays |
+| **M12** Release it for others | `██░░░░░░░░` 20% | 1 of 5 | Install guide for our own builds |
+<!-- end of milestones -->
+
+### Updates
+
+Newest first. The technical details of each one are in [driver/README.md](driver/README.md), open bugs in [KNOWN-ISSUES.md](KNOWN-ISSUES.md), and
+how we work in [WORKFLOW.md](WORKFLOW.md).
+
+<!-- updates: written by progress/build.py -->
+| Version | Date | What got better | State |
+|---|---|---|---|
+| [v0.1.0-dev12](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev12) | 2026-12-14 | Full screen games are no longer grey, and nobody has to change a phone setting for it | Best build so far. Two test games look right. One driver check fails with the optional Kraid compiler, being looked at |
+| [v0.1.0-dev11](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev11) | 2026-12-14 | Big vertex shaders no longer run out of registers. The slow scenes of a 3D game went from 22, 26 and 23 fps to 36, 40 and 42, and coloured dots on the screen are gone | Faster than g1fix2 on average |
+| [v0.1.0-dev10](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev10) | 2026-12-14 | Heavy scenes no longer drop to half speed after a few minutes | Coloured dots in one scene |
+| [v0.1.0-dev9](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev9) | 2026-12-13 | Characters and ground no longer lose their colours in games that use one image twice | First try at the grey screen, did not work in apps |
+| [v0.1.0-dev8](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev8) | 2026-12-13 | Fixed a file leaked with every frame, and draws that took over 100 MB each | First build that finished a 3D game's benchmark |
+| [v0.1.0-dev7](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev7) | 2026-12-13 | Shaders no longer overwrite each other's scratch memory | Ran out of memory after a minute |
+| [v0.1.0-dev6](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev6) | 2026-12-13 | Scenes with millions of triangles no longer crash the GPU in our test, and draw 10 times faster | Do not use, a 3D game still crashed |
+| [v0.1.0-dev5](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev5) | 2026-12-13 | Freezes of up to 1.3 seconds are gone in our test | Do not use, a 3D game crashed after 86 seconds |
+| [v0.1.0-dev4](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev4) | 2026-12-13 | Black dashes all over the picture are gone | Long freezes |
+| [v0.1.0-dev3](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev3) | 2026-12-13 | First build that starts and draws a 3D game | Wrong pixels and long freezes |
+| [v0.1.0-dev2](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev2) | 2026-12-13 | First build from our own source that apps can set up a screen with | Do not use, crashes on the first frame |
+| [v2.0.0-g1fix2](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v2.0.0-g1fix2) | 2026-12-13 | faux123's driver with two fixes: GPU crashes in tessellation and BC texture tests, and square patches in lit scenes | On the Releases page |
+<!-- end of updates -->
 
 ### How our driver performs
 

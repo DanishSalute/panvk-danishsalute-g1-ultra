@@ -1,4 +1,5 @@
-"""Calculates progress from milestones.json and vktest.txt, then writes the charts and ../ROADMAP.md.
+"""Calculates progress from milestones.json and vktest.txt, then writes the charts, ../ROADMAP.md, and the milestones and
+updates in ../README.md. The updates come from updates.json, newest first.
 usage: python progress/build.py
 A milestone's percentage is its finished items divided by all its items. M3 uses real test results instead.
 The overall figure is the plain average of the milestones. Never edit a percentage by hand."""
@@ -54,4 +55,17 @@ for m in data["milestones"]:
     if "vktest" in m: L += [f"{m['done']} checks pass. The target is {m['all']}: {m['vktest']['why']}. These don't pass yet:", ""]
     L += ["| Goal | Status | Proof |", "|---|---|---|"] + [f"| {i['t']} | {WORD[i['s']]} | {i['proof']} |" for i in m["items"]]
 open(root + "/ROADMAP.md", "w", encoding="utf-8", newline="\n").write("\n".join(L) + "\n")
+def fill(text, name, lines):
+    a, b = f"<!-- {name}: written by progress/build.py -->", f"<!-- end of {name} -->"
+    assert text.count(a) == 1 and text.count(b) == 1, f"README.md has no place for {name}"
+    return text[:text.index(a) + len(a)] + "\n" + "\n".join(lines) + "\n" + text[text.index(b):]
+ups = json.load(open(here + "/updates.json", encoding="utf-8"))
+assert ups[0]["v"] == data["version"], f"updates.json has no entry for {data['version']} at the top"
+M = [f"**{overall}% overall** with {data['version']}. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).", "",
+     "| Milestone | Progress | Goals done | Next |", "|---|---|---|---|"]
+M += [f"| **{m['id']}** {m['name']} | `{'█' * (m['pct'] // 10)}{'░' * (10 - m['pct'] // 10)}` {m['pct']}% | {m['done']} of {m['all']} | {m['next'].removeprefix('Next: ')} |" for m in data["milestones"]]
+repo = "https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/"
+U = ["| Version | Date | What got better | State |", "|---|---|---|---|"] + [f"| [{u['v']}]({repo}{u['v']}) | {u['date']} | {u['what']} | {u['state']} |" for u in ups]
+readme = open(root + "/README.md", encoding="utf-8").read()
+open(root + "/README.md", "w", encoding="utf-8", newline="\n").write(fill(fill(readme, "milestones", M), "updates", U))
 print(f"overall {overall}%:", ", ".join(f"{m['id']} {m['pct']}%" for m in data["milestones"]))

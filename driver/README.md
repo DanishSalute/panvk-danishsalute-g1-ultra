@@ -43,3 +43,13 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 
 - 0001: find the dma-buf of an Android native buffer instead of assuming fd 0. Without it every app with a screen fails on MT6993:
   vkCreateSwapchainKHR returns VK_ERROR_INVALID_EXTERNAL_HANDLE (-1000072003). Test: `../tools/anbtest.c`.
+- 0002: do not copy sync payloads with DRM syncobjs, which kbase does not have. Without it every present fails
+  (vkQueueSignalReleaseImageANDROID returns VK_ERROR_UNKNOWN), and the next vkCreateSwapchainKHR fails with
+  VK_ERROR_NATIVE_WINDOW_IN_USE_KHR (-1000000001). Same test.
+
+## Versions
+
+| Version | What changed | Known state |
+|---|---|---|
+| v0.1.0-dev2 | patch 0001 | crashes when an app shows its first frame, do not use |
+| v0.1.0-dev3 | patch 0002 | passes the screen buffer test, not yet run in a game |

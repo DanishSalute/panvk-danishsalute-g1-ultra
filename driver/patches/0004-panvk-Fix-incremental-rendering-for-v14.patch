@@ -1,0 +1,28 @@
+From c80c610ed1978187937c2a5b340e9f991eb4c104 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 10:42:34 +0000
+Subject: [PATCH] panvk: Fix incremental rendering for v14+
+
+Backport of Mesa commit ec7b2f32 by Lars-Ivar Hesselberg Simonsen (Arm):
+the CRC mask overwrote scratch register 8, which holds the layer count in
+the tiler out-of-memory handler, so the handler never finished.
+---
+ src/panfrost/vulkan/csf/panvk_vX_exception_handler.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c b/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
+index 5755a89..35f4be1 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
+@@ -53,7 +53,7 @@ copy_fbd(struct cs_builder *b, bool has_zs_ext, uint32_t rt_count,
+     */
+    const unsigned flags2_reg =
+       offsetof(struct panvk_fb_layer_state, flags2) / sizeof(uint32_t);
+-   struct cs_index mask = cs_scratch_reg32(b, 8);
++   struct cs_index mask = cs_scratch_reg32(b, 16);
+ 
+    cs_move32_to(b, mask, BITFIELD_MASK(28));
+    cs_and32(b, cs_scratch_reg32(b, flags2_reg), cs_scratch_reg32(b, flags2_reg),
+-- 
+2.53.0
+

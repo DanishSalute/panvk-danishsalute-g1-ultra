@@ -37,6 +37,11 @@ What still needs fixing, most important first. State of v0.1.0-dev13, 2026-12-14
 - **Copying constants (UBOs) into fast slots before each draw:** g1fix2 does this, we do not. Measured on 2026-12-14 with g1fix2, one run each: the
   benchmark got faster with it turned off (`PANVK_UBO_PUSH=0`): 58, 38, 43, 52 and 46 fps against 45, 37, 36, 42 and 38. It saves 1 to 3 M pixel
   cycles per frame but costs 7 to 11 M vertex cycles. Only worth building for pixel shaders, and only if the copy does not slow the vertex stage.
+- **Frame drops:** with v0.1.0-dev13 and a phone left alone, passes 0 to 3 of the benchmark had 4 slow frames in 38 seconds, none above 31 ms. Stock has
+  none. Pass 4, played for its full 40 seconds, is the bad one: 34 fps on average, with frames of 212 and 293 ms. Android reports memory pressure
+  and closes other apps at that time, so memory use is the main suspect. Next: read where the driver keeps memory it no longer needs.
+- Ruled out as causes of the drops by reading the code and with small tests: converting PC textures (already batched, no extra waits), and starting
+  work without telling the kernel. Freezes of about 104 ms in `tools/stalltest.sh` come from two busy programs taking turns on the GPU.
 - **Where pixel work is slow,** measured with `tools/pixeltest`, 120 full screen layers, stock against v0.1.0-dev12. Arithmetic, blending and four
   images at once are close to stock.
 

@@ -1,6 +1,6 @@
-From ebbaea6e4c431b18c5763ab9d308f30f7874272f Mon Sep 17 00:00:00 2001
+From 0060c58b0e73b5d39f060edefcfa6b3c1edea222 Mon Sep 17 00:00:00 2001
 From: build <build@localhost>
-Date: Sun, 13 Dec 2026 21:28:26 +0000
+Date: Sun, 13 Dec 2026 21:29:58 +0000
 Subject: [PATCH] pan/bi: put the most used constants into uniform slots
 
 The number of uses a constant needs to get a slot comes from a sorted list

@@ -1,5 +1,6 @@
 // Measures what one draw call costs the processor, for different things a game changes between draws, and checks every draw.
-// usage: recordtest <driver .so | libvulkan.so> [frames] [scene]     Prints nanoseconds per draw, the fastest and the average frame.
+// usage: recordtest <driver .so | libvulkan.so> [frames] [scene]     Prints nanoseconds per draw, the fastest and the average frame, and how
+// long the GPU takes for the fastest frame.
 // Compare a driver with the phone's own one, and bind it to one core: taskset 80 ./recordtest ...
 #define VK_NO_PROTOTYPES
 #include <dlfcn.h>
@@ -113,7 +114,7 @@ int main(int c, char **a) {
 
   for (int s = 0; s < (int)(sizeof scene / sizeof *scene); s++) {
     if (only >= 0 && s != only) continue;
-    current = scene[s].name; const int ch = scene[s].change; double best = 1e30, sum = 0;
+    current = scene[s].name; const int ch = scene[s].change; double best = 1e30, sum = 0, gpu = 1e30;
     for (int f = 0; f < frames; f++) {
       CHECK(vkResetCommandPool(d, cp, 0)); VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT}; CHECK(vkBeginCommandBuffer(cb, &bi));
       VkImageMemoryBarrier ib = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, .newLayout = VK_IMAGE_LAYOUT_GENERAL, .image = im, .subresourceRange = {1, 0, 1, 0, 1}}; vkCmdPipelineBarrier(cb, 1, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, 0, 0, 0, 1, &ib);
@@ -132,7 +133,7 @@ int main(int c, char **a) {
       vkCmdEndRendering(cb); ib.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; ib.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT; ib.oldLayout = VK_IMAGE_LAYOUT_GENERAL; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &ib);
       VkBufferImageCopy co = {.imageSubresource = {1, 0, 0, 1}, .imageExtent = {SIZE, SIZE, 1}}; vkCmdCopyImageToBuffer(cb, im, VK_IMAGE_LAYOUT_GENERAL, b[0], 1, &co);
       VkMemoryBarrier hb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT}; vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &hb, 0, 0, 0, 0);
-      CHECK(vkEndCommandBuffer(cb)); VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb}; CHECK(vkQueueSubmit(q, 1, &si, 0)); CHECK(vkQueueWaitIdle(q));
+      CHECK(vkEndCommandBuffer(cb)); VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb}; double g = now(); CHECK(vkQueueSubmit(q, 1, &si, 0)); CHECK(vkQueueWaitIdle(q)); g = now() - g; if (g < gpu) gpu = g;
       if (f && f < frames - 1) continue;
       for (int i = 0; i < DRAWS; i++) {
         uint8_t *px = (uint8_t *)map[0] + ((i / SIDE * CELL + CELL / 2) * SIZE + i % SIDE * CELL + CELL / 2) * 4;
@@ -140,7 +141,7 @@ int main(int c, char **a) {
         for (int k = 0; k < 4; k++) if (abs(px[k] - want[k]) > 1) { if (!wrong++) printf("%s: draw %d, colour %d is %d, expected %d\n", current, i, k, px[k], want[k]); break; }
       }
     }
-    printf("%-15s fastest %5.0f ns per draw, average %5.0f ns\n", current, best / DRAWS, sum / DRAWS / frames);
+    printf("%-15s fastest %5.0f ns per draw, average %5.0f ns, on the GPU %5.0f ns\n", current, best / DRAWS, sum / DRAWS / frames, gpu / DRAWS);
   }
   printf("%ld wrong draws\n%s\n", wrong, wrong ? "FAIL" : "OK"); return wrong != 0;
 }

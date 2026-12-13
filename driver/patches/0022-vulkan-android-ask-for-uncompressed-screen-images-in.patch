@@ -1,0 +1,56 @@
+From 8531f8ac5a64e4795d7aa82efaeaa7a35e1646ac Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 14:59:15 +0000
+Subject: [PATCH] vulkan/android: ask for uncompressed screen images in both
+ queries
+
+Full screen frames that the display controller reads directly were grey on
+the Find X9. With hardware overlays off, so that the GPU composes them, they
+are fine. An earlier change asked for uncompressed images in one of the two
+usage queries only, and images in the affected app stayed compressed.
+---
+ src/vulkan/runtime/vk_android.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/src/vulkan/runtime/vk_android.c b/src/vulkan/runtime/vk_android.c
+index 1e0204d..78d98c1 100644
+--- a/src/vulkan/runtime/vk_android.c
++++ b/src/vulkan/runtime/vk_android.c
+@@ -40,6 +40,7 @@
+ #include "util/libsync.h"
+ #include "util/log.h"
+ #include "util/os_file.h"
++#include "util/u_debug.h"
+ #include "util/u_gralloc/u_gralloc.h"
+ 
+ #include <hardware/gralloc.h>
+@@ -471,6 +472,15 @@ setup_gralloc0_usage(VkFormat format, VkImageUsageFlags image_usage,
+    if (!gralloc_usage)
+       return VK_ERROR_FORMAT_NOT_SUPPORTED;
+ 
++   /* Ask for screen images the CPU could access, which gralloc leaves
++    * uncompressed.  On MediaTek MT6993 the compressed ones we draw look right
++    * to the GPU, so also in screenshots, but not to the display controller
++    * when it reads them directly.  MESA_ANDROID_WSI_AFBC=1 allows compression
++    * again. */
++   if (!debug_get_bool_option("MESA_ANDROID_WSI_AFBC", false))
++      gralloc_usage |= GRALLOC_USAGE_SW_READ_RARELY |
++                       GRALLOC_USAGE_SW_WRITE_RARELY;
++
+    *out_gralloc_usage = gralloc_usage;
+ 
+    return VK_SUCCESS;
+@@ -676,6 +686,10 @@ vk_common_GetSwapchainGrallocUsage2ANDROID(
+       *grallocProducerUsage |= GRALLOC1_PRODUCER_USAGE_GPU_RENDER_TARGET;
+    if (gralloc_usage & GRALLOC_USAGE_HW_TEXTURE)
+       *grallocConsumerUsage |= GRALLOC1_CONSUMER_USAGE_GPU_TEXTURE;
++   if (gralloc_usage & GRALLOC_USAGE_SW_READ_RARELY)
++      *grallocConsumerUsage |= GRALLOC1_CONSUMER_USAGE_CPU_READ;
++   if (gralloc_usage & GRALLOC_USAGE_SW_WRITE_RARELY)
++      *grallocProducerUsage |= GRALLOC1_PRODUCER_USAGE_CPU_WRITE;
+ 
+    /* for front buffer rendering */
+    if (swapchainImageUsage & VK_SWAPCHAIN_IMAGE_USAGE_SHARED_BIT_ANDROID)
+-- 
+2.53.0
+

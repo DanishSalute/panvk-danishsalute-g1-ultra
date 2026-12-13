@@ -1,13 +1,17 @@
 // Imports an Android screen buffer into a Vulkan driver the way the system's swapchain does.
-// Reproduces vkCreateSwapchainKHR failures without an app. usage: anbtest <driver .so>
+// Reproduces swapchain failures without an app: creates the image, then acquires it, clears it and hands it back
+// 8 times, the calls behind vkAcquireNextImageKHR and vkQueuePresentKHR. usage: anbtest <driver .so>
 #include <android/hardware_buffer.h>
 #include <dlfcn.h>
+#include <poll.h>
 #include <stdio.h>
+#include <unistd.h>
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 typedef struct { int version, numFds, numInts, data[]; } handle_t;
 typedef struct { VkStructureType sType; const void *pNext; const handle_t *handle; int stride, format, usage; struct { uint64_t consumer, producer; } usage2; uint64_t usage3; AHardwareBuffer *ahb; } NativeBuffer;
 int main(int c, char **v) {
+  setvbuf(stdout, 0, _IONBF, 0); // keep the output if the driver crashes
   void *h = dlopen(v[1], RTLD_NOW); if (!h) { puts(dlerror()); return 1; }
   PFN_vkGetInstanceProcAddr gi = (void *)dlsym(h, "vk_icdGetInstanceProcAddr");
   const handle_t *(*get)(AHardwareBuffer *) = (void *)dlsym(dlopen("libnativewindow.so", RTLD_NOW), "AHardwareBuffer_getNativeHandle");
@@ -33,6 +37,34 @@ int main(int c, char **v) {
     VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, &nb, .imageType = VK_IMAGE_TYPE_2D, .format = f[i].f, .extent = {1380, 628, 1}, .mipLevels = 1, .arrayLayers = 1, .samples = 1, .usage = iu};
     VkImage im; r = ((PFN_vkCreateImage)gd(d, "vkCreateImage"))(d, &ci, 0, &im); bad += r != 0;
     printf("%-8s vkCreateImage=%d  stride %u, %d fds, %d ints, usage 0x%llx\n", f[i].n, r, ds.stride, hd->numFds, hd->numInts, (long long)ds.usage);
+    if (r) continue;
+    VkResult (*acq)(VkDevice, VkImage, int, VkSemaphore, VkFence) = (void *)gd(d, "vkAcquireImageANDROID");
+    VkResult (*rel)(VkQueue, uint32_t, const VkSemaphore *, VkImage, int *) = (void *)gd(d, "vkQueueSignalReleaseImageANDROID");
+    if (!acq || !rel) { puts("  no acquire or release function"); bad++; continue; }
+#define D(n) PFN_##n n = (PFN_##n)gd(d, #n)
+    D(vkGetDeviceQueue); D(vkCreateCommandPool); D(vkAllocateCommandBuffers); D(vkBeginCommandBuffer); D(vkEndCommandBuffer); D(vkCmdPipelineBarrier); D(vkCmdClearColorImage); D(vkQueueSubmit); D(vkCreateSemaphore); D(vkCreateFence); D(vkWaitForFences); D(vkResetFences); D(vkDeviceWaitIdle);
+    VkQueue qu; vkGetDeviceQueue(d, 0, 0, &qu);
+    VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT}; VkCommandPool cp; vkCreateCommandPool(d, &pi, 0, &cp);
+    VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = cp, .commandBufferCount = 1}; VkCommandBuffer cb; vkAllocateCommandBuffers(d, &cai, &cb);
+    VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO}; VkSemaphore s1, s2; vkCreateSemaphore(d, &si, 0, &s1); vkCreateSemaphore(d, &si, 0, &s2);
+    VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO}; VkFence fe; vkCreateFence(d, &fi, 0, &fe);
+    int fd = -1;
+    for (int k = 0; k < 8; k++) {
+      int a = acq(d, im, fd, s1, VK_NULL_HANDLE); // the driver takes the fence of the previous round
+      VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; vkBeginCommandBuffer(cb, &bi);
+      VkImageSubresourceRange rg = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+      VkImageMemoryBarrier mb = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .image = im, .subresourceRange = rg};
+      vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &mb);
+      VkClearColorValue col = {{k / 8.f, 0, 1, 1}}; vkCmdClearColorImage(cb, im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &col, 1, &rg); vkEndCommandBuffer(cb);
+      VkPipelineStageFlags st = VK_PIPELINE_STAGE_TRANSFER_BIT;
+      VkSubmitInfo su = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 1, .pWaitSemaphores = &s1, .pWaitDstStageMask = &st, .commandBufferCount = 1, .pCommandBuffers = &cb, .signalSemaphoreCount = 1, .pSignalSemaphores = &s2};
+      int b2 = a ? -99 : vkQueueSubmit(qu, 1, &su, fe), w = b2 ? -99 : vkWaitForFences(d, 1, &fe, 1, 3000000000ull); fd = -1;
+      int c2 = w ? -99 : rel(qu, 1, &s2, im, &fd); vkResetFences(d, 1, &fe);
+      struct pollfd pf = {fd, POLLIN}; int po = fd >= 0 ? poll(&pf, 1, 3000) : 1;
+      if (a || b2 || w || c2 || po != 1) { printf("  round %d: acquire=%d submit=%d wait=%d release=%d fence=%s\n", k, a, b2, w, c2, po == 1 ? "ok" : "not signalled"); bad++; break; }
+      if (k == 7) printf("  8 acquire and release rounds ok\n");
+    }
+    if (fd >= 0) close(fd); vkDeviceWaitIdle(d);
   }
   printf(bad ? "FAIL\n" : "OK\n"); return bad;
 }

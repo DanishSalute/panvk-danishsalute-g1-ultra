@@ -1,0 +1,37 @@
+From ae769cc532da4b609c6b343c84564295311790e6 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 18:19:25 +0000
+Subject: [PATCH] vulkan: always log why a queue was lost
+
+The reason was stored and only reported by some later calls, so apps that
+stop at the first VK_ERROR_DEVICE_LOST left nothing in the log.
+---
+ src/vulkan/runtime/vk_queue.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/vulkan/runtime/vk_queue.c b/src/vulkan/runtime/vk_queue.c
+index 78439db..589d583 100644
+--- a/src/vulkan/runtime/vk_queue.c
++++ b/src/vulkan/runtime/vk_queue.c
+@@ -23,6 +23,7 @@
+ 
+ #include "vk_queue.h"
+ 
++#include "util/log.h"
+ #include "util/perf/cpu_trace.h"
+ #include "util/u_debug.h"
+ #include <inttypes.h>
+@@ -133,6 +134,10 @@ _vk_queue_set_lost(struct vk_queue *queue,
+ 
+    p_atomic_inc(&queue->base.device->_lost.lost);
+ 
++   /* The stored message is only reported by some later calls, and an app
++    * usually stops before that. */
++   mesa_loge("device lost: %s (%s:%d)", queue->_lost.error_msg, file, line);
++
+    if (debug_get_bool_option("MESA_VK_ABORT_ON_DEVICE_LOSS", false)) {
+       _vk_device_report_lost(queue->base.device);
+       abort();
+-- 
+2.53.0
+

@@ -1,0 +1,5 @@
+# Build results and driver packages
+out/
+*.so
+*.zip
+*.log

@@ -1,3 +1,8 @@
 # Keep everything out of the automatic release archives (git archive / GitHub "Source code").
 * export-ignore
 .* export-ignore
+
+# Scripts and patches run inside Linux, so keep their line endings.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.patch -text

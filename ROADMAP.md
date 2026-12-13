@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**29% overall** for v0.1.0-dev12: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**31% overall** for v0.1.0-dev13: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
@@ -15,7 +15,7 @@
 | M2 Run a game cleanly | 71% (5 of 7) | A 3D game starts, looks right, and keeps running. |
 | M3 Pass the driver tests | 92% (99 of 107) | Every vktest check the GPU supports passes. |
 | M4 Keep the GPU busy | 40% (2 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
-| M5 Speed up the vertex stage | 0% (0 of 5) | Vertex work costs no more than on the stock driver. |
+| M5 Speed up the vertex stage | 20% (1 of 5) | Vertex work costs no more than on the stock driver. |
 | M6 Use less memory | 25% (1 of 4) | Games fit in memory, and each frame moves no more data than on the stock driver. |
 | M7 Speed up pixels and shaders | 0% (0 of 5) | Pixel work costs no more than on the stock driver. |
 | M8 Cut the CPU cost | 0% (0 of 3) | The driver leaves the processor to the game. It matters most for PC games. |
@@ -79,7 +79,7 @@ The GPU always has work while a frame is drawn, as on the stock driver.
 | At most 15 cache flushes per frame (104, stock 9) | To do |  |
 | No queue has work for under 8% of GPU time (20%, stock 8%) | To do |  |
 
-## M5 Speed up the vertex stage: 0%
+## M5 Speed up the vertex stage: 20%
 
 Vertex work costs no more than on the stock driver.
 
@@ -87,7 +87,7 @@ Vertex work costs no more than on the stock driver.
 |---|---|---|
 | Find why the tiler waits for vertex positions (10.5 M cycles per frame, stock 2.7 M) | To do |  |
 | Vertex stage under 6 M cycles per frame (7.0 M with v0.1.0-dev11, was 15.2 M on g1fix2, stock 4.0 M) | In progress |  |
-| Deferred vertex shading works | To do |  |
+| Deferred vertex shading works | Done | patch 0027, tools/drawtest.c: 10.6 ms down to 5.1 ms |
 | Deferred vertex shading covers 90% of triangles (0%, stock 96%) | To do |  |
 | Vertex stage at 4 M cycles per frame | To do |  |
 

@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev12, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev13, 2026-12-14. Remove an entry when its check passes.
 
 ## 1. The GPU is lost when geometry memory runs out
 
@@ -53,13 +53,10 @@ What still needs fixing, most important first. State of v0.1.0-dev12, 2026-12-14
 - `PAN_USE_KRAID` does not change a game's saved shaders, so a game keeps using the old ones. Runs compared that way prove nothing.
 - **Coloured sprinkles** in pass 2 with v0.1.0-dev10 are gone with v0.1.0-dev11, checked on the screen in one run. Patch 0024 is the only change.
   Why running out of registers also damaged colours is not known, so a bug in the spill code may still be there.
-- **Vertex work:** `tools/drawtest` shows the gap to the stock driver without a game: 5.8 ms against 10.4 ms per frame with a cool phone. The stock
-  driver uses deferred vertex shading, we always use early. A first try is parked on 2026-12-14:
-  - The queue group needs a work buffer in `dvs_buf`: its address, plus 6 for 2^6 pages (256 KiB), as on the stock driver. With 16 pages the GPU
-    faults just behind the buffer.
-  - With 256 KiB there is no fault any more, but the device is still lost, usually in the first frames, with no message from the kernel.
-    A single frame with Kraid came out right once. Next: find out where the loss is reported, then compare the draw setup with the stock driver.
-- **Next step:** compare GPU counters of pass 1 between both drivers with `tools/gpucount`, then find the expensive kind of draw.
+- **Vertex work:** deferred vertex shading works since v0.1.0-dev13 (patch 0027) and makes the triangle test as fast as the phone's own driver. Its
+  effect in a game is still to measure. Draws made by tessellation and geometry shaders do not use it yet, because the memory they read is used
+  again too early.
+- **Cache flushes:** every command buffer ends with a full cache flush on each of the three queues. This probably explains most of the 93 per frame.
 
 ## 3. Draws with a geometry shader are slow
 

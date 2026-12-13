@@ -20,7 +20,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**29% overall** with v0.1.0-dev12. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**31% overall** with v0.1.0-dev13. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -28,7 +28,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 | **M2** Run a game cleanly | `███████░░░` 71% | 5 of 7 | No frame waits more than 50 ms on a fence in a game |
 | **M3** Pass the driver tests | `█████████░` 92% | 99 of 107 | 8 checks left |
 | **M4** Keep the GPU busy | `████░░░░░░` 40% | 2 of 5 | Queues wait for each other on the GPU, without the CPU |
-| **M5** Speed up the vertex stage | `░░░░░░░░░░` 0% | 0 of 5 | Vertex stage under 6 M cycles per frame |
+| **M5** Speed up the vertex stage | `██░░░░░░░░` 20% | 1 of 5 | Vertex stage under 6 M cycles per frame |
 | **M6** Use less memory | `██░░░░░░░░` 25% | 1 of 4 | The tiler recovers when its memory runs out, instead of crashing the GPU |
 | **M7** Speed up pixels and shaders | `░░░░░░░░░░` 0% | 0 of 5 | Kraid's effect on speed measured |
 | **M8** Cut the CPU cost | `░░░░░░░░░░` 0% | 0 of 3 | CPU time per draw measured, against stock |
@@ -46,7 +46,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev12](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev12) | 2026-12-14 | Full screen games are no longer grey, and nobody has to change a phone setting for it | Best build so far. Two test games look right. One stress check fails at random, in older builds too |
+| [v0.1.0-dev13](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev13) | 2026-12-14 | Scenes with many triangles draw twice as fast in our test, about as fast as on the phone's own driver | Newest build. Passes our tests, not yet tried in a game |
+| [v0.1.0-dev12](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev12) | 2026-12-14 | Full screen games are no longer grey, and nobody has to change a phone setting for it | Two test games look right. One stress check fails at random, in older builds too |
 | [v0.1.0-dev11](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev11) | 2026-12-14 | Big vertex shaders no longer run out of registers. The slow scenes of a 3D game went from 22, 26 and 23 fps to 36, 40 and 42, and coloured dots on the screen are gone | Faster than g1fix2 on average |
 | [v0.1.0-dev10](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev10) | 2026-12-14 | Heavy scenes no longer drop to half speed after a few minutes | Coloured dots in one scene |
 | [v0.1.0-dev9](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev9) | 2026-12-13 | Characters and ground no longer lose their colours in games that use one image twice | First try at the grey screen, did not work in apps |

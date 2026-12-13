@@ -96,6 +96,12 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   30047 fills, and have 723 and 2508 now (g1fix2: 346 and 842). Test: `../tools/shaderstat.c`.
 - 0025: ask for uncompressed screen images inside apps. There Android reads the usage from `vkGetPhysicalDeviceImageFormatProperties2` and never
   calls the two functions that 0022 changed, so 0022 had no effect. Test: `../tools/usagetest.c`.
+- 0026: always log why the GPU was lost. The reason was stored and often never printed.
+
+- 0027: deferred vertex shading, as on the phone's own driver. The varyings of hidden triangles are not computed any more. It needs a work buffer of
+  6 pages per shader core and one more. A smaller one lets the GPU overwrite other memory without any error. Barriers after the vertex stages
+  now wait for fragments too. Draws made by tessellation and geometry shaders, and vertex shaders that write memory, keep the early mode.
+  `PANVK_DVS=0` turns it off. Test: `../tools/drawtest.c`, 1.8 million triangles took 10.6 ms per frame and take 5.1 ms, the phone's own driver 5.1 ms.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -135,3 +141,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev10 | patch 0023 | passes the gate without Kraid. With Kraid, the same vktest results as the baseline. Scenes with many triangles no longer drop to half speed after 65535 render passes. A 3D game's benchmark finishes at 51, 22, 26, 49 and 23 fps, the same as v0.1.0-dev8, with coloured sprinkles in one scene |
 | v0.1.0-dev11 | patch 0024 | passes the gate with and without Kraid. A 3D game's benchmark: 58, 36, 40, 49 and 42 fps, against 51, 22, 26, 49 and 23 with v0.1.0-dev10, and the coloured sprinkles are gone |
 | v0.1.0-dev12 | patch 0025 | passes the gate without Kraid. With Kraid one stress check failed, which also fails at random with v0.1.0-dev11. The grey screen in an emulator is gone, with "Disable HW overlays" turned off, and characters and ground have their colours |
+| v0.1.0-dev13 | patches 0026 and 0027 | passes the gate without Kraid. Scenes with many triangles draw twice as fast in our test. Not yet run in a game |

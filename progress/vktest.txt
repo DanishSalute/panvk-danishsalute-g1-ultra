@@ -43,7 +43,7 @@ robust.buffer_access2 pass
 robust.storage_buffer_access2 pass
 robust.image_access2 pass
 robust.image_access2_kinds pass
-push.max_combined_image_samplers fail
+push.max_combined_image_samplers pass
 core.resubmit_command_buffer pass
 core.indirect_first_instance pass
 core.compute_udiv pass

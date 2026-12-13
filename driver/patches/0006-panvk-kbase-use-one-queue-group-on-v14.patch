@@ -1,0 +1,37 @@
+From 17ce60c1f5565480cea69033672e44fdd999ab63 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 11:47:00 +0000
+Subject: [PATCH] panvk/kbase: use one queue group on v14
+
+With one group per queue the kernel parks and resumes the groups on their
+own, and frames wait for the slowest one. On the Find X9 with another busy
+GPU program the average frame of a swapchain loop drops from over 90 ms to
+about 2 ms. PANVK_KBASE_TILER_IR=0 brings the old layout back.
+---
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 98b988e..3ce9c64 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -1122,12 +1122,13 @@ kbase_queue_wait_current(struct panvk_gpu_queue *queue,
+  * group that hit the OOM.  One group per subqueue (PANVK_KBASE_TILER_IR=0,
+  * the old layout) turns every heap exhaustion into DEVICE_LOST. */
+ /* jm-v7-wip 0167: on by default only where verified (v11 X6 Pro, v13 S11
+- * Ultra).  On v14 G1-Ultra the first submit hangs (subqueue 1 timeout,
+- * DEVICE_LOST at vkCreateDevice); v10/v12 are untested.  PANVK_KBASE_TILER_IR
++ * Ultra).  On v14 G1-Ultra the first submit used to hang, because the
++ * queues of one group share their USER_IO pages there, see
++ * kbase_find_user_io_offsets(); v10/v12 are untested.  PANVK_KBASE_TILER_IR
+  * =1 forces it on, =0 off.  jm-v7-wip 0174: also on for v12 (SM-X926B
+  * workload_perf: gs_layer -45 %, msaa -8 to -14 %, no failures). */
+ DEBUG_GET_ONCE_BOOL_OPTION(kbase_one_group, "PANVK_KBASE_TILER_IR",
+-                           PAN_ARCH == 11 || PAN_ARCH == 12 || PAN_ARCH == 13)
++                           PAN_ARCH >= 11 && PAN_ARCH <= 14)
+ 
+ static void
+ kbase_destroy_group(struct panvk_gpu_queue *queue)
+-- 
+2.53.0
+

@@ -74,8 +74,7 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0013: jobs with different scratch memory sizes overwrote each other. 11 % of the jobs in `../tools/scratchtest.c` were hit. Same idea as
   Mesa 81db71cfba0, which fixed page faults in another app.
 
-- 0014: removed again. It asked for uncompressed screen images because one app was grey on the screen and fine in screenshots. It did not
-  help.
+- 0014: removed, replaced by 0022. It asked for uncompressed screen images in one of two places only and had no effect in apps.
 
 - 0015 to 0018: backports of Mesa 763ae2afa32, 4be8828efdb, 33e6787644a and 45ea3ed8ce6. Pixel shaders could read garbage back from scratch
   memory unless Kraid compiled them.
@@ -84,7 +83,14 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 
 - 0020: draws that select a viewport or layer share one buffer. Each took its own, over 100 MB with a geometry shader.
 
-Screenshots are not proof of a clean picture. Look at the screen.
+- 0021: games attach one image to two color attachments and write through only one. The untouched one was stored over the drawing, so
+  characters and ground lost their colours. Test: `../tools/aliastest.c`.
+
+- 0022: ask for uncompressed screen images. Full screen frames were grey on the Find X9, because its display controller cannot show the
+  compressed ones this driver draws. Turning on "Disable HW overlays" in Android's Developer options was a workaround; it must not be needed
+  any more. `MESA_ANDROID_WSI_AFBC=1` allows compression again.
+
+Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
 `tools/drawtest.c`, 1.8 million triangles per frame in two passes: about 109 ms per frame with v0.1.0-dev5, 11 ms with v0.1.0-dev6 and
 with g1fix2.
@@ -118,3 +124,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev6 | patches 0007 to 0011 | a 3D game still lost the GPU (read from address 0x10000000), an emulator's picture was grey on the screen. Do not use |
 | v0.1.0-dev7 | patches 0012 to 0018 | first 3D game run without a lost GPU, about 44 fps, but the phone ran out of memory after a minute |
 | v0.1.0-dev8 | patches 0019 and 0020, 0014 removed | first full run of a 3D game's benchmark, no crash: 53, 22, 26, 49 and 26 fps. g1fix2 does about 43, 37, 37, 42 and 40. An emulator's picture is still grey on the screen |
+| v0.1.0-dev9 | patches 0021 and 0022 | passes the gate without Kraid, the run with Kraid was not finished. Can lose the GPU when geometry memory runs out, see `../KNOWN-ISSUES.md`. Not yet run in a game |

@@ -1,0 +1,676 @@
+From 3aefa25bdf6e2b04bf21eb52132f234b3d7ca36a Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 20:35:00 +0000
+Subject: [PATCH] panvk/csf: emit barrier waits when a subqueue needs them
+
+Applications often put a barrier over all stages between render passes.
+Each one made the three subqueues signal and wait for each other, also
+those with nothing to do, and the next pass could not start its vertex
+work before the last pixel of this one was done. The firmware handles
+waits that block, and with 120 passes per frame it was busy 79% of the
+time while the shader cores idled. The proprietary driver does not do
+any of this.
+
+Barriers now only signal, and only if there is something new to signal.
+Waits and cache flushes are kept and emitted with the next commands of
+the subqueue, so several become one. Vertex work keeps its wait for
+render passes pending until a draw can read what they wrote: its shader
+reads images, or a fragment shader wrote memory.
+
+PANVK_LAZY_SYNC=0 goes back to waiting in every barrier.
+---
+ src/panfrost/vulkan/csf/panvk_cmd_buffer.h    |  93 +++++++-
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c | 220 +++++++++++++++++-
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c   |  49 +++-
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c  |   4 +-
+ src/panfrost/vulkan/panvk_device.h            |   5 +
+ src/panfrost/vulkan/panvk_shader.h            |   3 +
+ .../vulkan/panvk_vX_nir_lower_descriptors.c   |  21 ++
+ src/panfrost/vulkan/panvk_vX_shader.c         |   2 +
+ 8 files changed, 384 insertions(+), 13 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+index ddd8601d..9052c276 100644
+--- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+@@ -468,6 +468,32 @@ struct panvk_cs_state {
+     * Needs to be offset with the subqueue sync point. */
+    int32_t relative_sync_point;
+ 
++   /* Sync points that flush_sync_points() has moved to the registers. With
++    * relative_sync_point this counts the sync points of this command buffer. */
++   uint32_t sync_point_base;
++
++   /* No commands were added since the last sync point, so another one would
++    * not tell anybody anything new. */
++   bool synced;
++
++   /* What barriers want this subqueue to do before its next commands, see
++    * cmd_pipeline_barrier_lazy(). */
++   struct panvk_lazy_sync {
++      uint32_t wait_subqueue_mask;
++      uint32_t wait_point[PANVK_SUBQUEUE_COUNT];
++      struct panvk_cache_flush_info cache_flush;
++
++      /* Scoreboard slots of its own to wait for, always before the rest */
++      uint32_t wait_sb_mask;
++
++      /* Vertex/tiler only: fragment shaders may have written memory that any
++       * vertex stage can read, not only images. */
++      bool frag_wrote_memory;
++   } lazy;
++
++   /* The last sync point of each subqueue waited for, plus one */
++   uint32_t waited_point[PANVK_SUBQUEUE_COUNT];
++
+    struct cs_tracing_ctx tracing;
+ };
+ 
+@@ -626,6 +652,12 @@ struct panvk_cmd_buffer {
+       struct panvk_cs_state cs[PANVK_SUBQUEUE_COUNT];
+       struct panvk_tls_state tls;
+       bool contains_timestamp_queries;
++
++      /* See panvk_keep_vt_lazy_sync() */
++      bool keep_vt_lazy_sync;
++      /* Shaders that write memory were used in these stages */
++      bool frag_writes_memory;
++      bool vertex_writes_memory;
+       /* CPU-side estimate used by the kbase queue to choose a conservative
+        * tiler-heap renewal cadence. */
+       uint64_t tiler_work_estimate;
+@@ -734,12 +766,71 @@ inherits_render_ctx(struct panvk_cmd_buffer *cmdbuf)
+           (cmdbuf->state.gfx.render.flags & VK_RENDERING_RESUMING_BIT);
+ }
+ 
++/* For looking at a stream, or for adding commands that take care of pending
++ * waits themselves. */
+ static inline struct cs_builder *
+-panvk_get_cs_builder(struct panvk_cmd_buffer *cmdbuf, uint32_t subqueue)
++panvk_peek_cs_builder(struct panvk_cmd_buffer *cmdbuf, uint32_t subqueue)
+ {
+    return &cmdbuf->state.cs[subqueue].builder;
+ }
+ 
++void panvk_per_arch(cmd_flush_lazy_sync)(struct panvk_cmd_buffer *cmdbuf,
++                                         uint32_t subqueue);
++
++static inline bool
++panvk_lazy_sync_is_empty(const struct panvk_lazy_sync *lazy)
++{
++   return !lazy->wait_subqueue_mask && !lazy->wait_sb_mask &&
++          lazy->cache_flush.l2 == MALI_CS_FLUSH_MODE_NONE &&
++          lazy->cache_flush.lsc == MALI_CS_FLUSH_MODE_NONE &&
++          lazy->cache_flush.others == MALI_CS_OTHER_FLUSH_MODE_NONE;
++}
++
++/* To add commands to a stream. Emits the waits that barriers left for it, so
++ * do not call it between setting scratch registers and using them, and not
++ * inside a block of the same stream that started before the barrier. */
++static inline struct cs_builder *
++panvk_get_cs_builder(struct panvk_cmd_buffer *cmdbuf, uint32_t subqueue)
++{
++   struct panvk_cs_state *cs = &cmdbuf->state.cs[subqueue];
++
++   if (unlikely(!panvk_lazy_sync_is_empty(&cs->lazy)) &&
++       !(subqueue == PANVK_SUBQUEUE_VERTEX_TILER &&
++         cmdbuf->state.keep_vt_lazy_sync))
++      panvk_per_arch(cmd_flush_lazy_sync)(cmdbuf, subqueue);
++
++   cs->synced = false;
++   return &cs->builder;
++}
++
++/* Vertex work that does not read images does not have to wait for render
++ * passes before it, unless fragment shaders wrote memory. Between these two
++ * calls such a wait stays pending, anything else pending is emitted first.
++ * Returns the state to restore. */
++static inline bool
++panvk_keep_vt_lazy_sync(struct panvk_cmd_buffer *cmdbuf)
++{
++   const struct panvk_lazy_sync *lazy =
++      &cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].lazy;
++   const bool old = cmdbuf->state.keep_vt_lazy_sync;
++
++   if (!old && (lazy->frag_wrote_memory ||
++                (lazy->wait_subqueue_mask &
++                 ~BITFIELD_BIT(PANVK_SUBQUEUE_FRAGMENT)) ||
++                lazy->cache_flush.l2 != MALI_CS_FLUSH_MODE_NONE ||
++                lazy->cache_flush.lsc != MALI_CS_FLUSH_MODE_NONE))
++      panvk_per_arch(cmd_flush_lazy_sync)(cmdbuf, PANVK_SUBQUEUE_VERTEX_TILER);
++
++   cmdbuf->state.keep_vt_lazy_sync = true;
++   return old;
++}
++
++static inline void
++panvk_restore_vt_lazy_sync(struct panvk_cmd_buffer *cmdbuf, bool old)
++{
++   cmdbuf->state.keep_vt_lazy_sync = old;
++}
++
+ static inline struct panvk_descriptor_state *
+ panvk_cmd_get_desc_state(struct panvk_cmd_buffer *cmdbuf,
+                          VkPipelineBindPoint bindpoint)
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 3df4d640..4ec765fa 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -509,6 +509,8 @@ panvk_per_arch(cmd_copy_tls_to_tsd)(struct panvk_cmd_buffer *cmdbuf,
+ static void
+ flush_sync_points(struct panvk_cmd_buffer *cmdbuf)
+ {
++   const bool keep = panvk_keep_vt_lazy_sync(cmdbuf);
++
+    for (uint32_t i = 0; i < ARRAY_SIZE(cmdbuf->state.cs); i++) {
+       struct cs_builder *b = panvk_get_cs_builder(cmdbuf, i);
+ 
+@@ -531,8 +533,13 @@ flush_sync_points(struct panvk_cmd_buffer *cmdbuf)
+       }
+    }
+ 
+-   for (uint32_t i = 0; i < ARRAY_SIZE(cmdbuf->state.cs); i++)
++   for (uint32_t i = 0; i < ARRAY_SIZE(cmdbuf->state.cs); i++) {
++      cmdbuf->state.cs[i].sync_point_base +=
++         cmdbuf->state.cs[i].relative_sync_point;
+       cmdbuf->state.cs[i].relative_sync_point = 0;
++   }
++
++   panvk_restore_vt_lazy_sync(cmdbuf, keep);
+ }
+ 
+ /* Records how much of the builder's current chunk is written before
+@@ -750,6 +757,11 @@ panvk_per_arch(EndCommandBuffer)(VkCommandBuffer commandBuffer)
+    emit_tls(cmdbuf);
+    flush_sync_points(cmdbuf);
+ 
++   /* What is still pending for the vertex stages is also pending at the start
++    * of every command buffer, see BeginCommandBuffer(). */
++   memset(&cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].lazy, 0,
++          sizeof(struct panvk_lazy_sync));
++
+    for (uint32_t i = 0; i < ARRAY_SIZE(cmdbuf->state.cs); i++) {
+       struct cs_builder *b = &cmdbuf->state.cs[i].builder;
+ 
+@@ -1249,6 +1261,185 @@ panvk_per_arch(emit_barrier)(struct panvk_cmd_buffer *cmdbuf,
+    emit_barrier_csf(cmdbuf, deps);
+ }
+ 
++/* Whether barriers may leave their waits for later */
++static bool
++use_lazy_sync(const struct panvk_cmd_buffer *cmdbuf)
++{
++   static int on = -1;
++   int v = p_atomic_read(&on);
++
++   if (v < 0) {
++      v = debug_get_bool_option("PANVK_LAZY_SYNC", PAN_ARCH >= 14);
++      p_atomic_set(&on, v);
++   }
++
++   /* Only tested on kbase with one queue group. Traces want to see barriers
++    * where the application put them. */
++   return v && !PANVK_DEBUG(TRACE) && panvk_kbase_one_group() &&
++          to_panvk_physical_device(cmdbuf->vk.base.device->physical)
++             ->kbase_node_path[0];
++}
++
++void
++panvk_per_arch(cmd_flush_lazy_sync)(struct panvk_cmd_buffer *cmdbuf,
++                                    uint32_t subqueue)
++{
++   struct panvk_cs_state *cs = &cmdbuf->state.cs[subqueue];
++   const struct panvk_lazy_sync lazy = cs->lazy;
++
++   /* First, because the functions below ask for the builder again. */
++   memset(&cs->lazy, 0, sizeof(cs->lazy));
++
++   struct cs_builder *b = &cs->builder;
++   assert(!b->blocks.stack);
++
++   if (lazy.wait_sb_mask)
++      cs_wait_slots(b, lazy.wait_sb_mask);
++
++   u_foreach_bit(i, lazy.wait_subqueue_mask) {
++      const uint32_t base = cmdbuf->state.cs[i].sync_point_base;
++      const uint32_t point = lazy.wait_point[i];
++
++      assert(i != subqueue);
++      if (cs->waited_point[i] > point)
++         continue;
++
++      struct cs_index sync_addr = cs_scratch_reg64(b, 0);
++      struct cs_index wait_val = cs_scratch_reg64(b, 2);
++
++      cs_load64_to(b, sync_addr, cs_subqueue_ctx_reg(b),
++                   offsetof(struct panvk_cs_subqueue_context, syncobjs));
++      cs_add_imm64(b, sync_addr, sync_addr, sizeof(struct panvk_cs_sync64) * i);
++      cs_add_imm64(b, wait_val, cs_progress_seqno_reg(b, i),
++                   point > base ? point - base : 0);
++      panvk_instr_sync64_wait(cmdbuf, subqueue, false,
++                              MALI_CS_CONDITION_GREATER, wait_val, sync_addr);
++      cs->waited_point[i] = point + 1;
++   }
++
++   if (!panvk_cache_flush_is_nop(&lazy.cache_flush)) {
++      struct cs_index flush_id = cs_scratch_reg32(b, 0);
++
++      cs_move32_to(b, flush_id, 0);
++      cs_flush_caches(b, lazy.cache_flush.l2, lazy.cache_flush.lsc,
++                      lazy.cache_flush.others, flush_id,
++                      cs_defer(SB_IMM_MASK, SB_ID(IMM_FLUSH)));
++      cs_wait_slot(b, SB_ID(IMM_FLUSH));
++   }
++}
++
++static void
++add_lazy_wait(struct panvk_cs_state *cs, uint32_t subqueue, uint32_t point)
++{
++   if (cs->waited_point[subqueue] > point)
++      return;
++
++   if (cs->lazy.wait_subqueue_mask & BITFIELD_BIT(subqueue))
++      point = MAX2(point, cs->lazy.wait_point[subqueue]);
++
++   cs->lazy.wait_subqueue_mask |= BITFIELD_BIT(subqueue);
++   cs->lazy.wait_point[subqueue] = point;
++}
++
++/* Applications put a barrier between render passes or dispatches that often
++ * covers all stages. Taken literally, every subqueue waits for every other one
++ * each time, even if it has nothing to do. A wait that blocks is handled by the
++ * GPU's firmware, which takes many times longer than the wait itself.
++ *
++ * So only signal here, and only what is new. Remember the waits and cache
++ * flushes, and emit them when the subqueue gets its next commands
++ * (panvk_get_cs_builder()).
++ */
++static void
++cmd_pipeline_barrier_lazy(struct panvk_cmd_buffer *cmdbuf,
++                          const struct panvk_cs_deps *deps)
++{
++   struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++   const uint32_t vt = PANVK_SUBQUEUE_VERTEX_TILER;
++   const uint32_t frag = PANVK_SUBQUEUE_FRAGMENT;
++   struct panvk_cs_state *cs = cmdbuf->state.cs;
++   struct panvk_lazy_sync before[PANVK_SUBQUEUE_COUNT];
++   uint32_t wait_sb_mask[PANVK_SUBQUEUE_COUNT];
++   uint32_t wait_subqueue_mask[PANVK_SUBQUEUE_COUNT];
++   uint32_t signal_mask = 0;
++
++   for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
++      assert(!deps->dst[i].conditional);
++      before[i] = cs[i].lazy;
++      wait_sb_mask[i] = deps->src[i].wait_sb_mask;
++      wait_subqueue_mask[i] =
++         deps->dst[i].wait_subqueue_mask & ~BITFIELD_BIT(i);
++      signal_mask |= wait_subqueue_mask[i];
++   }
++
++   /* Barriers chain: whoever waits for a subqueue also waits for what that
++    * subqueue has not waited for yet. */
++   for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
++      u_foreach_bit(j, wait_subqueue_mask[i]) {
++         if (before[j].wait_subqueue_mask & BITFIELD_BIT(i))
++            wait_sb_mask[i] |= dev->csf.sb.all_iters_mask;
++      }
++   }
++
++   for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
++      struct cs_builder *b = panvk_peek_cs_builder(cmdbuf, i);
++
++      const bool signal = (signal_mask & BITFIELD_BIT(i)) && !cs[i].synced;
++
++      if (wait_sb_mask[i]) {
++         /* Only a new signal has to wait right now. Vertex work that nothing
++          * depends on never has to. */
++         if (signal || (i == vt && cmdbuf->state.vertex_writes_memory))
++            cs_wait_slots(b, wait_sb_mask[i]);
++         else
++            cs[i].lazy.wait_sb_mask |= wait_sb_mask[i];
++
++         /* See emit_barrier_csf() */
++         if (i == frag && (wait_sb_mask[i] & dev->csf.sb.all_iters_mask) ==
++                             dev->csf.sb.all_iters_mask) {
++            cmdbuf->state.gfx.frag_written =
++               (struct panvk_frag_written){.valid = true};
++         }
++      }
++
++      if (signal) {
++         struct cs_index sync_addr = cs_scratch_reg64(b, 0);
++         struct cs_index add_val = cs_scratch_reg64(b, 2);
++
++         cs_load64_to(b, sync_addr, cs_subqueue_ctx_reg(b),
++                      offsetof(struct panvk_cs_subqueue_context, syncobjs));
++         cs_add_imm64(b, sync_addr, sync_addr,
++                      sizeof(struct panvk_cs_sync64) * i);
++         cs_move64_to(b, add_val, 1);
++         cs_sync64_add(b, true, MALI_CS_SYNC_SCOPE_CSG, add_val, sync_addr,
++                       cs_now());
++         ++cs[i].relative_sync_point;
++         cs[i].synced = true;
++      }
++   }
++
++   for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
++      struct panvk_cache_flush_info *flush = &cs[i].lazy.cache_flush;
++
++      u_foreach_bit(j, wait_subqueue_mask[i]) {
++         add_lazy_wait(&cs[i], j,
++                       cs[j].sync_point_base + cs[j].relative_sync_point);
++
++         u_foreach_bit(k, before[j].wait_subqueue_mask & ~BITFIELD_BIT(i))
++            add_lazy_wait(&cs[i], k, before[j].wait_point[k]);
++      }
++
++      flush->l2 |= deps->src[i].cache_flush.l2;
++      flush->lsc |= deps->src[i].cache_flush.lsc;
++      flush->others |= deps->src[i].cache_flush.others;
++   }
++
++   if ((cs[vt].lazy.wait_subqueue_mask & BITFIELD_BIT(frag)) &&
++       (cmdbuf->state.frag_writes_memory ||
++        p_atomic_read(&dev->frag_writes_memory)))
++      cs[vt].lazy.frag_wrote_memory = true;
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ panvk_per_arch(CmdPipelineBarrier2)(VkCommandBuffer commandBuffer,
+                                     const VkDependencyInfo *pDependencyInfo)
+@@ -1272,7 +1463,10 @@ panvk_per_arch(CmdPipelineBarrier2)(VkCommandBuffer commandBuffer,
+    panvk_per_arch(collect_crc_invalidation_deps)(pDependencyInfo, &deps,
+                                                  crc_addrs);
+ 
+-   panvk_per_arch(emit_barrier)(cmdbuf, deps);
++   if (!deps.crc.count && use_lazy_sync(cmdbuf))
++      cmd_pipeline_barrier_lazy(cmdbuf, &deps);
++   else
++      panvk_per_arch(emit_barrier)(cmdbuf, deps);
+ 
+    STACK_ARRAY_FINISH(crc_addrs);
+ 
+@@ -1667,6 +1861,17 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+       panvk_per_arch(panvk_instr_begin_work)(i, cmdbuf,
+                                              PANVK_INSTR_WORK_TYPE_CMDBUF);
+ 
++   /* An earlier command buffer may have ended with a wait for render passes
++    * that no vertex work of its own needed. Nobody knows here, so vertex work
++    * that reads images waits once. */
++   if (use_lazy_sync(cmdbuf)) {
++      cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].lazy =
++         (struct panvk_lazy_sync){
++            .wait_subqueue_mask = BITFIELD_BIT(PANVK_SUBQUEUE_FRAGMENT),
++            .cache_flush.others = MALI_CS_OTHER_FLUSH_MODE_INVALIDATE,
++         };
++   }
++
+    return VK_SUCCESS;
+ }
+ 
+@@ -1700,6 +1905,9 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+    if (commandBufferCount == 0)
+       return;
+ 
++   /* Secondaries start with the same pending wait as every command buffer. */
++   const bool keep = panvk_keep_vt_lazy_sync(primary);
++
+    /* Write out any pending seqno changes to registers before calling
+     * secondary command buffers. */
+    flush_sync_points(primary);
+@@ -1716,6 +1924,9 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+ 
+       primary->state.contains_timestamp_queries |=
+          secondary->state.contains_timestamp_queries;
++      primary->state.frag_writes_memory |= secondary->state.frag_writes_memory;
++      primary->state.vertex_writes_memory |=
++         secondary->state.vertex_writes_memory;
+ 
+       /* make sure the CS context is setup properly
+        * to inherit the primary command buffer state
+@@ -1736,7 +1947,7 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+        */
+       if (secondary->state.cond_render.inherited) {
+          for (uint32_t j = 0; j < ARRAY_SIZE(primary->state.cs); j++) {
+-            struct cs_builder *sec_b = panvk_get_cs_builder(secondary, j);
++            struct cs_builder *sec_b = panvk_peek_cs_builder(secondary, j);
+             if (cs_is_empty(sec_b) && !seg_count)
+                continue;
+ 
+@@ -1809,7 +2020,7 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+       flush_sync_points(primary);
+ 
+       for (uint32_t j = 0; j < ARRAY_SIZE(primary->state.cs); j++) {
+-         struct cs_builder *sec_b = panvk_get_cs_builder(secondary, j);
++         struct cs_builder *sec_b = panvk_peek_cs_builder(secondary, j);
+          assert(cs_is_valid(sec_b));
+          if (!cs_is_empty(sec_b)) {
+             struct cs_builder *prim_b = panvk_get_cs_builder(primary, j);
+@@ -1895,6 +2106,7 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+     * GPU state if we don't invalidate all our internal tracking.
+     */
+    panvk_cmd_invalidate_state(primary);
++   panvk_restore_vt_lazy_sync(primary, keep);
+ }
+ 
+ static bool
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 68088ad4..d54312d4 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -3298,8 +3298,6 @@ static void
+ update_prims_generated_query(struct panvk_cmd_buffer *cmdbuf,
+                              const struct panvk_draw_info *draw)
+ {
+-   struct cs_builder *b =
+-      panvk_get_cs_builder(cmdbuf, PANVK_SUBQUEUE_COMPUTE);
+    struct vk_input_assembly_state *ia = &cmdbuf->vk.dynamic_graphics_state.ia;
+    struct panvk_prims_generated_query_state *state =
+       &cmdbuf->state.gfx.prims_generated_query;
+@@ -3311,6 +3309,8 @@ update_prims_generated_query(struct panvk_cmd_buffer *cmdbuf,
+    if (draw->gpu_prerast_generated && cmdbuf->state.gfx.gs.shader)
+       return;
+ 
++   struct cs_builder *b =
++      panvk_get_cs_builder(cmdbuf, PANVK_SUBQUEUE_COMPUTE);
+    uint32_t view_count = cmdbuf->state.gfx.render.view_mask ?
+       util_bitcount(cmdbuf->state.gfx.render.view_mask) : 1;
+ 
+@@ -6253,9 +6253,36 @@ panvk_cmd_draw(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_info draw)
+       gfx_state_set_dirty(cmdbuf, FS);
+       cmdbuf->state.gfx.gs_pt_last = eff;
+    }
++   const struct panvk_shader_variant *fs =
++      panvk_shader_only_variant(cmdbuf->state.gfx.fs.shader);
++   if (fs && fs->info.writes_global && !cmdbuf->state.frag_writes_memory) {
++      cmdbuf->state.frag_writes_memory = true;
++      p_atomic_set(&to_panvk_device(cmdbuf->vk.base.device)->frag_writes_memory,
++                   1);
++   }
++
++   /* Keep a pending wait for earlier render passes if this draw cannot read
++    * what they drew. */
++   const struct panvk_shader *vs = cmdbuf->state.gfx.vs.shader;
++   const bool writes_memory =
++      vs && panvk_shader_hw_variant(vs)->info.writes_global;
++   const bool needs_wait =
++      eff || cmdbuf->state.gfx.tes.shader || draw.gpu_prerast_generated ||
++      !vs || vs->desc_info.uses_images || vs->gpu_prerast.vp_scissor_loc ||
++      writes_memory || gpu_prerast_xfb_active(cmdbuf);
++
++   cmdbuf->state.vertex_writes_memory |= writes_memory;
++   bool keep = cmdbuf->state.keep_vt_lazy_sync;
++
++   if (needs_wait)
++      (void)panvk_get_cs_builder(cmdbuf, PANVK_SUBQUEUE_VERTEX_TILER);
++   else
++      keep = panvk_keep_vt_lazy_sync(cmdbuf);
++
+    cmdbuf->state.gfx.gs.shader = eff;
+    panvk_cmd_draw_inner(cmdbuf, draw);
+    cmdbuf->state.gfx.gs.shader = gs;
++   panvk_restore_vt_lazy_sync(cmdbuf, keep);
+ }
+ 
+ static void
+@@ -7243,6 +7270,7 @@ flush_tiling(struct panvk_cmd_buffer *cmdbuf)
+ 
+    /* Update the vertex seqno. */
+    ++cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].relative_sync_point;
++   cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].synced = true;
+ }
+ 
+ static void
+@@ -7807,7 +7835,7 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+ 
+    /* Update the frag seqno. */
+    ++cmdbuf->state.cs[PANVK_SUBQUEUE_FRAGMENT].relative_sync_point;
+-
++   cmdbuf->state.cs[PANVK_SUBQUEUE_FRAGMENT].synced = true;
+ 
+    return VK_SUCCESS;
+ }
+@@ -7915,10 +7943,9 @@ split_render_ctx(struct panvk_cmd_buffer *cmdbuf)
+    return VK_SUCCESS;
+ }
+ 
+-VKAPI_ATTR void VKAPI_CALL
+-panvk_per_arch(CmdEndRendering)(VkCommandBuffer commandBuffer)
++static void
++end_rendering(struct panvk_cmd_buffer *cmdbuf)
+ {
+-   VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+    bool suspending = cmdbuf->state.gfx.render.flags & VK_RENDERING_SUSPENDING_BIT;
+    VkResult result;
+ 
+@@ -8010,6 +8037,16 @@ panvk_per_arch(CmdEndRendering)(VkCommandBuffer commandBuffer)
+       &instr_info, cs_defer(dev->csf.sb.all_iters_mask, 0));
+ }
+ 
++VKAPI_ATTR void VKAPI_CALL
++panvk_per_arch(CmdEndRendering)(VkCommandBuffer commandBuffer)
++{
++   VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
++   const bool keep = panvk_keep_vt_lazy_sync(cmdbuf);
++
++   end_rendering(cmdbuf);
++   panvk_restore_vt_lazy_sync(cmdbuf, keep);
++}
++
+ static void
+ emit_scissor_box(struct panvk_cmd_buffer *cmdbuf, struct vk_meta_rect rect)
+ {
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 9e1d937d..28135159 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -2937,7 +2937,7 @@ panvk_queue_submit_init_storage(
+          submit->tiler_work_estimate += cmdbuf->state.tiler_work_estimate;
+ 
+       for (uint32_t j = 0; j < ARRAY_SIZE(cmdbuf->state.cs); j++) {
+-         struct cs_builder *b = panvk_get_cs_builder(cmdbuf, j);
++         struct cs_builder *b = panvk_peek_cs_builder(cmdbuf, j);
+          assert(cs_is_valid(b));
+          if (cs_is_empty(b))
+             continue;
+@@ -3164,7 +3164,7 @@ panvk_queue_submit_init_cmdbufs(struct panvk_queue_submit *submit,
+       uint32_t flush_id = panvk_get_flush_id(dev);
+ 
+       for (uint32_t j = 0; j < ARRAY_SIZE(cmdbuf->state.cs); j++) {
+-         struct cs_builder *b = panvk_get_cs_builder(cmdbuf, j);
++         struct cs_builder *b = panvk_peek_cs_builder(cmdbuf, j);
+          if (cs_is_empty(b))
+             continue;
+ 
+diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
+index 89defdf1..08fad6de 100644
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -59,6 +59,11 @@ enum panvk_queue_family {
+ struct panvk_device {
+    struct vk_device vk;
+ 
++   /* A fragment shader that writes memory was used in any command buffer. The
++    * vertex stages then wait for render passes, see cmd_pipeline_barrier_lazy()
++    * for CSF. */
++   uint32_t frag_writes_memory;
++
+    struct {
+       simple_mtx_t lock;
+       struct util_vma_heap heap;
+diff --git a/src/panfrost/vulkan/panvk_shader.h b/src/panfrost/vulkan/panvk_shader.h
+index ba7b4748..2664a93f 100644
+--- a/src/panfrost/vulkan/panvk_shader.h
++++ b/src/panfrost/vulkan/panvk_shader.h
+@@ -448,6 +448,9 @@ struct panvk_shader_fau_info {
+ struct panvk_shader_desc_info {
+    uint32_t used_set_mask;
+ 
++   /* Reads or queries textures, storage images or texel buffers */
++   bool uses_images;
++
+ #if PAN_ARCH < 9
+    struct {
+       uint32_t map[MAX_DYNAMIC_UNIFORM_BUFFERS];
+diff --git a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+index 64b71697..57b76205 100644
+--- a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
++++ b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+@@ -1876,6 +1876,25 @@ upload_shader_desc_info(struct panvk_device *dev,
+    desc_info->used_set_mask = lower_info->used_set_mask;
+ }
+ 
++static bool
++shader_uses_images(nir_shader *nir)
++{
++   nir_foreach_function_impl(impl, nir) {
++      nir_foreach_block(block, impl) {
++         nir_foreach_instr(instr, block) {
++            if (instr->type == nir_instr_type_tex)
++               return true;
++
++            if (instr->type == nir_instr_type_intrinsic &&
++                nir_intrinsic_has_image_dim(nir_instr_as_intrinsic(instr)))
++               return true;
++         }
++      }
++   }
++
++   return false;
++}
++
+ void
+ panvk_per_arch(nir_lower_descriptors)(
+    nir_shader *nir, struct panvk_device *dev,
+@@ -1884,6 +1903,8 @@ panvk_per_arch(nir_lower_descriptors)(
+    const struct vk_graphics_pipeline_state *state,
+    struct panvk_shader_desc_info *desc_info)
+ {
++   desc_info->uses_images = shader_uses_images(nir);
++
+    struct lower_desc_ctx ctx = {
+       .stage = nir->info.stage,
+       .add_bounds_checks =
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index 55e2a6f1..a80af993 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -6018,6 +6018,7 @@ shader_desc_info_deserialize(struct panvk_device *dev,
+                              struct panvk_shader *shader)
+ {
+    shader->desc_info.used_set_mask = blob_read_uint32(blob);
++   shader->desc_info.uses_images = blob_read_uint8(blob);
+ 
+ #if PAN_ARCH < 9
+    shader->desc_info.dyn_ubos.count = blob_read_uint32(blob);
+@@ -6237,6 +6238,7 @@ shader_desc_info_serialize(struct blob *blob,
+                            const struct panvk_shader *shader)
+ {
+    blob_write_uint32(blob, shader->desc_info.used_set_mask);
++   blob_write_uint8(blob, shader->desc_info.uses_images);
+ 
+ #if PAN_ARCH < 9
+    blob_write_uint32(blob, shader->desc_info.dyn_ubos.count);
+-- 
+2.53.0
+

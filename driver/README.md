@@ -52,4 +52,4 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 | Version | What changed | Known state |
 |---|---|---|
 | v0.1.0-dev2 | patch 0001 | crashes when an app shows its first frame, do not use |
-| v0.1.0-dev3 | patch 0002 | passes the screen buffer test, not yet run in a game |
+| v0.1.0-dev3 | patch 0002 | starts and draws a 3D game, but with artifacts and stalls. Not usable yet |

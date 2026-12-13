@@ -6,6 +6,17 @@ This is a fork of [faux123's PanVK driver](https://github.com/faux123/panvk-faux
 
 **This is an experimental test build.** It has been tested on one phone.
 
+## Our own driver: progress
+
+The releases here are faux123's driver with two fixes. On this branch we build our own from source. It is not ready for use yet.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="progress/progress-dark.svg">
+  <img alt="Progress of our own driver per milestone, same numbers as in ROADMAP.md" src="progress/progress-light.svg">
+</picture>
+
+What is done and what is missing: [ROADMAP.md](ROADMAP.md). How we work: [WORKFLOW.md](WORKFLOW.md).
+
 ## Will it work on my phone?
 
 | GPU | Use this build? |

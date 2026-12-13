@@ -1,0 +1,93 @@
+From 2b1fe8bfb5bacb0ce1cc90972720bcde6f6e2a0d Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 22:11:50 +0000
+Subject: [PATCH] pan/kmod/kbase: really free unmapped memory
+
+On the kernel driver of this phone (uAPI 1.38) munmap() of a buffer does
+not give its pages back. They stay allocated until the process ends, so
+every vkFreeMemory, every released pool slab and every destroyed image
+leaked in full: 3000 times allocating and freeing 1 MiB took 3 GB of RAM.
+
+The proprietary driver follows munmap() with one more call. Do the same.
+It takes about 5 us and allocating gets faster, because the kernel can use
+the pages again. PANVK_KBASE_RELEASE=0 turns it off.
+---
+ src/panfrost/lib/kmod/kbase_kmod.c | 34 ++++++++++++++++++++++++++++++
+ 1 file changed, 34 insertions(+)
+
+diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
+index ca2bda70..850977bf 100644
+--- a/src/panfrost/lib/kmod/kbase_kmod.c
++++ b/src/panfrost/lib/kmod/kbase_kmod.c
+@@ -227,6 +227,10 @@ struct kbase_kmod_dev {
+ #define KBASE_MEM_GROUP_SHIFT 22 /* in the allocation flags */
+ #define KBASE_MEM_GROUP_MASK  ((uint64_t)0xf << KBASE_MEM_GROUP_SHIFT)
+ 
++   /* Whether the kernel keeps unmapped memory until it is told to let go, see
++    * kbase_release_unmapped(). */
++   uint32_t release_unmapped;
++
+    /* A persistent kernel CPU queue turns GPU timeline writes into pollable
+     * sync_file fences.  At most one CQS wait is pending on this queue. */
+    struct {
+@@ -447,6 +451,29 @@ kbase_coherency_mode_str(uint32_t mode)
+    }
+ }
+ 
++/* Seen in the calls of the proprietary driver, not in the public uAPI. */
++#define KBASE_IOCTL_MEM_RELEASE_UNMAPPED _IOW(KBASE_IOCTL_TYPE, 81, uint32_t)
++
++/* Since uAPI 1.38, munmap() of a SAME_VA region no longer gives its pages back.
++ * The kernel collects them for the whole context, until this call or until the
++ * process ends. Without it every freed BO stays allocated. The argument must
++ * be 0.
++ */
++static void
++kbase_release_unmapped(struct kbase_kmod_dev *kbase_dev)
++{
++   uint32_t flags = 0;
++
++   if (!p_atomic_read(&kbase_dev->release_unmapped))
++      return;
++
++   if (ioctl(kbase_dev->base.fd, KBASE_IOCTL_MEM_RELEASE_UNMAPPED, &flags)) {
++      mesa_logw_once("kbase: the kernel cannot release unmapped memory: %s",
++                     strerror(errno));
++      p_atomic_set(&kbase_dev->release_unmapped, 0);
++   }
++}
++
+ /* On the Dimensity 9500 (v14) the group decides whether memory may use the
+  * system level cache. The proprietary driver puts everything except event
+  * memory in group 6. In group 0 every GPU cache miss goes to DRAM, which halves
+@@ -1810,6 +1837,7 @@ kbase_kmod_alias_destroy(struct pan_kmod_dev *dev, uint64_t va, uint64_t size,
+ {
+    /* SAME_VA region: munmap() tears down the GPU mapping too. */
+    munmap((void *)(uintptr_t)va, size * nents);
++   kbase_release_unmapped(container_of(dev, struct kbase_kmod_dev, base));
+ }
+ 
+ int
+@@ -2248,6 +2276,10 @@ kbase_kmod_dev_create(int fd, uint32_t flags,
+ 
+    kbase_dev_query_props(kbase_dev, props_buf, props_size);
+    kbase_dev->mem_group = kbase_default_mem_group(&kbase_dev->base);
++   kbase_dev->release_unmapped =
++      kbase_dev->is_csf &&
++      pan_kmod_driver_version_at_least(&kbase_dev->base.driver, 1, 38) &&
++      debug_get_bool_option("PANVK_KBASE_RELEASE", true);
+    free(props_buf);
+    kbase_calibrate_timestamp_frequency(fd, is_csf, &kbase_dev->base.props);
+ 
+@@ -3223,6 +3255,8 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
+          mesa_loge("kbase: KBASE_IOCTL_MEM_FREE failed: %s", strerror(errno));
+    }
+ 
++   kbase_release_unmapped(kbase_dev);
++
+    if (kbase_bo->dmabuf_fd >= 0)
+       close(kbase_bo->dmabuf_fd);
+ 
+-- 
+2.53.0
+

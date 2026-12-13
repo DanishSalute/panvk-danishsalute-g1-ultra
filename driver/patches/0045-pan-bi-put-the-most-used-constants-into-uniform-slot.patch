@@ -1,0 +1,47 @@
+From ebbaea6e4c431b18c5763ab9d308f30f7874272f Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 21:28:26 +0000
+Subject: [PATCH] pan/bi: put the most used constants into uniform slots
+
+The number of uses a constant needs to get a slot comes from a sorted list
+of use counts. The sort compared the addresses of the counts instead of
+the counts, and the code expects the largest first. Which constants got a
+slot was mostly luck, the rest was loaded into registers. An instruction
+that reads three registers also cannot run next to another one.
+---
+ src/panfrost/compiler/bifrost/bifrost_compile.c | 11 ++++++-----
+ 1 file changed, 6 insertions(+), 5 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bifrost_compile.c b/src/panfrost/compiler/bifrost/bifrost_compile.c
+index 6c42cd07..480238b1 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_compile.c
++++ b/src/panfrost/compiler/bifrost/bifrost_compile.c
+@@ -4255,11 +4255,11 @@ bi_pack_clauses(bi_context *ctx, struct util_dynarray *binary, unsigned offset)
+ }
+ 
+ static int
+-compare_u32(const void* a, const void* b, void* _)
++compare_u32_descending(const void *a, const void *b, void *_)
+ {
+-   const uint32_t va = (uintptr_t)a;
+-   const uint32_t vb = (uintptr_t)b;
+-   return va - vb;
++   const uint32_t va = *(const uint32_t *)a;
++   const uint32_t vb = *(const uint32_t *)b;
++   return (va < vb) - (va > vb);
+ }
+ 
+ static bi_context *
+@@ -4428,7 +4428,8 @@ bi_compile_variant_nir(nir_shader *nir,
+          sorted[idx++] = (uintptr_t)entry.data;
+       }
+ 
+-      util_qsort_r(sorted, const_amount, sizeof(uint32_t), compare_u32, NULL);
++      util_qsort_r(sorted, const_amount, sizeof(uint32_t),
++                   compare_u32_descending, NULL);
+       uint32_t max_amount =
+          ctx->inputs->fau.promote_immediates
+             ? MIN2(const_amount, pan_fau_available(ctx->info.fau))
+-- 
+2.53.0
+

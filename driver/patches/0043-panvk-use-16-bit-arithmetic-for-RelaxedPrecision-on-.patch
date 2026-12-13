@@ -1,0 +1,28 @@
+From ad756a385749336c2d0dfea694c7642a942f4967 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 21:09:53 +0000
+Subject: [PATCH] panvk: use 16-bit arithmetic for RelaxedPrecision on v14
+
+Shaders for phones mark values that do not need full precision. We
+ignored that and calculated everything with 32 bits, although the GPU does
+two 16-bit operations per instruction.
+---
+ src/panfrost/vulkan/panvk_vX_shader.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index a80af993..ca7edb63 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -468,6 +468,8 @@ panvk_get_spirv_options(UNUSED struct vk_physical_device *vk_pdev,
+       .shared_addr_format = nir_address_format_32bit_offset,
+       .min_ubo_alignment = 16,
+       .min_ssbo_alignment = PAN_ARCH >= 9 ? 4 : 16,
++      /* Two 16-bit operations take one instruction */
++      .mediump_16bit_alu = PAN_ARCH >= 14,
+       .debug_info = pan_want_debug_info(PAN_ARCH),
+    };
+ }
+-- 
+2.53.0
+

@@ -1,0 +1,44 @@
+From d04d212b8e75b8f1f99b6ee56cfdf581cb98ae8a Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 16:25:41 +0000
+Subject: [PATCH] panvk/kbase: count finished render passes on v14
+
+Only the start of a render pass was counted in the heap statistics. With one
+queue group the heap is never replaced, so the number of passes in flight
+grew forever. After about 65535 passes the heap stopped growing and scenes
+with many triangles took twice as long. Count the end of the tiler and
+fragment work as well, as on panthor.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 3f4f319..882a274 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -65,13 +65,21 @@
+  * kbase, emit only VERTEX_TILER_STARTED: vt_end and frag_end then stay 0,
+  * nr_in_flight = vt_start keeps the grow path valid, and the heap is
+  * recycled wholesale by the queue's heap renewal instead of
+- * FINISH_FRAGMENT/FRAGMENT_COMPLETED. */
++ * FINISH_FRAGMENT/FRAGMENT_COMPLETED.
++ *
++ * With one queue group on v14 the heap is never renewed, so the passes must be
++ * counted as finished too.  Otherwise every pass ever started looks in flight:
++ * kbase cannot tell that a pending fragment job is about to free memory, and
++ * it stops growing the heap once the count passes target_in_flight. */
+ static bool
+ cmdbuf_skips_gpu_heap_ops(const struct panvk_cmd_buffer *cmdbuf)
+ {
+    const struct panvk_physical_device *phys_dev =
+       to_panvk_physical_device(cmdbuf->vk.base.device->physical);
+ 
++   if (PAN_ARCH >= 14 && panvk_kbase_one_group())
++      return false;
++
+    return phys_dev->kbase_node_path[0] != '\0';
+ }
+ 
+-- 
+2.53.0
+

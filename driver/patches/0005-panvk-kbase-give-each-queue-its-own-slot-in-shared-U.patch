@@ -1,0 +1,140 @@
+From a66d2b1ef53ce813a815e215c0253168e8e5bac1 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 11:43:29 +0000
+Subject: [PATCH] panvk/kbase: give each queue its own slot in shared USER_IO
+ pages
+
+On MediaTek MT6993 the queues of one group share their USER_IO pages. We
+wrote the insert offset of all three queues to the same place, so queues 1
+and 2 never saw their work and device creation failed with one shared group.
+Use 16 bytes per queue when the pages turn out to be shared.
+---
+ src/panfrost/vulkan/csf/panvk_queue.h        |  3 ++
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c | 55 +++++++++++++++++---
+ 2 files changed, 52 insertions(+), 6 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_queue.h b/src/panfrost/vulkan/csf/panvk_queue.h
+index d1b4e0b..7c13e7a 100644
+--- a/src/panfrost/vulkan/csf/panvk_queue.h
++++ b/src/panfrost/vulkan/csf/panvk_queue.h
+@@ -82,6 +82,9 @@ struct panvk_subqueue {
+       /* USER_IO pages from KBASE_IOCTL_CS_QUEUE_BIND: doorbell page,
+        * input page (CS_INSERT), output page (CS_EXTRACT/CS_ACTIVE). */
+       void *user_io;
++      /* Where this queue's fields start in the USER_IO input and output
++       * pages, see kbase_find_user_io_offsets(). */
++      uint32_t user_io_offset;
+ 
+       /* Monotonically-increasing byte offset of the next ring entry. */
+       uint64_t insert;
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index a960824..98b988e 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -350,7 +350,8 @@ kbase_log_subqueue_state(struct panvk_gpu_queue *queue, uint32_t subqueue,
+    volatile uint32_t *stream_progress =
+       (volatile uint32_t *)((volatile uint8_t *)cell +
+                             KBASE_SEQNO_STREAM_PROGRESS_OFFSET);
+-   const uint8_t *output_page = (uint8_t *)subq->kbase.user_io + 2 * kbase_kmod_page_size();
++   const uint8_t *output_page = (uint8_t *)subq->kbase.user_io + 2 * kbase_kmod_page_size() +
++      subq->kbase.user_io_offset;
+    uint64_t extract =
+       *(volatile uint64_t *)(output_page + CS_USER_IO_OUTPUT_CS_EXTRACT);
+    uint32_t active =
+@@ -473,7 +474,8 @@ kbase_subqueue_reserve_ring(struct panvk_gpu_queue *queue,
+ {
+    struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
+    struct panvk_subqueue *subq = &queue->subqueues[subqueue];
+-   const uint8_t *output_page = (uint8_t *)subq->kbase.user_io + 2 * kbase_kmod_page_size();
++   const uint8_t *output_page = (uint8_t *)subq->kbase.user_io + 2 * kbase_kmod_page_size() +
++      subq->kbase.user_io_offset;
+    uint64_t extract = *(volatile uint64_t *)(output_page +
+                                              CS_USER_IO_OUTPUT_CS_EXTRACT);
+    uint32_t offset = subq->kbase.insert % KBASE_RINGBUF_SIZE;
+@@ -808,7 +810,8 @@ kbase_subqueue_publish(struct panvk_gpu_queue *queue, uint32_t subqueue)
+ {
+    struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
+    struct panvk_subqueue *subq = &queue->subqueues[subqueue];
+-   uint8_t *input_page = (uint8_t *)subq->kbase.user_io + kbase_kmod_page_size();
++   uint8_t *input_page = (uint8_t *)subq->kbase.user_io + kbase_kmod_page_size() +
++      subq->kbase.user_io_offset;
+ 
+    /* kbase_subqueue_emit_job() has already cleaned the CPU-written ring
+     * cachelines and completed that clean with kbase_gpu_wmb().  Do not issue
+@@ -822,7 +825,8 @@ kbase_subqueue_publish(struct panvk_gpu_queue *queue, uint32_t subqueue)
+     * CS_ACTIVE again after ringing it; if a suspend raced the write, the
+     * scheduler kick below safely resumes the group. */
+    kbase_gpu_wmb();
+-   uint8_t *output_page = (uint8_t *)subq->kbase.user_io + 2 * kbase_kmod_page_size();
++   uint8_t *output_page = (uint8_t *)subq->kbase.user_io + 2 * kbase_kmod_page_size() +
++      subq->kbase.user_io_offset;
+    volatile uint32_t *active =
+       (volatile uint32_t *)(output_page + CS_USER_IO_OUTPUT_CS_ACTIVE);
+ 
+@@ -860,8 +864,10 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+    volatile uint32_t *stream_progress =
+       (volatile uint32_t *)((volatile uint8_t *)cell +
+                             KBASE_SEQNO_STREAM_PROGRESS_OFFSET);
+-   const uint8_t *input_page = (uint8_t *)subq->kbase.user_io + kbase_kmod_page_size();
+-   const uint8_t *output_page = (uint8_t *)subq->kbase.user_io + 2 * kbase_kmod_page_size();
++   const uint8_t *input_page = (uint8_t *)subq->kbase.user_io + kbase_kmod_page_size() +
++      subq->kbase.user_io_offset;
++   const uint8_t *output_page = (uint8_t *)subq->kbase.user_io + 2 * kbase_kmod_page_size() +
++      subq->kbase.user_io_offset;
+    uint64_t target_insert = subq->kbase.insert;
+    uint64_t seqno_addr = kbase_subqueue_seqno_dev_addr(queue, subqueue);
+    int64_t start = os_time_get_nano();
+@@ -1155,6 +1161,40 @@ kbase_destroy_group(struct panvk_gpu_queue *queue)
+    }
+ }
+ 
++/* Some kbase kernels give all queues of a group the same USER_IO pages, with
++ * the fields of CS i at i * 16 (seen on MediaTek MT6993, uAPI 1.38).  Others
++ * map separate pages for every queue.  The uAPI version does not tell which,
++ * so write a marker through the first queue's mapping and look for it in the
++ * others.  Nothing has been started yet, so the pages are idle. */
++#define KBASE_USER_IO_STRIDE 16
++
++static void
++kbase_find_user_io_offsets(struct panvk_gpu_queue *queue)
++{
++   const uint32_t marker_offset = kbase_kmod_page_size() * 2 - 8;
++   volatile uint64_t *first =
++      (volatile uint64_t *)((uint8_t *)queue->subqueues[0].kbase.user_io +
++                            marker_offset);
++   const uint64_t marker = 0x70616e766b696f31ull;
++   const uint64_t saved = *first;
++
++   *first = marker;
++   kbase_gpu_wmb();
++   for (uint32_t i = 1; i < PANVK_SUBQUEUE_COUNT; i++) {
++      struct panvk_subqueue *subq = &queue->subqueues[i];
++      volatile uint64_t *other =
++         (volatile uint64_t *)((uint8_t *)subq->kbase.user_io + marker_offset);
++
++      subq->kbase.user_io_offset =
++         *other == marker ? i * KBASE_USER_IO_STRIDE : 0;
++   }
++   *first = saved;
++   kbase_gpu_wmb();
++
++   mesa_logi("kbase: one queue group, USER_IO pages %s",
++             queue->subqueues[1].kbase.user_io_offset ? "shared" : "separate");
++}
++
+ static VkResult
+ kbase_create_group(struct panvk_gpu_queue *queue)
+ {
+@@ -1244,6 +1284,9 @@ kbase_create_group(struct panvk_gpu_queue *queue)
+                 subq->kbase.user_io);
+    }
+ 
++   if (one_group)
++      kbase_find_user_io_offsets(queue);
++
+    return VK_SUCCESS;
+ 
+ err_destroy_group:
+-- 
+2.53.0
+

@@ -69,6 +69,20 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 
 - 0011: keep earlier colours under a draw that does not write all of its images. They turned black before.
 
+- 0012: an empty texture slot cleared the sampler next to it and kept the old texture, whose memory may be gone.
+
+- 0013: jobs with different scratch memory sizes overwrote each other. 11 % of the jobs in `../tools/scratchtest.c` were hit. Same idea as
+  Mesa 81db71cfba0, which fixed page faults in another app.
+
+- 0014: ask for uncompressed screen images. On the Find X9 an app's frames looked right in screenshots and grey on the screen. The phone's
+  display reads frames itself, screenshots go through the GPU. `MESA_ANDROID_WSI_AFBC=1` allows compression again. Not confirmed on the
+  screen yet.
+
+- 0015 to 0018: backports of Mesa 763ae2afa32, 4be8828efdb, 33e6787644a and 45ea3ed8ce6. Pixel shaders could read garbage back from scratch
+  memory unless Kraid compiled them.
+
+Screenshots are not proof of a clean picture, see 0014. Look at the screen.
+
 `tools/drawtest.c`, 1.8 million triangles per frame in two passes: about 109 ms per frame with v0.1.0-dev5, 11 ms with v0.1.0-dev6 and
 with g1fix2.
 
@@ -96,6 +110,7 @@ The stalls have not been measured in a game yet.
 |---|---|---|
 | v0.1.0-dev2 | patch 0001 | crashes when an app shows its first frame, do not use |
 | v0.1.0-dev3 | patch 0002 | starts and draws a 3D game, but with artifacts and stalls. Not usable yet |
-| v0.1.0-dev4 | patch 0003 | clean picture in a 3D game, but stalls of up to 1.3 seconds. Not usable yet |
+| v0.1.0-dev4 | patch 0003 | clean picture in screenshots of a 3D game, but stalls of up to 1.3 seconds. Not usable yet |
 | v0.1.0-dev5 | patches 0004 to 0006 | passes the gate, long stalls gone in the stall test, but a 3D game lost the GPU (VK_ERROR_DEVICE_LOST) after 86 seconds. Do not use |
-| v0.1.0-dev6 | patches 0007 to 0011 | passes the gate, the known GPU losses no longer happen in tests, not yet run in a game |
+| v0.1.0-dev6 | patches 0007 to 0011 | a 3D game still lost the GPU (read from address 0x10000000), an emulator's picture was grey on the screen. Do not use |
+| v0.1.0-dev7 | patches 0012 to 0018 | passes the gate with and without Kraid, not yet run in a game |

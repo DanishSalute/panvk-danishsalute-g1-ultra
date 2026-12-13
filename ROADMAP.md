@@ -7,12 +7,12 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**27% overall** for v0.1.0-dev6: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**26% overall** for v0.1.0-dev7: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
 | M1 Build our own driver | 100% (5 of 5) | Anyone can build the driver from source and undo any change. |
-| M2 Run a game cleanly | 71% (5 of 7) | A 3D game starts, looks right, and keeps running. |
+| M2 Run a game cleanly | 57% (4 of 7) | A 3D game starts, looks right, and keeps running. |
 | M3 Pass the driver tests | 91% (98 of 107) | Every vktest check the GPU supports passes. |
 | M4 Keep the GPU busy | 20% (1 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
 | M5 Speed up the vertex stage | 0% (0 of 5) | Vertex work costs no more than on the stock driver. |
@@ -36,7 +36,7 @@ Anyone can build the driver from source and undo any change.
 | New shader compiler (Kraid) built in, no new test failures | Done | driver/README.md |
 | Tested builds are tagged | Done | tag v0.1.0-dev3 |
 
-## M2 Run a game cleanly: 71%
+## M2 Run a game cleanly: 57%
 
 A 3D game starts, looks right, and keeps running.
 
@@ -45,7 +45,7 @@ A 3D game starts, looks right, and keeps running.
 | Screen buffers can be imported | Done | patch 0001, tools/anbtest.c |
 | Finished frames reach the screen | Done | patch 0002, tools/anbtest.c |
 | A 3D game starts and draws its scene | Done | v0.1.0-dev3 |
-| No artifacts on screen | Done | patch 0003, tools/imagetest.c, clean screenshots in the benchmark game on v0.1.0-dev4 |
+| No artifacts on screen | In progress |  |
 | All GPU queues run in one shared group | Done | patches 0005 and 0006, tools/stalltest.sh |
 | No frame waits more than 50 ms on a fence in a game (was up to 1311 ms on v0.1.0-dev4) | In progress |  |
 | 30 minutes without a crash | To do |  |

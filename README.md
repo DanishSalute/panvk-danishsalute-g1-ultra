@@ -46,7 +46,7 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev13](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev13) | 2026-12-14 | Scenes with many triangles draw twice as fast in our test, about as fast as on the phone's own driver | Newest build. Passes our tests, not yet tried in a game |
+| [v0.1.0-dev13](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev13) | 2026-12-14 | Triangles that end up hidden cost much less. A 3D game went from 45 to 48 fps on average, and its slowest frames got shorter | Fastest build so far |
 | [v0.1.0-dev12](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev12) | 2026-12-14 | Full screen games are no longer grey, and nobody has to change a phone setting for it | Two test games look right. One stress check fails at random, in older builds too |
 | [v0.1.0-dev11](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev11) | 2026-12-14 | Big vertex shaders no longer run out of registers. The slow scenes of a 3D game went from 22, 26 and 23 fps to 36, 40 and 42, and coloured dots on the screen are gone | Faster than g1fix2 on average |
 | [v0.1.0-dev10](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev10) | 2026-12-14 | Heavy scenes no longer drop to half speed after a few minutes | Coloured dots in one scene |
@@ -65,14 +65,16 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 
 Built-in benchmark of a 3D game, Oppo Find X9, same settings, one run per driver, 2026-12-13 and 2026-12-14. Average fps, higher is better.
 
-| Scene | Our v0.1.0-dev8 | Our v0.1.0-dev10 | **Our v0.1.0-dev11** | g1fix2 (faux123 with two fixes) | Phone's own driver |
+| Scene | Our v0.1.0-dev10 | Our v0.1.0-dev11 | **Our v0.1.0-dev13** | g1fix2 (faux123 with two fixes) | Phone's own driver |
 |---|---|---|---|---|---|
-| 0 | 53 | 51 | **58** | 44 | 62 |
-| 1 | 22 | 22 | **36** | 37 | 61 |
-| 2 | 26 | 26 | **40** | 37 | 61 |
-| 3 | 49 | 49 | **49** | 41 | 61 |
-| 4 | 26 | 23 | **42** | 40 | 61 |
-| Average | 35 | 34 | **45** | 40 | 61 |
+| 0 | 51 | 58 | **60** | 44 | 62 |
+| 1 | 22 | 36 | **41** | 37 | 61 |
+| 2 | 26 | 40 | **44** | 37 | 61 |
+| 3 | 49 | 49 | **51** | 41 | 61 |
+| 4 | 23 | 42 | **46** | 40 | 61 |
+| Average | 34 | 45 | **48** | 40 | 61 |
+
+The slowest 1% of frames got shorter too: in scene 2 from 53 ms with v0.1.0-dev11 to 33 ms with v0.1.0-dev13.
 
 The phone's own driver was probably held at 60 fps by the game, so the real gap can be larger.
 

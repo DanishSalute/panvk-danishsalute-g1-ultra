@@ -53,8 +53,8 @@ What still needs fixing, most important first. State of v0.1.0-dev13, 2026-12-14
 - `PAN_USE_KRAID` does not change a game's saved shaders, so a game keeps using the old ones. Runs compared that way prove nothing.
 - **Coloured sprinkles** in pass 2 with v0.1.0-dev10 are gone with v0.1.0-dev11, checked on the screen in one run. Patch 0024 is the only change.
   Why running out of registers also damaged colours is not known, so a bug in the spill code may still be there.
-- **Vertex work:** deferred vertex shading works since v0.1.0-dev13 (patch 0027) and makes the triangle test as fast as the phone's own driver. Its
-  effect in a game is still to measure. Draws made by tessellation and geometry shaders do not use it yet, because the memory they read is used
+- **Vertex work:** deferred vertex shading works since v0.1.0-dev13 (patch 0027) and makes the triangle test as fast as the phone's own driver. A
+  3D game's benchmark went from 45 to 48 fps on average. Draws made by tessellation and geometry shaders do not use it yet, because the memory they read is used
   again too early.
 - **Cache flushes:** every command buffer ends with a full cache flush on each of the three queues. This probably explains most of the 93 per frame.
 

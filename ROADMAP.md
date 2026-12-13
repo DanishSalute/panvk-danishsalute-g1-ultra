@@ -7,16 +7,22 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**45% overall** for v0.1.0-dev3: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**26% overall** for v0.1.0-dev4: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
 | M1 Build our own driver | 100% (5 of 5) | Anyone can build the driver from source and undo any change. |
-| M2 Run a game cleanly | 50% (3 of 6) | A 3D game starts, looks right, and keeps running. |
+| M2 Run a game cleanly | 57% (4 of 7) | A 3D game starts, looks right, and keeps running. |
 | M3 Pass the driver tests | 87% (94 of 107) | Every vktest check the GPU supports passes. |
-| M4 Match the stock driver's speed | 14% (1 of 7) | The benchmark game holds 60 fps, as it does on the phone's own driver. |
-| M5 Run PC games | 0% (0 of 5) | Windows games run through DXVK on our own build. |
-| M6 Release it for others | 20% (1 of 5) | Someone else can install it, and report problems usefully. |
+| M4 Keep the GPU busy | 20% (1 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
+| M5 Speed up the vertex stage | 0% (0 of 5) | Vertex work costs no more than on the stock driver. |
+| M6 Use less memory | 25% (1 of 4) | Games fit in memory, and each frame moves no more data than on the stock driver. |
+| M7 Speed up pixels and shaders | 0% (0 of 5) | Pixel work costs no more than on the stock driver. |
+| M8 Cut the CPU cost | 0% (0 of 3) | The driver leaves the processor to the game. It matters most for PC games. |
+| M9 Smooth frames | 0% (0 of 3) | The benchmark game holds 60 fps, and the slow frames are hard to notice. |
+| M10 Run cool | 0% (0 of 4) | The same frame rate for no more power than the stock driver. |
+| M11 Run PC games | 0% (0 of 4) | Windows games run through DXVK on our own build. |
+| M12 Release it for others | 20% (1 of 5) | Someone else can install it, and report problems usefully. |
 
 ## M1 Build our own driver: 100%
 
@@ -30,7 +36,7 @@ Anyone can build the driver from source and undo any change.
 | New shader compiler (Kraid) built in, no new test failures | Done | driver/README.md |
 | Tested builds are tagged | Done | tag v0.1.0-dev3 |
 
-## M2 Run a game cleanly: 50%
+## M2 Run a game cleanly: 57%
 
 A 3D game starts, looks right, and keeps running.
 
@@ -38,9 +44,10 @@ A 3D game starts, looks right, and keeps running.
 |---|---|---|
 | Screen buffers can be imported | Done | patch 0001, tools/anbtest.c |
 | Finished frames reach the screen | Done | patch 0002, tools/anbtest.c |
-| A 3D game starts and draws its scene | Done | v0.1.0-dev3, with visible artifacts |
-| No artifacts on screen | In progress |  |
-| No stalls between frames | In progress |  |
+| A 3D game starts and draws its scene | Done | v0.1.0-dev3 |
+| No artifacts on screen | Done | patch 0003, tools/imagetest.c, clean screenshots in the benchmark game on v0.1.0-dev4 |
+| All GPU queues run in one shared group | In progress |  |
+| No frame waits more than 50 ms on a fence in a game (was up to 1311 ms on v0.1.0-dev4) | In progress |  |
 | 30 minutes without a crash | To do |  |
 
 ## M3 Pass the driver tests: 87%
@@ -65,21 +72,85 @@ Every vktest check the GPU supports passes.
 | `stress.vp_index_draw_memory` | To do | result: fail |
 | `core.gs_side_effect_passthrough` | To do | result: fail |
 
-## M4 Match the stock driver's speed: 14%
+## M4 Keep the GPU busy: 20%
 
-The benchmark game holds 60 fps, as it does on the phone's own driver.
+The GPU always has work while a frame is drawn, as on the stock driver.
 
 | Goal | Status | Proof |
 |---|---|---|
-| Know where the GPU time goes, ours against stock | Done | hardware counters, tools/gpucount |
-| Full benchmark run on our own build | To do |  |
-| Kraid's effect on speed measured | To do |  |
-| Vertex stage costs no more than 1.5 times stock | To do |  |
-| Vertex and pixel work overlap | To do |  |
-| Shaders use no more than 1.2 times stock's instructions | To do |  |
-| 60 fps in the benchmark game | To do |  |
+| Know where the GPU time goes, against stock | Done | hardware counters, tools/gpucount |
+| Full benchmark run on our own build, as the new baseline | To do |  |
+| Queues wait for each other on the GPU, without the CPU (331 interrupts per frame, stock 13) | To do |  |
+| At most 15 cache flushes per frame (104, stock 9) | To do |  |
+| No queue has work for under 8% of GPU time (20%, stock 8%) | To do |  |
 
-## M5 Run PC games: 0%
+## M5 Speed up the vertex stage: 0%
+
+Vertex work costs no more than on the stock driver.
+
+| Goal | Status | Proof |
+|---|---|---|
+| Find why the tiler waits for vertex positions (10.5 M cycles per frame, stock 2.7 M) | To do |  |
+| Vertex stage under 6 M cycles per frame (15.2 M, stock 4.0 M) | To do |  |
+| Deferred vertex shading works | To do |  |
+| Deferred vertex shading covers 90% of triangles (0%, stock 96%) | To do |  |
+| Vertex stage at 4 M cycles per frame | To do |  |
+
+## M6 Use less memory: 25%
+
+Games fit in memory, and each frame moves no more data than on the stock driver.
+
+| Goal | Status | Proof |
+|---|---|---|
+| PC textures use no more than 1.5 times their PC memory | To do |  |
+| The tiler recovers when its memory runs out, instead of crashing the GPU | In progress |  |
+| Screen images are compressed, without artifacts | Done | patch 0003, tools/imagetest.c |
+| At most 330 MB moved per frame in the benchmark game (427 MB, stock 326 MB) | To do |  |
+
+## M7 Speed up pixels and shaders: 0%
+
+Pixel work costs no more than on the stock driver.
+
+| Goal | Status | Proof |
+|---|---|---|
+| Kraid's effect on speed measured | To do |  |
+| Kraid compiles every shader by default | To do |  |
+| At most 29 M arithmetic instructions per frame (46 M, stock 24 M) | To do |  |
+| Hidden pixels are skipped before shading, with correct pictures | To do |  |
+| Pixel stage under 11 M cycles per frame (16.3 M, stock 10.5 M) | To do |  |
+
+## M8 Cut the CPU cost: 0%
+
+The driver leaves the processor to the game. It matters most for PC games.
+
+| Goal | Status | Proof |
+|---|---|---|
+| CPU time per draw measured, against stock | To do |  |
+| CPU time per draw no higher than stock | To do |  |
+| No shader stutter on the second run of a game | To do |  |
+
+## M9 Smooth frames: 0%
+
+The benchmark game holds 60 fps, and the slow frames are hard to notice.
+
+| Goal | Status | Proof |
+|---|---|---|
+| 60 fps in the benchmark game | To do |  |
+| Slowest 1% of frames under 22 ms, as on stock (34 to 38 ms) | To do |  |
+| Slowest 1% of frames under 16.7 ms | To do |  |
+
+## M10 Run cool: 0%
+
+The same frame rate for no more power than the stock driver.
+
+| Goal | Status | Proof |
+|---|---|---|
+| Power and temperature measured off the charger, against stock | To do |  |
+| 60 fps at 1100 MHz or less (39 fps at 1582 MHz, stock 60 fps at 1022 MHz) | To do |  |
+| Power at 60 fps no higher than stock | To do |  |
+| Less than 5% fps lost over 30 minutes | To do |  |
+
+## M11 Run PC games: 0%
 
 Windows games run through DXVK on our own build.
 
@@ -88,10 +159,9 @@ Windows games run through DXVK on our own build.
 | Fallout: New Vegas plays (DirectX 9) | To do |  |
 | Batman: Arkham Asylum plays (DirectX 9) | To do |  |
 | Monster Hunter: World gets in game (DirectX 11) | To do |  |
-| PC textures use no more than 1.5 times their PC memory | To do |  |
 | Works in GameNative and one more emulator | To do |  |
 
-## M6 Release it for others: 20%
+## M12 Release it for others: 20%
 
 Someone else can install it, and report problems usefully.
 

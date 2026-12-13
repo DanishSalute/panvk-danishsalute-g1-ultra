@@ -1,5 +1,5 @@
 {
-  "version": "v0.1.0-dev3",
+  "version": "v0.1.0-dev4",
   "milestones": [
     {"id": "M1", "name": "Build our own driver", "goal": "Anyone can build the driver from source and undo any change.", "items": [
       {"t": "Builds from source with one command", "s": "done", "proof": "driver/all.sh"},
@@ -11,29 +11,63 @@
     {"id": "M2", "name": "Run a game cleanly", "goal": "A 3D game starts, looks right, and keeps running.", "items": [
       {"t": "Screen buffers can be imported", "s": "done", "proof": "patch 0001, tools/anbtest.c"},
       {"t": "Finished frames reach the screen", "s": "done", "proof": "patch 0002, tools/anbtest.c"},
-      {"t": "A 3D game starts and draws its scene", "s": "done", "proof": "v0.1.0-dev3, with visible artifacts"},
-      {"t": "No artifacts on screen", "s": "doing", "proof": ""},
-      {"t": "No stalls between frames", "s": "doing", "proof": ""},
+      {"t": "A 3D game starts and draws its scene", "s": "done", "proof": "v0.1.0-dev3"},
+      {"t": "No artifacts on screen", "s": "done", "proof": "patch 0003, tools/imagetest.c, clean screenshots in the benchmark game on v0.1.0-dev4"},
+      {"t": "All GPU queues run in one shared group", "s": "doing", "proof": ""},
+      {"t": "No frame waits more than 50 ms on a fence in a game (was up to 1311 ms on v0.1.0-dev4)", "s": "doing", "proof": ""},
       {"t": "30 minutes without a crash", "s": "todo", "proof": ""}
     ]},
     {"id": "M3", "name": "Pass the driver tests", "goal": "Every vktest check the GPU supports passes.", "vktest": {"target": 107, "not_counted": "depth.bias_float", "why": "107 of 108 pass on g1fix2, the best result on this GPU"}},
-    {"id": "M4", "name": "Match the stock driver's speed", "goal": "The benchmark game holds 60 fps, as it does on the phone's own driver.", "items": [
-      {"t": "Know where the GPU time goes, ours against stock", "s": "done", "proof": "hardware counters, tools/gpucount"},
-      {"t": "Full benchmark run on our own build", "s": "todo", "proof": ""},
-      {"t": "Kraid's effect on speed measured", "s": "todo", "proof": ""},
-      {"t": "Vertex stage costs no more than 1.5 times stock", "s": "todo", "proof": ""},
-      {"t": "Vertex and pixel work overlap", "s": "todo", "proof": ""},
-      {"t": "Shaders use no more than 1.2 times stock's instructions", "s": "todo", "proof": ""},
-      {"t": "60 fps in the benchmark game", "s": "todo", "proof": ""}
+    {"id": "M4", "name": "Keep the GPU busy", "goal": "The GPU always has work while a frame is drawn, as on the stock driver.", "items": [
+      {"t": "Know where the GPU time goes, against stock", "s": "done", "proof": "hardware counters, tools/gpucount"},
+      {"t": "Full benchmark run on our own build, as the new baseline", "s": "todo", "proof": ""},
+      {"t": "Queues wait for each other on the GPU, without the CPU (331 interrupts per frame, stock 13)", "s": "todo", "proof": ""},
+      {"t": "At most 15 cache flushes per frame (104, stock 9)", "s": "todo", "proof": ""},
+      {"t": "No queue has work for under 8% of GPU time (20%, stock 8%)", "s": "todo", "proof": ""}
     ]},
-    {"id": "M5", "name": "Run PC games", "goal": "Windows games run through DXVK on our own build.", "items": [
+    {"id": "M5", "name": "Speed up the vertex stage", "goal": "Vertex work costs no more than on the stock driver.", "items": [
+      {"t": "Find why the tiler waits for vertex positions (10.5 M cycles per frame, stock 2.7 M)", "s": "todo", "proof": ""},
+      {"t": "Vertex stage under 6 M cycles per frame (15.2 M, stock 4.0 M)", "s": "todo", "proof": ""},
+      {"t": "Deferred vertex shading works", "s": "todo", "proof": ""},
+      {"t": "Deferred vertex shading covers 90% of triangles (0%, stock 96%)", "s": "todo", "proof": ""},
+      {"t": "Vertex stage at 4 M cycles per frame", "s": "todo", "proof": ""}
+    ]},
+    {"id": "M6", "name": "Use less memory", "goal": "Games fit in memory, and each frame moves no more data than on the stock driver.", "items": [
+      {"t": "PC textures use no more than 1.5 times their PC memory", "s": "todo", "proof": ""},
+      {"t": "The tiler recovers when its memory runs out, instead of crashing the GPU", "s": "doing", "proof": ""},
+      {"t": "Screen images are compressed, without artifacts", "s": "done", "proof": "patch 0003, tools/imagetest.c"},
+      {"t": "At most 330 MB moved per frame in the benchmark game (427 MB, stock 326 MB)", "s": "todo", "proof": ""}
+    ]},
+    {"id": "M7", "name": "Speed up pixels and shaders", "goal": "Pixel work costs no more than on the stock driver.", "items": [
+      {"t": "Kraid's effect on speed measured", "s": "todo", "proof": ""},
+      {"t": "Kraid compiles every shader by default", "s": "todo", "proof": ""},
+      {"t": "At most 29 M arithmetic instructions per frame (46 M, stock 24 M)", "s": "todo", "proof": ""},
+      {"t": "Hidden pixels are skipped before shading, with correct pictures", "s": "todo", "proof": ""},
+      {"t": "Pixel stage under 11 M cycles per frame (16.3 M, stock 10.5 M)", "s": "todo", "proof": ""}
+    ]},
+    {"id": "M8", "name": "Cut the CPU cost", "goal": "The driver leaves the processor to the game. It matters most for PC games.", "items": [
+      {"t": "CPU time per draw measured, against stock", "s": "todo", "proof": ""},
+      {"t": "CPU time per draw no higher than stock", "s": "todo", "proof": ""},
+      {"t": "No shader stutter on the second run of a game", "s": "todo", "proof": ""}
+    ]},
+    {"id": "M9", "name": "Smooth frames", "goal": "The benchmark game holds 60 fps, and the slow frames are hard to notice.", "items": [
+      {"t": "60 fps in the benchmark game", "s": "todo", "proof": ""},
+      {"t": "Slowest 1% of frames under 22 ms, as on stock (34 to 38 ms)", "s": "todo", "proof": ""},
+      {"t": "Slowest 1% of frames under 16.7 ms", "s": "todo", "proof": ""}
+    ]},
+    {"id": "M10", "name": "Run cool", "goal": "The same frame rate for no more power than the stock driver.", "items": [
+      {"t": "Power and temperature measured off the charger, against stock", "s": "todo", "proof": ""},
+      {"t": "60 fps at 1100 MHz or less (39 fps at 1582 MHz, stock 60 fps at 1022 MHz)", "s": "todo", "proof": ""},
+      {"t": "Power at 60 fps no higher than stock", "s": "todo", "proof": ""},
+      {"t": "Less than 5% fps lost over 30 minutes", "s": "todo", "proof": ""}
+    ]},
+    {"id": "M11", "name": "Run PC games", "goal": "Windows games run through DXVK on our own build.", "items": [
       {"t": "Fallout: New Vegas plays (DirectX 9)", "s": "todo", "proof": ""},
       {"t": "Batman: Arkham Asylum plays (DirectX 9)", "s": "todo", "proof": ""},
       {"t": "Monster Hunter: World gets in game (DirectX 11)", "s": "todo", "proof": ""},
-      {"t": "PC textures use no more than 1.5 times their PC memory", "s": "todo", "proof": ""},
       {"t": "Works in GameNative and one more emulator", "s": "todo", "proof": ""}
     ]},
-    {"id": "M6", "name": "Release it for others", "goal": "Someone else can install it, and report problems usefully.", "items": [
+    {"id": "M12", "name": "Release it for others", "goal": "Someone else can install it, and report problems usefully.", "items": [
       {"t": "Clear names and version numbers", "s": "done", "proof": "driver/README.md"},
       {"t": "Install guide for our own builds", "s": "todo", "proof": ""},
       {"t": "Beta tested on 3 other phones", "s": "todo", "proof": ""},

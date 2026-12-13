@@ -19,7 +19,7 @@ for m in data["milestones"]:
         for i in m["items"]:
             assert i["s"] in WORD and (i["s"] != "done" or i["proof"]), f"a finished item needs proof: {i['t']}"
         left = [i["t"] for i in m["items"] if i["s"] == "doing"] or [i["t"] for i in m["items"] if i["s"] == "todo"]
-        m["next"] = "Next: " + left[0] if left else "Complete"
+        m["next"] = "Next: " + left[0].split(" (")[0] if left else "Complete"
     m["pct"] = 100 * m["done"] // m["all"]
 overall = round(sum(m["pct"] for m in data["milestones"]) / len(data["milestones"]))
 def svg(c):
@@ -29,7 +29,7 @@ def svg(c):
          f'<rect width="{W}" height="{H}" rx="8" fill="{c["bg"]}"/>',
          f'<text x="{X}" y="70" font-size="48" font-weight="600" fill="{c["ink"]}">{overall}%</text>',
          f'<text x="{X + 118}" y="48" font-size="16" font-weight="600" fill="{c["ink"]}">PanVK DanishSalute {escape(data["version"])}</text>',
-         f'<text x="{X + 118}" y="70" font-size="13" fill="{c["sub"]}">Average of the six milestones. Counts finished goals, not time left.</text>',
+         f'<text x="{X + 118}" y="70" font-size="13" fill="{c["sub"]}">Average of all milestones. Counts finished goals, not time left.</text>',
          f'<line x1="{X}" y1="98" x2="{W - X}" y2="98" stroke="{c["line"]}"/>']
     for n, m in enumerate(data["milestones"]):
         y = top + n * row; w = B * m["pct"] / 100

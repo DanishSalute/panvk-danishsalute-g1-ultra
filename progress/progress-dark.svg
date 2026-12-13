@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 490" width="860" height="490" role="img" aria-labelledby="t d" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
-<title id="t">Driver progress: 45% overall</title><desc id="d">Build our own driver 100%; Run a game cleanly 50%; Pass the driver tests 87%; Match the stock driver's speed 14%; Run PC games 0%; Release it for others 20%</desc>
-<rect width="860" height="490" rx="8" fill="#191919"/>
-<text x="24" y="70" font-size="48" font-weight="600" fill="#efefef">45%</text>
-<text x="142" y="48" font-size="16" font-weight="600" fill="#efefef">PanVK DanishSalute v0.1.0-dev3</text>
-<text x="142" y="70" font-size="13" fill="#9c9c9c">Average of the six milestones. Counts finished goals, not time left.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 862" width="860" height="862" role="img" aria-labelledby="t d" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<title id="t">Driver progress: 26% overall</title><desc id="d">Build our own driver 100%; Run a game cleanly 57%; Pass the driver tests 87%; Keep the GPU busy 20%; Speed up the vertex stage 0%; Use less memory 25%; Speed up pixels and shaders 0%; Cut the CPU cost 0%; Smooth frames 0%; Run cool 0%; Run PC games 0%; Release it for others 20%</desc>
+<rect width="860" height="862" rx="8" fill="#191919"/>
+<text x="24" y="70" font-size="48" font-weight="600" fill="#efefef">26%</text>
+<text x="142" y="48" font-size="16" font-weight="600" fill="#efefef">PanVK DanishSalute v0.1.0-dev4</text>
+<text x="142" y="70" font-size="13" fill="#9c9c9c">Average of all milestones. Counts finished goals, not time left.</text>
 <line x1="24" y1="98" x2="836" y2="98" stroke="#383838"/>
 <text x="24" y="132" font-size="14" font-weight="600" fill="#efefef">M1  Build our own driver</text>
 <text x="584" y="132" font-size="12" text-anchor="end" fill="#9c9c9c">Complete</text>
@@ -12,32 +12,63 @@
 <text x="608" y="153" font-size="16" font-weight="600" fill="#efefef">100%</text>
 <text x="666" y="153" font-size="13" fill="#9c9c9c">5 of 5 goals</text>
 <text x="24" y="194" font-size="14" font-weight="600" fill="#efefef">M2  Run a game cleanly</text>
-<text x="584" y="194" font-size="12" text-anchor="end" fill="#9c9c9c">Next: No artifacts on screen</text>
+<text x="584" y="194" font-size="12" text-anchor="end" fill="#9c9c9c">Next: All GPU queues run in one shared group</text>
 <rect x="24" y="204" width="560" height="12" rx="4" fill="#12305a"/>
-<rect x="24" y="204" width="280.0" height="12" rx="4" fill="#338ced"><title>Run a game cleanly: 3 of 6</title></rect>
-<text x="608" y="215" font-size="16" font-weight="600" fill="#efefef">50%</text>
-<text x="666" y="215" font-size="13" fill="#9c9c9c">3 of 6 goals</text>
+<rect x="24" y="204" width="319.2" height="12" rx="4" fill="#338ced"><title>Run a game cleanly: 4 of 7</title></rect>
+<text x="608" y="215" font-size="16" font-weight="600" fill="#efefef">57%</text>
+<text x="666" y="215" font-size="13" fill="#9c9c9c">4 of 7 goals</text>
 <text x="24" y="256" font-size="14" font-weight="600" fill="#efefef">M3  Pass the driver tests</text>
 <text x="584" y="256" font-size="12" text-anchor="end" fill="#9c9c9c">13 checks left</text>
 <rect x="24" y="266" width="560" height="12" rx="4" fill="#12305a"/>
 <rect x="24" y="266" width="487.2" height="12" rx="4" fill="#338ced"><title>Pass the driver tests: 94 of 107</title></rect>
 <text x="608" y="277" font-size="16" font-weight="600" fill="#efefef">87%</text>
 <text x="666" y="277" font-size="13" fill="#9c9c9c">94 of 107 checks</text>
-<text x="24" y="318" font-size="14" font-weight="600" fill="#efefef">M4  Match the stock driver's speed</text>
-<text x="584" y="318" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Full benchmark run on our own build</text>
+<text x="24" y="318" font-size="14" font-weight="600" fill="#efefef">M4  Keep the GPU busy</text>
+<text x="584" y="318" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Full benchmark run on our own build, as the new baseline</text>
 <rect x="24" y="328" width="560" height="12" rx="4" fill="#12305a"/>
-<rect x="24" y="328" width="78.4" height="12" rx="4" fill="#338ced"><title>Match the stock driver's speed: 1 of 7</title></rect>
-<text x="608" y="339" font-size="16" font-weight="600" fill="#efefef">14%</text>
-<text x="666" y="339" font-size="13" fill="#9c9c9c">1 of 7 goals</text>
-<text x="24" y="380" font-size="14" font-weight="600" fill="#efefef">M5  Run PC games</text>
-<text x="584" y="380" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Fallout: New Vegas plays (DirectX 9)</text>
+<rect x="24" y="328" width="112.0" height="12" rx="4" fill="#338ced"><title>Keep the GPU busy: 1 of 5</title></rect>
+<text x="608" y="339" font-size="16" font-weight="600" fill="#efefef">20%</text>
+<text x="666" y="339" font-size="13" fill="#9c9c9c">1 of 5 goals</text>
+<text x="24" y="380" font-size="14" font-weight="600" fill="#efefef">M5  Speed up the vertex stage</text>
+<text x="584" y="380" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Find why the tiler waits for vertex positions</text>
 <rect x="24" y="390" width="560" height="12" rx="4" fill="#12305a"/>
 <text x="608" y="401" font-size="16" font-weight="600" fill="#efefef">0%</text>
 <text x="666" y="401" font-size="13" fill="#9c9c9c">0 of 5 goals</text>
-<text x="24" y="442" font-size="14" font-weight="600" fill="#efefef">M6  Release it for others</text>
-<text x="584" y="442" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Install guide for our own builds</text>
+<text x="24" y="442" font-size="14" font-weight="600" fill="#efefef">M6  Use less memory</text>
+<text x="584" y="442" font-size="12" text-anchor="end" fill="#9c9c9c">Next: The tiler recovers when its memory runs out, instead of crashing the GPU</text>
 <rect x="24" y="452" width="560" height="12" rx="4" fill="#12305a"/>
-<rect x="24" y="452" width="112.0" height="12" rx="4" fill="#338ced"><title>Release it for others: 1 of 5</title></rect>
-<text x="608" y="463" font-size="16" font-weight="600" fill="#efefef">20%</text>
-<text x="666" y="463" font-size="13" fill="#9c9c9c">1 of 5 goals</text>
+<rect x="24" y="452" width="140.0" height="12" rx="4" fill="#338ced"><title>Use less memory: 1 of 4</title></rect>
+<text x="608" y="463" font-size="16" font-weight="600" fill="#efefef">25%</text>
+<text x="666" y="463" font-size="13" fill="#9c9c9c">1 of 4 goals</text>
+<text x="24" y="504" font-size="14" font-weight="600" fill="#efefef">M7  Speed up pixels and shaders</text>
+<text x="584" y="504" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Kraid's effect on speed measured</text>
+<rect x="24" y="514" width="560" height="12" rx="4" fill="#12305a"/>
+<text x="608" y="525" font-size="16" font-weight="600" fill="#efefef">0%</text>
+<text x="666" y="525" font-size="13" fill="#9c9c9c">0 of 5 goals</text>
+<text x="24" y="566" font-size="14" font-weight="600" fill="#efefef">M8  Cut the CPU cost</text>
+<text x="584" y="566" font-size="12" text-anchor="end" fill="#9c9c9c">Next: CPU time per draw measured, against stock</text>
+<rect x="24" y="576" width="560" height="12" rx="4" fill="#12305a"/>
+<text x="608" y="587" font-size="16" font-weight="600" fill="#efefef">0%</text>
+<text x="666" y="587" font-size="13" fill="#9c9c9c">0 of 3 goals</text>
+<text x="24" y="628" font-size="14" font-weight="600" fill="#efefef">M9  Smooth frames</text>
+<text x="584" y="628" font-size="12" text-anchor="end" fill="#9c9c9c">Next: 60 fps in the benchmark game</text>
+<rect x="24" y="638" width="560" height="12" rx="4" fill="#12305a"/>
+<text x="608" y="649" font-size="16" font-weight="600" fill="#efefef">0%</text>
+<text x="666" y="649" font-size="13" fill="#9c9c9c">0 of 3 goals</text>
+<text x="24" y="690" font-size="14" font-weight="600" fill="#efefef">M10  Run cool</text>
+<text x="584" y="690" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Power and temperature measured off the charger, against stock</text>
+<rect x="24" y="700" width="560" height="12" rx="4" fill="#12305a"/>
+<text x="608" y="711" font-size="16" font-weight="600" fill="#efefef">0%</text>
+<text x="666" y="711" font-size="13" fill="#9c9c9c">0 of 4 goals</text>
+<text x="24" y="752" font-size="14" font-weight="600" fill="#efefef">M11  Run PC games</text>
+<text x="584" y="752" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Fallout: New Vegas plays</text>
+<rect x="24" y="762" width="560" height="12" rx="4" fill="#12305a"/>
+<text x="608" y="773" font-size="16" font-weight="600" fill="#efefef">0%</text>
+<text x="666" y="773" font-size="13" fill="#9c9c9c">0 of 4 goals</text>
+<text x="24" y="814" font-size="14" font-weight="600" fill="#efefef">M12  Release it for others</text>
+<text x="584" y="814" font-size="12" text-anchor="end" fill="#9c9c9c">Next: Install guide for our own builds</text>
+<rect x="24" y="824" width="560" height="12" rx="4" fill="#12305a"/>
+<rect x="24" y="824" width="112.0" height="12" rx="4" fill="#338ced"><title>Release it for others: 1 of 5</title></rect>
+<text x="608" y="835" font-size="16" font-weight="600" fill="#efefef">20%</text>
+<text x="666" y="835" font-size="13" fill="#9c9c9c">1 of 5 goals</text>
 </svg>

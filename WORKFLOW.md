@@ -39,4 +39,4 @@ Set `NDK` to your Android NDK folder first. `SWITCH=PAN_USE_KRAID=all` tests wit
 
 ## Versions
 
-Development builds (`-dev`) can break. A `-beta` needs M1 to M3 finished. v0.1.0 needs all six milestones.
+Development builds (`-dev`) can break. A `-beta` needs M1 to M3 finished. v0.1.0 needs all milestones.

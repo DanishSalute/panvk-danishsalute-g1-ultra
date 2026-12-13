@@ -1,0 +1,333 @@
+From e83db95c2473a53c33e24bf90fd580330598048f Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 18:38:19 +0000
+Subject: [PATCH] panvk/kbase: use deferred vertex shading on v14
+
+The tiler gets positions first, and varyings are only computed for triangles
+that end up on screen. The queue group needs a work buffer for it. Without
+the right size the GPU overwrites other memory.
+
+Vertex data is now read in the fragment stage too, so barriers after the
+vertex stages also wait for fragments. Vertex shaders that write memory and
+draws generated for tessellation or geometry shaders keep the early mode. PANVK_DVS=0 turns it off.
+---
+ src/panfrost/lib/kmod/kbase_kmod.c            | 10 +++--
+ src/panfrost/lib/kmod/kbase_kmod.h            |  6 ++-
+ src/panfrost/vulkan/csf/panvk_cmd_buffer.h    | 23 ++++++++++
+ src/panfrost/vulkan/csf/panvk_queue.h         | 21 +++++++++
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c |  5 +++
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c   | 36 +++++++++++++--
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c  | 44 ++++++++++++++++++-
+ 7 files changed, 133 insertions(+), 12 deletions(-)
+
+diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
+index def7e46..23323b2 100644
+--- a/src/panfrost/lib/kmod/kbase_kmod.c
++++ b/src/panfrost/lib/kmod/kbase_kmod.c
+@@ -981,7 +981,7 @@ kbase_kmod_get_flush_id(const struct pan_kmod_dev *dev)
+ static int
+ kbase_csf_group_create_ioctl(int fd, unsigned layout, bool fault_report,
+                              uint32_t cs_queue_count, uint8_t csi_handlers,
+-                             uint32_t *group_handle)
++                             uint64_t dvs_buf, uint32_t *group_handle)
+ {
+    STATIC_ASSERT(sizeof(union kbase_ioctl_cs_queue_group_create_1_6) == 32);
+    STATIC_ASSERT(sizeof(union kbase_ioctl_cs_queue_group_create_1_18) == 40);
+@@ -992,7 +992,8 @@ kbase_csf_group_create_ioctl(int fd, unsigned layout, bool fault_report,
+       union kbase_ioctl_cs_queue_group_create req = {
+          .in = { KBASE_GROUP_CREATE_IN(cs_queue_count),
+                  .csi_handlers = csi_handlers,
+-                 .cs_fault_report_enable = fault_report },
++                 .cs_fault_report_enable = fault_report,
++                 .dvs_buf = dvs_buf },
+       };
+       if (ioctl(fd, KBASE_IOCTL_CS_QUEUE_GROUP_CREATE, &req))
+          return -1;
+@@ -1018,7 +1019,8 @@ kbase_csf_group_create_ioctl(int fd, unsigned layout, bool fault_report,
+ 
+ int
+ kbase_kmod_csf_group_create(struct pan_kmod_dev *dev, uint32_t cs_queue_count,
+-                            bool tiler_oom_handler, uint32_t *group_handle)
++                            bool tiler_oom_handler, uint64_t dvs_buf,
++                            uint32_t *group_handle)
+ {
+    struct kbase_kmod_dev *kbase_dev =
+       container_of(dev, struct kbase_kmod_dev, base);
+@@ -1047,7 +1049,7 @@ kbase_kmod_csf_group_create(struct pan_kmod_dev *dev, uint32_t cs_queue_count,
+ 
+    for (unsigned i = 0; i < n; i++) {
+       if (kbase_csf_group_create_ioctl(dev->fd, layouts[i], fault_report,
+-                                       cs_queue_count, csi_handlers,
++                                       cs_queue_count, csi_handlers, dvs_buf,
+                                        group_handle) == 0) {
+          if (p_atomic_cmpxchg(&kbase_dev->group_create_layout, 0,
+                               layouts[i]) == 0)
+diff --git a/src/panfrost/lib/kmod/kbase_kmod.h b/src/panfrost/lib/kmod/kbase_kmod.h
+index 223a2cf..efac835 100644
+--- a/src/panfrost/lib/kmod/kbase_kmod.h
++++ b/src/panfrost/lib/kmod/kbase_kmod.h
+@@ -88,10 +88,12 @@ bool kbase_kmod_supports_dmabuf(const struct pan_kmod_dev *dev);
+  * the output page.
+  */
+ /* tiler_oom_handler: request BASE_CSF_TILER_OOM_EXCEPTION_FLAG (uAPI 1.12+;
+- * ignored on older kernels). */
++ * ignored on older kernels).
++ * dvs_buf: work buffer for deferred vertex shading, GPU address |
++ * pages per shader core, or 0.  Only the 112-byte layout has it. */
+ int kbase_kmod_csf_group_create(struct pan_kmod_dev *dev,
+                                 uint32_t cs_queue_count, bool tiler_oom_handler,
+-                                uint32_t *group_handle);
++                                uint64_t dvs_buf, uint32_t *group_handle);
+ 
+ /* kbase counts va_pages, alias lengths and mmap handle offsets in kernel
+  * (CPU) pages: 4 KiB or 16 KiB.  Cached sysconf(_SC_PAGESIZE). */
+diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+index f72b819..ddd8601 100644
+--- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+@@ -13,6 +13,8 @@
+ 
+ #include <stdint.h>
+ 
++#include "panvk_physical_device.h"
++#include "panvk_device.h"
+ #include "genxml/cs_builder.h"
+ 
+ #include "panvk_cmd_desc_state.h"
+@@ -1101,6 +1103,27 @@ vk_stages_to_subqueue_mask(VkPipelineStageFlags2 vk_stages,
+    return result;
+ }
+ 
++/* Deferred vertex shading reads vertex data again in the fragment stage, so
++ * work that waits for the vertex stages has to wait for fragments too. */
++static inline VkPipelineStageFlags2
++panvk_dvs_src_stages(const struct panvk_device *dev,
++                     VkPipelineStageFlags2 stages)
++{
++   const VkPipelineStageFlags2 vertex_stages =
++      VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT |
++      VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT |
++      VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT;
++   const struct panvk_physical_device *phys_dev =
++      to_panvk_physical_device(dev->vk.physical);
++
++   stages = vk_expand_src_stage_flags2(stages);
++   if ((stages & vertex_stages) && phys_dev->kbase_node_path[0] != '\0' &&
++       panvk_kbase_dvs(phys_dev->kmod.dev))
++      stages |= VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
++
++   return stages;
++}
++
+ void panvk_per_arch(emit_barrier)(struct panvk_cmd_buffer *cmdbuf,
+                                   struct panvk_cs_deps deps);
+ 
+diff --git a/src/panfrost/vulkan/csf/panvk_queue.h b/src/panfrost/vulkan/csf/panvk_queue.h
+index e3226be..e124795 100644
+--- a/src/panfrost/vulkan/csf/panvk_queue.h
++++ b/src/panfrost/vulkan/csf/panvk_queue.h
+@@ -147,6 +147,25 @@ panvk_kbase_one_group(void)
+    return v;
+ }
+ 
++/* Deferred vertex shading: the tiler gets positions first, and the varyings
++ * are only computed for triangles that are visible.  Needs a work buffer in
++ * the queue group, see kbase_create_group(). */
++static inline bool
++panvk_kbase_dvs(const struct pan_kmod_dev *kdev)
++{
++   static int cached = -1;
++   int v = p_atomic_read(&cached);
++
++   if (v < 0) {
++      v = debug_get_bool_option("PANVK_DVS", PAN_ARCH >= 14);
++      p_atomic_set(&cached, v);
++   }
++
++   /* Older kernels take group layouts without a place for the buffer. */
++   return v && PAN_ARCH >= 14 && panvk_kbase_one_group() &&
++          pan_kmod_driver_version_at_least(&kdev->driver, 1, 25);
++}
++
+ struct panvk_gpu_queue {
+    struct vk_queue vk;
+ 
+@@ -167,6 +186,8 @@ struct panvk_gpu_queue {
+       void *cpu;
+       uint64_t dev;
+    } kbase_seqnos;
++   /* Work buffer for deferred vertex shading. */
++   struct pan_kmod_bo *kbase_dvs_bo;
+    uint32_t kbase_tiler_submit_count;
+    uint64_t kbase_tiler_work_count;
+    uint64_t kbase_gpu_waits[PANVK_SUBQUEUE_COUNT][PANVK_SUBQUEUE_COUNT];
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 9540388..b721ab2 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -912,6 +912,11 @@ collect_cs_deps(struct panvk_cmd_buffer *cmdbuf, const VkDependencyInfo *info,
+ {
+    struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+    uint32_t wait_masks[PANVK_SUBQUEUE_COUNT] = {0};
++
++   /* Inside a render pass the fragment work of the pass has not started. */
++   if (!cmdbuf->state.gfx.render.tiler && !inherits_render_ctx(cmdbuf))
++      src.stages = panvk_dvs_src_stages(dev, src.stages);
++
+    add_execution_dependency(
+       wait_masks, src.stages, dst.stages,
+       dev->gpu_prerast_wanted || dev->gpu_prerast_tess_wanted);
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 882a274..0716aa4 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -83,6 +83,30 @@ cmdbuf_skips_gpu_heap_ops(const struct panvk_cmd_buffer *cmdbuf)
+    return phys_dev->kbase_node_path[0] != '\0';
+ }
+ 
++#if PAN_ARCH >= 12
++static enum mali_idvs_shading_mode
++get_vertex_shading_mode(const struct panvk_cmd_buffer *cmdbuf,
++                        const struct panvk_shader_variant *vs,
++                        const struct panvk_draw_info *draw)
++{
++   const struct panvk_physical_device *phys_dev =
++      to_panvk_physical_device(cmdbuf->vk.base.device->physical);
++
++   /* A deferred shader can run again in the fragment stage, so memory it
++    * writes could change after the vertex stage is over.  Draws made by the
++    * tessellation and geometry stages read memory that is used again as soon
++    * as the vertex stage is over. */
++   const struct panvk_shader *tes = cmdbuf->state.gfx.tes.shader;
++   const bool from_tess = tes && cmdbuf->state.gfx.vs.shader == tes;
++
++   if (!draw->gpu_prerast_generated && !from_tess && phys_dev->kbase_node_path[0] != '\0' &&
++       panvk_kbase_dvs(phys_dev->kmod.dev) && !vs->info.writes_global)
++      return MALI_IDVS_SHADING_MODE_DEFERRED;
++
++   return MALI_IDVS_SHADING_MODE_EARLY;
++}
++#endif
++
+ static bool
+ render_needs_zs_crc_ext(struct panvk_cmd_buffer *cmdbuf)
+ {
+@@ -3372,6 +3396,10 @@ static void
+ launch_draw(struct panvk_cmd_buffer *cmdbuf,
+             const struct panvk_draw_info *draw)
+ {
++#if PAN_ARCH >= 12
++   const struct panvk_shader_variant *vs =
++      raster_vs_variant(cmdbuf, draw->gpu_prerast_generated);
++#endif
+    const struct cs_tracing_ctx *tracing_ctx =
+       &cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].tracing;
+    struct cs_builder *b =
+@@ -3444,7 +3472,7 @@ launch_draw(struct panvk_cmd_buffer *cmdbuf,
+ #if PAN_ARCH >= 12
+             cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
+                                flags_override.opaque[0], true, draw_id,
+-                               MALI_IDVS_SHADING_MODE_EARLY);
++                               get_vertex_shading_mode(cmdbuf, vs, draw));
+ #else
+             cs_trace_run_idvs(b, tracing_ctx, tracing_scratch_regs,
+                               flags_override.opaque[0], true,
+@@ -3470,7 +3498,7 @@ launch_draw(struct panvk_cmd_buffer *cmdbuf,
+ #if PAN_ARCH >= 12
+          cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
+                             flags_override.opaque[0], true, draw_id,
+-                            MALI_IDVS_SHADING_MODE_EARLY);
++                            get_vertex_shading_mode(cmdbuf, vs, draw));
+ #else
+          cs_trace_run_idvs(b, tracing_ctx, tracing_scratch_regs,
+                            flags_override.opaque[0], true,
+@@ -3689,7 +3717,7 @@ launch_indirect_draw(struct panvk_cmd_buffer *cmdbuf,
+ #if PAN_ARCH >= 12
+             cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
+                                flags_override.opaque[0], true, draw_id,
+-                               MALI_IDVS_SHADING_MODE_EARLY);
++                               get_vertex_shading_mode(cmdbuf, vs, draw));
+ #else
+             cs_trace_run_idvs(
+                b, tracing_ctx, tracing_scratch_regs, flags_override.opaque[0],
+@@ -3715,7 +3743,7 @@ launch_indirect_draw(struct panvk_cmd_buffer *cmdbuf,
+ #if PAN_ARCH >= 12
+          cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
+                             flags_override.opaque[0], true, draw_id,
+-                            MALI_IDVS_SHADING_MODE_EARLY);
++                            get_vertex_shading_mode(cmdbuf, vs, draw));
+ #else
+          cs_trace_run_idvs(
+             b, tracing_ctx, tracing_scratch_regs, flags_override.opaque[0],
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 974d898..458ace4 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -1180,6 +1180,9 @@ kbase_destroy_group(struct panvk_gpu_queue *queue)
+             queue->subqueues[j].kbase.group_handle = UINT32_MAX;
+       }
+    }
++
++   pan_kmod_bo_put(queue->kbase_dvs_bo);
++   queue->kbase_dvs_bo = NULL;
+ }
+ 
+ /* Some kbase kernels give all queues of a group the same USER_IO pages, with
+@@ -1228,6 +1231,44 @@ kbase_create_group(struct panvk_gpu_queue *queue)
+       queue->subqueues[i].kbase.group_handle = UINT32_MAX;
+ 
+    const bool one_group = panvk_kbase_one_group();
++   uint64_t dvs_buf = 0;
++
++   if (one_group && panvk_kbase_dvs(dev->kmod.dev)) {
++      /* The kernel takes the pages per shader core, and the hardware finds a
++       * core's part by its number.  The Arm driver uses 6 per core and one
++       * more on Mali-G1-Ultra.  Too small a buffer overwrites other memory. */
++      const uint32_t dvs_pages_per_core = 6;
++      const uint32_t dvs_cores =
++         util_last_bit64(dev->kmod.dev->props.shader_present);
++      const uint64_t dvs_size = (dvs_pages_per_core * dvs_cores + 1) * 4096ull;
++
++      queue->kbase_dvs_bo =
++         pan_kmod_bo_alloc(dev->kmod.dev, dev->kmod.vm, dvs_size, 0);
++      if (!queue->kbase_dvs_bo)
++         return panvk_errorf(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY,
++                             "Failed to allocate the vertex shading buffer");
++
++      struct pan_kmod_vm_op op = {
++         .type = PAN_KMOD_VM_OP_TYPE_MAP,
++         .va = {
++            .start = PAN_KMOD_VM_MAP_AUTO_VA,
++            .size = dvs_size,
++         },
++         .map = {
++            .bo = queue->kbase_dvs_bo,
++            .bo_offset = 0,
++         },
++      };
++      if (pan_kmod_vm_bind(dev->kmod.vm, PAN_KMOD_VM_OP_MODE_IMMEDIATE, &op,
++                           1)) {
++         result = panvk_errorf(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY,
++                               "Failed to GPU map the vertex shading buffer");
++         goto err_destroy_group;
++      }
++      dvs_buf = op.va.start | dvs_pages_per_core;
++      mesa_logi("kbase: deferred vertex shading, buffer 0x%" PRIx64 ", %u cores",
++                dvs_buf, dvs_cores);
++   }
+ 
+    for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
+       struct panvk_subqueue *subq = &queue->subqueues[i];
+@@ -1236,8 +1277,7 @@ kbase_create_group(struct panvk_gpu_queue *queue)
+          subq->kbase.group_handle = queue->subqueues[0].kbase.group_handle;
+       } else if (kbase_kmod_csf_group_create(
+                     dev->kmod.dev, one_group ? PANVK_SUBQUEUE_COUNT : 1,
+-                    one_group,
+-                    &subq->kbase.group_handle)) {
++                    one_group, dvs_buf, &subq->kbase.group_handle)) {
+          result = panvk_errorf(dev, VK_ERROR_INITIALIZATION_FAILED,
+                                "Failed to create a kbase queue group");
+          goto err_destroy_group;
+-- 
+2.53.0
+

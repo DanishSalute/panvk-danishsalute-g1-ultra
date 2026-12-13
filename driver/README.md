@@ -71,7 +71,7 @@ Four runs each of `swaptest` (200 frames, 40 clears per frame) with g1fix2 as th
 | one shared group (v0.1.0-dev5) | 1.3 to 2.4 ms | 103 ms |
 | g1fix2 | 6.1 to 7.5 ms | 303 ms |
 
-Not yet confirmed in a game.
+The stalls have not been measured in a game yet: v0.1.0-dev5 crashed there with VK_ERROR_DEVICE_LOST after 86 seconds. Cause not known yet.
 
 ## Versions
 
@@ -80,4 +80,4 @@ Not yet confirmed in a game.
 | v0.1.0-dev2 | patch 0001 | crashes when an app shows its first frame, do not use |
 | v0.1.0-dev3 | patch 0002 | starts and draws a 3D game, but with artifacts and stalls. Not usable yet |
 | v0.1.0-dev4 | patch 0003 | clean picture in a 3D game, but stalls of up to 1.3 seconds. Not usable yet |
-| v0.1.0-dev5 | patches 0004 to 0006 | passes the gate, long stalls gone in the stall test, not yet run in a game |
+| v0.1.0-dev5 | patches 0004 to 0006 | passes the gate, long stalls gone in the stall test, but a 3D game lost the GPU (VK_ERROR_DEVICE_LOST) after 86 seconds. Not usable yet |

@@ -1,0 +1,167 @@
+From 8a7731b83cec5c821e9d071916fbb14200e51662 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 19:54:03 +0000
+Subject: [PATCH] pan/bi: do not give up on 32 registers after one try
+
+Shaders that fit into 32 registers run with twice as many threads. The
+allocator solves the nodes by index, first fit, and takes the failure of
+the first node as proof that the shader needs 64. That was wrong for
+about a fifth of those: of 1104 pixel shaders of a 3D game, 606 got 64
+registers, while 120 of them never need more than 32 at once.
+
+Solve again with the node that failed in front, up to 64 times. Do the
+same before spilling from 64 registers. No shader gets longer.
+---
+ src/panfrost/compiler/bifrost/bi_ra.c | 72 ++++++++++++++++++++++++---
+ 1 file changed, 66 insertions(+), 6 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_ra.c b/src/panfrost/compiler/bifrost/bi_ra.c
+index 234f726..174d7e3 100644
+--- a/src/panfrost/compiler/bifrost/bi_ra.c
++++ b/src/panfrost/compiler/bifrost/bi_ra.c
+@@ -37,6 +37,12 @@ struct lcra_state {
+    /* Before solving, forced registers; after solving, solutions. */
+    unsigned *solutions;
+ 
++   /** Order to solve the nodes in, or NULL to solve them by index */
++   unsigned *order;
++
++   /** The node that failed, when not solving past failures */
++   unsigned first_failed;
++
+    /** Every node that failed, when solving past failures */
+    unsigned *failed;
+    unsigned failed_count;
+@@ -83,6 +89,7 @@ lcra_free(struct lcra_state *l)
+    free(l->forced);
+    free(l->solutions);
+    free(l->failed);
++   free(l->order);
+    free(l);
+ }
+ 
+@@ -314,7 +321,9 @@ lcra_solve(struct lcra_state *l, bool keep_going)
+    if (keep_going && !l->failed)
+       l->failed = malloc(sizeof(*l->failed) * l->node_count);
+ 
+-   for (unsigned step = 0; step < l->node_count; ++step) {
++   for (unsigned n = 0; n < l->node_count; ++n) {
++      const unsigned step = l->order ? l->order[n] : n;
++
+       if (l->solutions[step] != ~0)
+          continue;
+       if (l->affinity[step] == 0)
+@@ -331,8 +340,10 @@ lcra_solve(struct lcra_state *l, bool keep_going)
+ 
+       /* Out of registers - prepare to spill */
+       if (!succ) {
+-         if (!keep_going)
++         if (!keep_going) {
++            l->first_failed = step;
+             return false;
++         }
+ 
+          l->failed[l->failed_count++] = step;
+          l->solutions[step] = ~0;
+@@ -1003,7 +1014,8 @@ bi_update_lcra(bi_context *ctx, struct lcra_state *l, const unsigned *spilled,
+ }
+ 
+ static bool
+-bi_solve_lcra(bi_context *ctx, struct lcra_state *l, bool full_regs)
++bi_solve_lcra(bi_context *ctx, struct lcra_state *l, bool full_regs,
++              bool keep_going)
+ {
+    l->affinity = l->aff[full_regs];
+    memcpy(l->solutions, l->forced, sizeof(l->solutions[0]) * l->node_count);
+@@ -1044,7 +1056,7 @@ bi_solve_lcra(bi_context *ctx, struct lcra_state *l, bool full_regs)
+ 
+    /* Only the full register file attempt spills, so only it needs every
+     * failing node. */
+-   return lcra_solve(l, full_regs);
++   return lcra_solve(l, keep_going);
+ }
+ 
+ static bi_index
+@@ -1886,6 +1898,39 @@ compute_spill_cost(bi_context *ctx)
+    ralloc_free(mctx);
+ }
+ 
++/* First fit depends on the order of the nodes, and solving by index often
++ * fails with plenty of registers left: a vector finds no aligned hole, or a
++ * node that may only use a few registers finds them taken. Give the node that
++ * failed the first pick and try again. Solving is cheap compared with building
++ * the constraints, which stay the same.
++ */
++#define BI_MAX_REORDERS 64
++
++static bool
++bi_solve_lcra_reorder(bi_context *ctx, struct lcra_state *l, bool full_regs)
++{
++   bool success = false;
++
++   l->order = malloc(sizeof(*l->order) * l->node_count);
++   for (unsigned i = 0; i < l->node_count; ++i)
++      l->order[i] = i;
++
++   for (unsigned i = 0; i < BI_MAX_REORDERS && !success; ++i) {
++      unsigned pos = 0;
++      while (l->order[pos] != l->first_failed)
++         ++pos;
++
++      memmove(l->order + 1, l->order, sizeof(*l->order) * pos);
++      l->order[0] = l->first_failed;
++
++      success = bi_solve_lcra(ctx, l, full_regs, false);
++   }
++
++   free(l->order);
++   l->order = NULL;
++   return success;
++}
++
+ void
+ bi_register_allocate(bi_context *ctx)
+ {
+@@ -1942,6 +1987,13 @@ bi_register_allocate(bi_context *ctx)
+       }
+    }
+ 
++   /* What the shader needs at least, to see if trying again can help. The
++    * estimate is a bit too high for shaders with vectors.
++    */
++   bi_compute_liveness_ssa(ctx);
++   const unsigned min_regs = bi_calc_register_demand(ctx);
++   const unsigned slack = 4;
++
+    /* Lower tied operands. SSA is broken from here on. */
+    unsigned first_reg = bi_out_of_ssa(ctx);
+    bi_lower_vector(ctx, first_reg);
+@@ -1952,7 +2004,9 @@ bi_register_allocate(bi_context *ctx)
+    l = bi_build_lcra(ctx);
+ 
+    if (ctx->arch >= 7) {
+-      success = bi_solve_lcra(ctx, l, false);
++      success = bi_solve_lcra(ctx, l, false, false);
++      if (!success && min_regs <= 32 + slack)
++         success = bi_solve_lcra_reorder(ctx, l, false);
+ 
+       if (success)
+          ctx->info.work_reg_count = 32;
+@@ -1960,7 +2014,13 @@ bi_register_allocate(bi_context *ctx)
+ 
+    /* Otherwise, use the register file and spill until we succeed */
+    while (!success && ((iter_count++) < max_iters)) {
+-      success = bi_solve_lcra(ctx, l, true);
++      if (iter_count == 1 && min_regs <= BI_MAX_REGS + slack) {
++         success = bi_solve_lcra(ctx, l, true, false) ||
++                   bi_solve_lcra_reorder(ctx, l, true);
++      }
++
++      if (!success)
++         success = bi_solve_lcra(ctx, l, true, true);
+ 
+       if (success) {
+          ctx->info.work_reg_count = BI_MAX_REGS;
+-- 
+2.53.0
+

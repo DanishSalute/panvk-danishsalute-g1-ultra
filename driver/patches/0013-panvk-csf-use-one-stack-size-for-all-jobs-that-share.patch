@@ -1,0 +1,69 @@
+From 4615b98dcd29135e391bb27242548ec6b34186a1 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 13:53:16 +0000
+Subject: [PATCH] panvk/csf: use one stack size for all jobs that share scratch
+ memory
+
+Compute jobs took the scratch memory of the whole command buffer but kept
+the stack size of their own shader. The hardware spaces thread stacks by
+that size, so jobs with different sizes running together overwrote each
+other, which gives wrong results and reads from garbage addresses. This was
+already handled for sparse scratch memory, which is off on v14. Same idea as
+Mesa 81db71cfba0. Test: tools/scratchtest.c, 11 % of the jobs were hit.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c | 24 +++++++++----------
+ 1 file changed, 11 insertions(+), 13 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index ace715b..955682e 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -416,10 +416,11 @@ get_device_tls(struct panvk_cmd_buffer *cmdbuf, const struct dev_tls_layout *l,
+ 
+    if (cur) {
+       addr = cur->addr.dev;
+-      /* csf-v11 232: the stride the alias slots of a sparse BO assume. */
+-      if (cur->alias_size)
+-         *sparse_thread_size =
+-            cur->alias_size / ((uint64_t)l->threads * MAX2(l->range, 1));
++      /* All command buffers share this memory and can run at the same time,
++       * so all use the stack size it was made for, not only what they need.
++       * The alias slots of a sparse BO assume that size too. */
++      *sparse_thread_size =
++         dev_tls_span(cur) / ((uint64_t)l->threads * MAX2(l->range, 1));
+       if (free_old) {
+          bool held = false;
+          util_dynarray_foreach(&cmdbuf->dev_tls_refs, struct panvk_priv_bo *,
+@@ -484,23 +485,20 @@ emit_tls(struct panvk_cmd_buffer *cmdbuf)
+ /* csf-v11 232: per-job TSDs (dispatch, precomp, the gpu_prerast and
+  * tessellation compute jobs) were written with their own shader's stack size
+  * and only took the TLS pointer from the command buffer's descriptor, which
+- * is filled at EndCommandBuffer. With PANVK_TLS_SPARSE the stack size (word
+- * 0, nothing else lives there) is copied too, so every job uses the stride
+- * the sparse BO was built for. PANVK_TLS_SPARSE=0 = the 112 copy. */
++ * is filled at EndCommandBuffer.  Jobs that run at the same time share that
++ * memory, and the hardware places a thread's stack at its index times the
++ * stack size, so a job with a smaller size overwrote the stacks of the
++ * others.  Copy the stack size (word 0, nothing else lives there) too. */
+ void
+ panvk_per_arch(cmd_copy_tls_to_tsd)(struct panvk_cmd_buffer *cmdbuf,
+                                     struct cs_builder *b, uint64_t tsd)
+ {
+-   const bool stride = dev_tls_sparse();
+-
+    cs_move64_to(b, cs_scratch_reg64(b, 0), cmdbuf->state.tls.desc.gpu);
+    cs_load64_to(b, cs_scratch_reg64(b, 2), cs_scratch_reg64(b, 0), 8);
+-   if (stride)
+-      cs_load32_to(b, cs_scratch_reg32(b, 4), cs_scratch_reg64(b, 0), 0);
++   cs_load32_to(b, cs_scratch_reg32(b, 4), cs_scratch_reg64(b, 0), 0);
+    cs_move64_to(b, cs_scratch_reg64(b, 0), tsd);
+    cs_store64(b, cs_scratch_reg64(b, 2), cs_scratch_reg64(b, 0), 8);
+-   if (stride)
+-      cs_store32(b, cs_scratch_reg32(b, 4), cs_scratch_reg64(b, 0), 0);
++   cs_store32(b, cs_scratch_reg32(b, 4), cs_scratch_reg64(b, 0), 0);
+    cs_flush_stores(b);
+ }
+ 
+-- 
+2.53.0
+

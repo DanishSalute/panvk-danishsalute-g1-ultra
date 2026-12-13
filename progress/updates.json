@@ -1,5 +1,8 @@
 [
-  {"v": "v0.1.0-dev15", "date": "2026-12-14", "what": "Uncompressed textures take less memory too, up to half. Almost every kind of image now needs about as much as on the phone's own driver", "state": "Newest build. Passes our tests, not yet tried in a game"},
+  {"v": "v0.1.0-dev18", "date": "2026-12-14", "what": "Reading textures is twice as fast, now as fast as on the phone's own driver. The GPU could not use the chip's big shared cache before", "state": "Newest build. Passes all our tests, not yet tried in a game"},
+  {"v": "v0.1.0-dev17", "date": "2026-12-14", "what": "About 200 of 1563 shaders of a 3D game now run with twice as many threads, and far fewer run out of registers", "state": "Passes our tests"},
+  {"v": "v0.1.0-dev16", "date": "2026-12-14", "what": "Frames made of many small pieces of work take half the time to process, and wake the processor far less often", "state": "Passes our tests"},
+  {"v": "v0.1.0-dev15", "date": "2026-12-14", "what": "Uncompressed textures take less memory too, up to half. Almost every kind of image now needs about as much as on the phone's own driver", "state": "Passes our tests"},
   {"v": "v0.1.0-dev14", "date": "2026-12-14", "what": "Textures take far less memory. Each one with smaller versions of itself wasted about half a megabyte, up to 27 times its real size", "state": "Passes our tests"},
   {"v": "v0.1.0-dev13", "date": "2026-12-14", "what": "Triangles that end up hidden cost much less. A 3D game went from 45 to 48 fps on average, and its slowest frames got shorter", "state": "Fastest build in the benchmark so far"},
   {"v": "v0.1.0-dev12", "date": "2026-12-14", "what": "Full screen games are no longer grey, and nobody has to change a phone setting for it", "state": "Two test games look right. One stress check fails at random, in older builds too"},

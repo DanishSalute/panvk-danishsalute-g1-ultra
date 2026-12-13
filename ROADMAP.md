@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**33% overall** for v0.1.0-dev15: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**36% overall** for v0.1.0-dev18: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
@@ -18,7 +18,7 @@
 | M5 Speed up the vertex stage | 20% (1 of 5) | Vertex work costs no more than on the stock driver. |
 | M6 Use less memory | 50% (2 of 4) | Games fit in memory, and each frame moves no more data than on the stock driver. |
 | M7 Speed up pixels and shaders | 0% (0 of 5) | Pixel work costs no more than on the stock driver. |
-| M8 Cut the CPU cost | 0% (0 of 3) | The driver leaves the processor to the game. It matters most for PC games. |
+| M8 Cut the CPU cost | 33% (1 of 3) | The driver leaves the processor to the game. It matters most for PC games. |
 | M9 Smooth frames | 0% (0 of 3) | The benchmark game holds 60 fps, and the slow frames are hard to notice. |
 | M10 Run cool | 0% (0 of 4) | The same frame rate for no more power than the stock driver. |
 | M11 Run PC games | 0% (0 of 4) | Windows games run through DXVK on our own build. |
@@ -113,14 +113,14 @@ Pixel work costs no more than on the stock driver.
 | Hidden pixels are skipped before shading, with correct pictures | To do |  |
 | Pixel stage under 11 M cycles per frame (16.3 M, stock 10.5 M) | To do |  |
 
-## M8 Cut the CPU cost: 0%
+## M8 Cut the CPU cost: 33%
 
 The driver leaves the processor to the game. It matters most for PC games.
 
 | Goal | Status | Proof |
 |---|---|---|
-| CPU time per draw measured, against stock | To do |  |
-| CPU time per draw no higher than stock | To do |  |
+| CPU time per draw measured, against stock | Done | tools/recordtest.c |
+| CPU time per draw no higher than stock (lower for 5 of 7 kinds of draws, switching pipelines is slower) | In progress |  |
 | No shader stutter on the second run of a game | To do |  |
 
 ## M9 Smooth frames: 0%

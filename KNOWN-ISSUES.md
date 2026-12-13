@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev15, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev18, 2026-12-14. Remove an entry when its check passes.
 
 ## 1. The GPU is lost when geometry memory runs out
 
@@ -44,15 +44,18 @@ What still needs fixing, most important first. State of v0.1.0-dev15, 2026-12-14
   uncompressed textures (patch 0029). `tools/memtest` now shows about the same sizes as stock for almost every kind of image.
 - Ruled out as causes of the drops by reading the code and with small tests: converting PC textures (already batched, no extra waits), and starting
   work without telling the kernel. Freezes of about 104 ms in `tools/stalltest.sh` come from two busy programs taking turns on the GPU.
-- **Where pixel work is slow,** measured with `tools/pixeltest`, 120 full screen layers, stock against v0.1.0-dev12. Arithmetic, blending and four
-  images at once are close to stock.
+- **Where pixel work is slow,** measured with `tools/pixeltest`, 120 full screen layers. Textures were the largest gap until patch 0034.
 
-| Scene | Stock | v0.1.0-dev12 |
-|---|---|---|
-| reading constants | 2.1 ms | 9.2 ms |
-| one render pass per layer | 6.6 ms | 14.1 ms, varies from 8 to 20 |
-| textures read in a chain | 9.3 ms | 16.1 ms |
+| Scene | Stock | v0.1.0-dev15 | v0.1.0-dev18 |
+|---|---|---|---|
+| four textures at once | 15.9 ms | 32.6 ms | 13.9 ms |
+| textures read in a chain | 9.3 ms | 19.2 ms | 9.4 ms |
+| reading constants | 2.1 ms | 9.1 ms | 9.1 ms |
+| one render pass per layer, varies a lot | 5.5 ms | 9 to 15 ms | 13 to 15 ms |
+| arithmetic | 6.8 ms | 8.3 ms | 8.5 ms |
 
+- **Threads per pixel shader:** 486 of 1104 pixel shaders of a 3D game need more than 32 registers and run with half the threads (606 before patch
+  0032). Trying 1000 random instruction orders finds only about 20 more, so the rest needs changes before instruction ordering.
 - **Render passes:** a 3D game causes 370 GPU interrupts and 93 cache flushes per frame, stock 13 and 9. Signalling inside the queue group instead of
   through the kernel did not make the pass test faster (15 ms against 12 ms, noisy), so it is not included. Next: find the cache flushes.
 - **Clip distances:** pixel shaders get extra loads and a discard when the vertex shader writes clip distances. Stock does not offer the feature, so

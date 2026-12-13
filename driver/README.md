@@ -105,6 +105,18 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0028: do not give every small mip level its own 64 KiB tile. Each ASTC or ETC2 texture with mipmaps took about 500 KiB too much: a 256x256 ASTC 8x8
   texture needed 576 KiB and needs 56 now, the phone's own driver 22. Tests: `../tools/miptest.c` checks every block, `../tools/memtest.c` the sizes.
 - 0029: the same waste in uncompressed textures. A 256x256 RGBA8 texture with mipmaps needed 804 KiB and needs 352 now, the phone's own driver 354.
+- 0030: run up to 16 command buffers from one entry of the GPU's command ring. Each had its own entry on each of the three queues, with two cache
+  flushes and an interrupt. 30 command buffers in one submission took 2.8 ms and take 1.4 ms. Test: `../tools/submittest.c`, which also fails when a
+  cache flush is missing.
+- 0031: keep the vertex attribute descriptors when a game only binds another descriptor set. Test: `../tools/recordtest.c`, 146 ns per draw down to 126.
+- 0032: try other orders before giving up on 32 registers. A shader that needs more runs with half the threads. That was the case for 606 of 1104 pixel
+  shaders of a 3D game, and 120 of those never needed more than 32.
+- 0033: try several instruction orders when a shader needs many registers. With 0032: 486 pixel shaders with half the threads, 58 that spill (was
+  142), and 145 of 459 vertex shaders with half the threads (was 224). Test: `../tools/regtest.py` and `../tools/regtest.c`, random shaders compared with
+  the phone's own driver.
+- 0034: let GPU memory use the chip's system level cache. The kernel sorts memory into groups, and only some may use that cache. The phone's own driver
+  uses group 6, we used 0. Four textures at once in `../tools/pixeltest.c`: 32.6 ms down to 13.9, the phone's own driver needs 15.9.
+  `PANVK_KBASE_MEM_GROUP=0` brings the old behaviour back.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -147,3 +159,6 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev13 | patches 0026 and 0027 | passes the gate without Kraid. Scenes with many triangles draw twice as fast in our test. A 3D game's benchmark: 60, 41, 44, 51 and 46 fps |
 | v0.1.0-dev14 | patch 0028 | passes the gate without Kraid. Textures with mipmaps take up to ten times less memory. Not yet run in a game |
 | v0.1.0-dev15 | patch 0029 | passes the gate without Kraid. Almost all kinds of images now take about as much memory as on the phone's own driver. Not yet run in a game |
+| v0.1.0-dev16 | patch 0030 | passes the gate without Kraid. Many small command buffers take half the time. Not run in a game |
+| v0.1.0-dev17 | patches 0031 to 0033 | passes the gate without Kraid. 120 pixel shaders and 79 vertex shaders of a 3D game now run with all threads. Not run in a game |
+| v0.1.0-dev18 | patch 0034 | passes the gate with and without Kraid. Reading textures is twice as fast, as fast as on the phone's own driver. Not yet run in a game |

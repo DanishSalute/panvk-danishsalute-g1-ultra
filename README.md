@@ -20,7 +20,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**33% overall** with v0.1.0-dev15. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**36% overall** with v0.1.0-dev18. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -31,7 +31,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 | **M5** Speed up the vertex stage | `██░░░░░░░░` 20% | 1 of 5 | Vertex stage under 6 M cycles per frame |
 | **M6** Use less memory | `█████░░░░░` 50% | 2 of 4 | The tiler recovers when its memory runs out, instead of crashing the GPU |
 | **M7** Speed up pixels and shaders | `░░░░░░░░░░` 0% | 0 of 5 | Kraid's effect on speed measured |
-| **M8** Cut the CPU cost | `░░░░░░░░░░` 0% | 0 of 3 | CPU time per draw measured, against stock |
+| **M8** Cut the CPU cost | `███░░░░░░░` 33% | 1 of 3 | CPU time per draw no higher than stock |
 | **M9** Smooth frames | `░░░░░░░░░░` 0% | 0 of 3 | 60 fps in the benchmark game |
 | **M10** Run cool | `░░░░░░░░░░` 0% | 0 of 4 | Power and temperature measured off the charger, against stock |
 | **M11** Run PC games | `░░░░░░░░░░` 0% | 0 of 4 | Fallout: New Vegas plays |
@@ -46,7 +46,10 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev15](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev15) | 2026-12-14 | Uncompressed textures take less memory too, up to half. Almost every kind of image now needs about as much as on the phone's own driver | Newest build. Passes our tests, not yet tried in a game |
+| [v0.1.0-dev18](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev18) | 2026-12-14 | Reading textures is twice as fast, now as fast as on the phone's own driver. The GPU could not use the chip's big shared cache before | Newest build. Passes all our tests, not yet tried in a game |
+| [v0.1.0-dev17](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev17) | 2026-12-14 | About 200 of 1563 shaders of a 3D game now run with twice as many threads, and far fewer run out of registers | Passes our tests |
+| [v0.1.0-dev16](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev16) | 2026-12-14 | Frames made of many small pieces of work take half the time to process, and wake the processor far less often | Passes our tests |
+| [v0.1.0-dev15](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev15) | 2026-12-14 | Uncompressed textures take less memory too, up to half. Almost every kind of image now needs about as much as on the phone's own driver | Passes our tests |
 | [v0.1.0-dev14](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev14) | 2026-12-14 | Textures take far less memory. Each one with smaller versions of itself wasted about half a megabyte, up to 27 times its real size | Passes our tests |
 | [v0.1.0-dev13](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev13) | 2026-12-14 | Triangles that end up hidden cost much less. A 3D game went from 45 to 48 fps on average, and its slowest frames got shorter | Fastest build in the benchmark so far |
 | [v0.1.0-dev12](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev12) | 2026-12-14 | Full screen games are no longer grey, and nobody has to change a phone setting for it | Two test games look right. One stress check fails at random, in older builds too |

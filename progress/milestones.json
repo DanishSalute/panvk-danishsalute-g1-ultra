@@ -1,5 +1,5 @@
 {
-  "version": "v0.1.0-dev15",
+  "version": "v0.1.0-dev18",
   "milestones": [
     {"id": "M1", "name": "Build our own driver", "goal": "Anyone can build the driver from source and undo any change.", "items": [
       {"t": "Builds from source with one command", "s": "done", "proof": "driver/all.sh"},
@@ -46,8 +46,8 @@
       {"t": "Pixel stage under 11 M cycles per frame (16.3 M, stock 10.5 M)", "s": "todo", "proof": ""}
     ]},
     {"id": "M8", "name": "Cut the CPU cost", "goal": "The driver leaves the processor to the game. It matters most for PC games.", "items": [
-      {"t": "CPU time per draw measured, against stock", "s": "todo", "proof": ""},
-      {"t": "CPU time per draw no higher than stock", "s": "todo", "proof": ""},
+      {"t": "CPU time per draw measured, against stock", "s": "done", "proof": "tools/recordtest.c"},
+      {"t": "CPU time per draw no higher than stock (lower for 5 of 7 kinds of draws, switching pipelines is slower)", "s": "doing", "proof": ""},
       {"t": "No shader stutter on the second run of a game", "s": "todo", "proof": ""}
     ]},
     {"id": "M9", "name": "Smooth frames", "goal": "The benchmark game holds 60 fps, and the slow frames are hard to notice.", "items": [

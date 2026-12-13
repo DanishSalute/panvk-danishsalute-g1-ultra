@@ -1,0 +1,68 @@
+From 5a92d2bc40f8924479d896c4150d91eede65c82d Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 21:37:41 +0000
+Subject: [PATCH] panvk: allow mapping memory that is mapped already
+
+Vulkan does not allow it, but the proprietary driver does, and
+applications made for phones can rely on it. Return the same address
+again and unmap with the last unmap.
+---
+ src/panfrost/vulkan/panvk_device_memory.c | 20 +++++++++++++++++---
+ src/panfrost/vulkan/panvk_device_memory.h |  3 +++
+ 2 files changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_device_memory.c b/src/panfrost/vulkan/panvk_device_memory.c
+index 506e2db3..a04bf734 100644
+--- a/src/panfrost/vulkan/panvk_device_memory.c
++++ b/src/panfrost/vulkan/panvk_device_memory.c
+@@ -365,9 +365,18 @@ panvk_MapMemory2KHR(VkDevice _device, const VkMemoryMapInfoKHR *pMemoryMapInfo,
+     *
+     *    "memory must not be currently host mapped"
+     */
+-   if (mem->addr.host)
+-      return panvk_errorf(device, VK_ERROR_MEMORY_MAP_FAILED,
+-                          "Memory object already mapped.");
++   if (mem->addr.host) {
++      if (pMemoryMapInfo->flags & VK_MEMORY_MAP_PLACED_BIT_EXT)
++         return panvk_errorf(device, VK_ERROR_MEMORY_MAP_FAILED,
++                             "Memory object already mapped.");
++
++      /* Some applications do it anyway, because the proprietary driver
++       * allows it. The whole object is mapped, so hand out the same address
++       * and keep it until the last unmap. */
++      mem->extra_maps++;
++      *ppData = (char *)mem->addr.host + offset;
++      return VK_SUCCESS;
++   }
+ 
+    void *host_addr = NULL;
+    int map_flags = MAP_SHARED;
+@@ -401,6 +410,11 @@ panvk_UnmapMemory2KHR(VkDevice _device,
+    VK_FROM_HANDLE(panvk_device, device, _device);
+    VK_FROM_HANDLE(panvk_device_memory, mem, pMemoryUnmapInfo->memory);
+ 
++   if (mem->extra_maps) {
++      mem->extra_maps--;
++      return VK_SUCCESS;
++   }
++
+    if (pMemoryUnmapInfo->flags & VK_MEMORY_UNMAP_RESERVE_BIT_EXT) {
+       void *reserved =
+          os_mmap(mem->addr.host, pan_kmod_bo_size(mem->bo), PROT_NONE,
+diff --git a/src/panfrost/vulkan/panvk_device_memory.h b/src/panfrost/vulkan/panvk_device_memory.h
+index 6fc545b6..d5c46417 100644
+--- a/src/panfrost/vulkan/panvk_device_memory.h
++++ b/src/panfrost/vulkan/panvk_device_memory.h
+@@ -15,6 +15,9 @@ struct panvk_priv_bo;
+ struct panvk_device_memory {
+    struct vk_device_memory vk;
+    struct pan_kmod_bo *bo;
++   /* Times the memory was mapped while it was mapped already */
++   uint32_t extra_maps;
++
+    struct {
+       uint64_t dev;
+       void *host;
+-- 
+2.53.0
+

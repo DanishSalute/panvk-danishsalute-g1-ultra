@@ -5,10 +5,24 @@ Base: Mesa 5a07217 plus zenithblue-oss/panvk-kbase-android at cf70e02 (its relea
 - `Dockerfile`: build container (Ubuntu 26.04, NDK r29, Rust, LLVM 21)
 - `all.sh plain kraid`: builds the container and the named variants. Results go to `out/`
 - `build.sh`: runs inside the container. Starts from a clean base and applies `patches/` in order on every build
-- `package.py kraid dev2 <NDK folder>`: packs a driver with the switch wrapper
+- `package.py kraid 0.1.0-dev2 <NDK folder>`: packs a driver with the switch wrapper
 - `kraid` is the same tree with `-Dpanfrost-rust=true`. Kraid is only used when `PAN_USE_KRAID` is set (cs, fs, vs, internal, all)
 
 To roll back a change, revert its commit (or remove its patch) and build again.
+
+## Names and versions
+
+| Where | Name |
+|---|---|
+| In the app's driver list | PanVK DanishSalute v0.1.0-dev2 (Mali-G1) |
+| File | `panvk_danishsalute_v0.1.0-dev2_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.1.0-dev2` |
+
+- `-dev1`, `-dev2`: development builds for testing, not for everyday use
+- `-beta1`: ready for other people to try
+- no suffix: a normal release
+
+Our own source builds start at 0.1.0. The v2.0.0-g1fix packages are faux123's driver with small fixes, not these builds.
 
 ## vktest on the Find X9, 2026-12-13
 

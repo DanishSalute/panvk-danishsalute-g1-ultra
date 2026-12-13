@@ -64,6 +64,12 @@ What still needs fixing, most important first. State of v0.1.0-dev12, 2026-12-14
 - The better fix for later is to find why the display cannot read our compressed images. Compression saves memory traffic and power, and the
   phone's own driver uses it.
 
+## 6. The GPU is sometimes lost with 4096 command buffers in one submission
+
+- **Seen:** `stress.many_command_buffers_one_submit`: `vkQueueSubmit(4096 command buffers) returned -4`. Random: without Kraid 3 of 6 runs with
+  v0.1.0-dev11 and 1 of 6 with v0.1.0-dev12, with Kraid once in the gate and 0 of 12 repeats.
+- Games send far fewer at once, so this waits. It can stop the gate by chance: repeat that one check before blaming a change.
+
 ## Not bugs
 
 - `bc.bc1_decode` and `bc.bc3_decode` fail because PC textures are stored as ETC2 to save memory, which shifts some colours slightly.

@@ -46,7 +46,7 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev12](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev12) | 2026-12-14 | Full screen games are no longer grey, and nobody has to change a phone setting for it | Best build so far. Two test games look right. One driver check fails with the optional Kraid compiler, being looked at |
+| [v0.1.0-dev12](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev12) | 2026-12-14 | Full screen games are no longer grey, and nobody has to change a phone setting for it | Best build so far. Two test games look right. One stress check fails at random, in older builds too |
 | [v0.1.0-dev11](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev11) | 2026-12-14 | Big vertex shaders no longer run out of registers. The slow scenes of a 3D game went from 22, 26 and 23 fps to 36, 40 and 42, and coloured dots on the screen are gone | Faster than g1fix2 on average |
 | [v0.1.0-dev10](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev10) | 2026-12-14 | Heavy scenes no longer drop to half speed after a few minutes | Coloured dots in one scene |
 | [v0.1.0-dev9](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev9) | 2026-12-13 | Characters and ground no longer lose their colours in games that use one image twice | First try at the grey screen, did not work in apps |

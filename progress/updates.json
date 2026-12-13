@@ -1,5 +1,5 @@
 [
-  {"v": "v0.1.0-dev12", "date": "2026-12-14", "what": "Full screen games are no longer grey, and nobody has to change a phone setting for it", "state": "Best build so far. Two test games look right. One driver check fails with the optional Kraid compiler, being looked at"},
+  {"v": "v0.1.0-dev12", "date": "2026-12-14", "what": "Full screen games are no longer grey, and nobody has to change a phone setting for it", "state": "Best build so far. Two test games look right. One stress check fails at random, in older builds too"},
   {"v": "v0.1.0-dev11", "date": "2026-12-14", "what": "Big vertex shaders no longer run out of registers. The slow scenes of a 3D game went from 22, 26 and 23 fps to 36, 40 and 42, and coloured dots on the screen are gone", "state": "Faster than g1fix2 on average"},
   {"v": "v0.1.0-dev10", "date": "2026-12-14", "what": "Heavy scenes no longer drop to half speed after a few minutes", "state": "Coloured dots in one scene"},
   {"v": "v0.1.0-dev9", "date": "2026-12-13", "what": "Characters and ground no longer lose their colours in games that use one image twice", "state": "First try at the grey screen, did not work in apps"},

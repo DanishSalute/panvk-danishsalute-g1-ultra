@@ -1,0 +1,72 @@
+From 1a9ef8591fb2dde60590282fce422b1965cc95e8 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 10:36:23 +0000
+Subject: [PATCH] panvk/kbase: import dma-bufs as inner-shareable on v14
+
+Screens showed black dashes, one per cache line still in the GPU caches.
+tools/imagetest.c: 5.9 of 6.9 million pixels wrong before, 0 after, with
+compressed and uncompressed screen images.
+
+Memory that the CPU writes through a dma-heap mapping now comes from the
+uncached heap on v14 too, since the GPU no longer snoops it.
+---
+ src/panfrost/lib/kmod/kbase_kmod.c | 22 ++++++++++++++++++++--
+ 1 file changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
+index aad56a3..def7e46 100644
+--- a/src/panfrost/lib/kmod/kbase_kmod.c
++++ b/src/panfrost/lib/kmod/kbase_kmod.c
+@@ -67,6 +67,9 @@
+ 
+ #include "kbase_kmod.h"
+ 
++static bool
++kbase_kmod_imports_are_system_coherent(const struct pan_kmod_dev *dev);
++
+ /* ION new-ABI uapi (<linux/ion.h> is not in the NDK). */
+ struct kbase_ion_alloc {
+    uint64_t len;
+@@ -2275,7 +2278,8 @@ kbase_kmod_dev_create(int fd, uint32_t flags,
+     * imports are cleaned before each submit (PANVK_KBASE_IMPORT_SYNC).
+     * PANVK_KBASE_UNCACHED_HEAP=0 = 115 (the cached system heap for all). */
+    if (is_csf && !kbase_dev->heap_is_ion && kbase_dev->dma_heap_fd >= 0 &&
+-       kbase_dev->coherency_mode == DRM_PANTHOR_GPU_COHERENCY_NONE &&
++       (kbase_dev->coherency_mode == DRM_PANTHOR_GPU_COHERENCY_NONE ||
++        !kbase_kmod_imports_are_system_coherent(&kbase_dev->base)) &&
+        debug_get_bool_option("PANVK_KBASE_UNCACHED_HEAP", true)) {
+       kbase_dev->dma_heap_uncached_fd =
+          open("/dev/dma_heap/system-uncached", O_RDONLY | O_CLOEXEC);
+@@ -2528,6 +2532,18 @@ kbase_kmod_bo_import_host(struct pan_kmod_dev *dev, void *host_ptr,
+    return &kbase_bo->base;
+ }
+ 
++/* With BASE_MEM_COHERENT_SYSTEM, writes to an imported dma-buf can stay in the
++ * GPU caches after the end of a job, because the mapping says that every other
++ * reader snoops them. On Mali-G1-Ultra (v14, Dimensity 9500) the display and
++ * other contexts do not: screens show black dashes, one per missing cache
++ * line. Import as inner-shareable there, so the normal cache cleans reach
++ * memory. */
++static bool
++kbase_kmod_imports_are_system_coherent(const struct pan_kmod_dev *dev)
++{
++   return pan_arch(dev->props.gpu_id) < 14;
++}
++
+ static struct pan_kmod_bo *
+ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
+                          struct pan_kmod_vm *exclusive_vm, int fd,
+@@ -2551,7 +2567,9 @@ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
+    uint64_t import_flags =
+       BASE_MEM_PROT_CPU_RD | BASE_MEM_PROT_CPU_WR |
+       BASE_MEM_PROT_GPU_RD | BASE_MEM_PROT_GPU_WR |
+-      BASE_MEM_IMPORT_SHARED | BASE_MEM_COHERENT_SYSTEM;
++      BASE_MEM_IMPORT_SHARED |
++      (kbase_kmod_imports_are_system_coherent(dev) ? BASE_MEM_COHERENT_SYSTEM
++                                                   : BASE_MEM_COHERENT_LOCAL);
+ 
+    if (kmod_flags & PAN_KMOD_BO_FLAG_GPU_UNCACHED)
+       import_flags |= BASE_MEM_UNCACHED_GPU;
+-- 
+2.53.0
+

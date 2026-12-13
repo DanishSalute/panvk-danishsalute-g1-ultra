@@ -1,0 +1,43 @@
+From c513047f73bbc4ecff2488d0deff54ae6dcab201 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 17:29:59 +0000
+Subject: [PATCH] vulkan/android: ask for uncompressed screen images in apps
+ too
+
+Inside an app Android reads the usage of swapchain images from
+vkGetPhysicalDeviceImageFormatProperties2 and never calls the two
+GetSwapchainGrallocUsage functions changed before. Images stayed compressed
+and full screen frames stayed grey on the Find X9.
+---
+ src/vulkan/runtime/vk_android.c | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/src/vulkan/runtime/vk_android.c b/src/vulkan/runtime/vk_android.c
+index 78d98c1..eb99ea5 100644
+--- a/src/vulkan/runtime/vk_android.c
++++ b/src/vulkan/runtime/vk_android.c
+@@ -1474,9 +1474,20 @@ vk_android_get_ahb_image_properties(
+ 
+    ahb_usage_props =
+       vk_find_struct(props->pNext, ANDROID_HARDWARE_BUFFER_USAGE_ANDROID);
+-   if (ahb_usage_props)
++   if (ahb_usage_props) {
+       ahb_usage_props->androidHardwareBufferUsage = ahb_usage;
+ 
++      /* Android takes the usage of swapchain images from here when it can, and
++       * then never calls the GetSwapchainGrallocUsage functions.  Ask for
++       * uncompressed images as in setup_gralloc0_usage(). */
++      if ((info->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) &&
++          !(info->flags & VK_IMAGE_CREATE_PROTECTED_BIT) &&
++          !debug_get_bool_option("MESA_ANDROID_WSI_AFBC", false))
++         ahb_usage_props->androidHardwareBufferUsage |=
++            AHARDWAREBUFFER_USAGE_CPU_READ_RARELY |
++            AHARDWAREBUFFER_USAGE_CPU_WRITE_RARELY;
++   }
++
+    return VK_SUCCESS;
+ }
+ 
+-- 
+2.53.0
+

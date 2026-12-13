@@ -19,13 +19,8 @@ What still needs fixing, most important first. State of v0.1.0-dev12, 2026-12-14
   after a pass, `cs_finish_fragment` in `issue_fragment_jobs()` in `panvk_vX_cmd_draw.c`. The pictures of runs that finish are correct.
 - **Done when:** 50 runs of both scenes pass with 8 MB. Then make the 8 MB run in `driver/check.sh` block again instead of warn.
 
-## 2. Two fixes are not confirmed in a game
+## 2. One fix is not confirmed in a game
 
-- **Grey screen.** Patch 0022 had no effect inside apps: v0.1.0-dev11 was still grey in an emulator with "Disable HW overlays" turned off, and its
-  images were still compressed. Patch 0025 in v0.1.0-dev12 covers the path apps use. Test with that option turned **off** and look at the real
-  screen. `adb shell dumpsys SurfaceFlinger` must show `compressed: false` for the game's SurfaceView.
-- The better fix for later is to find why the display cannot read our compressed images. Compression saves memory traffic and power, and the
-  phone's own driver uses it.
 - **Black characters and missing ground colours** (patch 0021). `tools/aliastest.c` passes, the game has to show it.
 
 ## 3. Slower than the stock driver
@@ -65,6 +60,13 @@ What still needs fixing, most important first. State of v0.1.0-dev12, 2026-12-14
 ## 5. Mapping the same memory twice fails
 
 - **Seen:** `compat.nested_map`: a second `vkMapMemory` at the same address returns -5 (`VK_ERROR_MEMORY_MAP_FAILED`).
+
+## 7. Screen images are not compressed
+
+- The grey screen is solved in v0.1.0-dev12 (patch 0025), checked on the real screen in an emulator with "Disable HW overlays" turned off.
+  It works around the cause by asking for uncompressed images.
+- The better fix for later is to find why the display cannot read our compressed images. Compression saves memory traffic and power, and the
+  phone's own driver uses it.
 
 ## Not bugs
 

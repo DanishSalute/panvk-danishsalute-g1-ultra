@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev18, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev19, 2026-12-14. Remove an entry when its check passes.
 
 ## 1. The GPU is lost when geometry memory runs out
 
@@ -46,18 +46,18 @@ What still needs fixing, most important first. State of v0.1.0-dev18, 2026-12-14
   work without telling the kernel. Freezes of about 104 ms in `tools/stalltest.sh` come from two busy programs taking turns on the GPU.
 - **Where pixel work is slow,** measured with `tools/pixeltest`, 120 full screen layers. Textures were the largest gap until patch 0034.
 
-| Scene | Stock | v0.1.0-dev15 | v0.1.0-dev18 |
+| Scene | Stock | v0.1.0-dev15 | v0.1.0-dev19 |
 |---|---|---|---|
 | four textures at once | 15.9 ms | 32.6 ms | 13.9 ms |
 | textures read in a chain | 9.3 ms | 19.2 ms | 9.4 ms |
 | reading constants | 2.1 ms | 9.1 ms | 9.1 ms |
-| one render pass per layer, varies a lot | 5.5 ms | 9 to 15 ms | 13 to 15 ms |
+| one render pass per layer | 5.5 ms | 9 to 15 ms | 5.4 ms |
 | arithmetic | 6.8 ms | 8.3 ms | 8.5 ms |
 
 - **Threads per pixel shader:** 486 of 1104 pixel shaders of a 3D game need more than 32 registers and run with half the threads (606 before patch
   0032). Trying 1000 random instruction orders finds only about 20 more, so the rest needs changes before instruction ordering.
-- **Render passes:** a 3D game causes 370 GPU interrupts and 93 cache flushes per frame, stock 13 and 9. Signalling inside the queue group instead of
-  through the kernel did not make the pass test faster (15 ms against 12 ms, noisy), so it is not included. Next: find the cache flushes.
+- **Render passes:** solved in the synthetic test with patches 0035 to 0038. A 3D game had 370 GPU interrupts and 93 cache flushes per frame with
+  v0.1.0-dev12, stock 13 and 9. Next: count both again in a game.
 - **Clip distances:** pixel shaders get extra loads and a discard when the vertex shader writes clip distances. Stock does not offer the feature, so
   some games never use it there. Next: measure a game with it hidden.
 - `PAN_USE_KRAID` does not change a game's saved shaders, so a game keeps using the old ones. Runs compared that way prove nothing.
@@ -66,15 +66,14 @@ What still needs fixing, most important first. State of v0.1.0-dev18, 2026-12-14
 - **Vertex work:** deferred vertex shading works since v0.1.0-dev13 (patch 0027) and makes the triangle test as fast as the phone's own driver. A
   3D game's benchmark went from 45 to 48 fps on average. Draws made by tessellation and geometry shaders do not use it yet, because the memory they read is used
   again too early.
-- **Cache flushes:** every command buffer ends with a full cache flush on each of the three queues. This probably explains most of the 93 per frame.
+- **Cache flushes:** patch 0030 flushes once for up to 16 command buffers in a submission instead of after each one.
 
-## 3. Draws with a geometry shader are slow
+## 3. The first draw with a geometry shader takes about 15 ms
 
-- **Seen:** 8 draws take about 29 ms, the check `core.gs_side_effect_passthrough` allows about 15. Without the geometry shader about 1.5 ms.
-- `perf.tess_small_draw_cost` (small tessellated draws) warns on this driver every time and passes on g1fix2.
-- Could be part of issue 2, not checked.
-- Both checks passed 4 of 4 times with a cool phone on 2026-12-14, with v0.1.0-dev10 as well as v0.1.0-dev11. Heat may explain part of this.
-- `core.gs_side_effect_passthrough` passes now and then by luck, which makes the next gate run stop. Keep it as `fail` in `progress/vktest.txt`.
+- **Cause:** the shared work area of 64 MiB gets its memory piece by piece when the GPU first touches it, and each piece stops the GPU. It happens once
+  per start of a game. `core.gs_side_effect_passthrough` measures exactly that, so it passes and fails around its limit. The gate keeps it as `fail`.
+- Getting the memory before it is needed would fix it, but costs 64 MiB in every game that uses one geometry shader.
+- `perf.tess_small_draw_cost` passed 6 of 6 times with v0.1.0-dev19, close to its limit. Small tessellated draws cost about 50 microseconds each.
 
 ## 4. Mapping the same memory twice fails
 
@@ -86,12 +85,6 @@ What still needs fixing, most important first. State of v0.1.0-dev18, 2026-12-14
   It works around the cause by asking for uncompressed images.
 - The better fix for later is to find why the display cannot read our compressed images. Compression saves memory traffic and power, and the
   phone's own driver uses it.
-
-## 6. The GPU is sometimes lost with 4096 command buffers in one submission
-
-- **Seen:** `stress.many_command_buffers_one_submit`: `vkQueueSubmit(4096 command buffers) returned -4`. Random: without Kraid 3 of 6 runs with
-  v0.1.0-dev11 and 1 of 6 with v0.1.0-dev12, with Kraid once in the gate and 0 of 12 repeats.
-- Games send far fewer at once, so this waits. It can stop the gate by chance: repeat that one check before blaming a change.
 
 ## Not bugs
 

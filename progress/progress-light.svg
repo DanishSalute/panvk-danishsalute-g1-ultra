@@ -2,7 +2,7 @@
 <title id="t">Driver progress: 36% overall</title><desc id="d">Build our own driver 100%; Run a game cleanly 71%; Pass the driver tests 93%; Keep the GPU busy 40%; Speed up the vertex stage 20%; Use less memory 50%; Speed up pixels and shaders 0%; Cut the CPU cost 33%; Smooth frames 0%; Run cool 0%; Run PC games 0%; Release it for others 20%</desc>
 <rect width="860" height="862" rx="8" fill="#ffffff"/>
 <text x="24" y="70" font-size="48" font-weight="600" fill="#191919">36%</text>
-<text x="142" y="48" font-size="16" font-weight="600" fill="#191919">PanVK DanishSalute v0.1.0-dev18</text>
+<text x="142" y="48" font-size="16" font-weight="600" fill="#191919">PanVK DanishSalute v0.1.0-dev19</text>
 <text x="142" y="70" font-size="13" fill="#666666">Average of all milestones. Counts finished goals, not time left.</text>
 <line x1="24" y1="98" x2="836" y2="98" stroke="#e4e4e4"/>
 <text x="24" y="132" font-size="14" font-weight="600" fill="#191919">M1  Build our own driver</text>

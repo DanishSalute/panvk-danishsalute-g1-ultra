@@ -117,6 +117,16 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0034: let GPU memory use the chip's system level cache. The kernel sorts memory into groups, and only some may use that cache. The phone's own driver
   uses group 6, we used 0. Four textures at once in `../tools/pixeltest.c`: 32.6 ms down to 13.9, the phone's own driver needs 15.9.
   `PANVK_KBASE_MEM_GROUP=0` brings the old behaviour back.
+- 0035: signals between our three GPU queues stay inside the GPU. Each one interrupted the phone's processor. An interrupt was pending 27.8% of the time
+  in the render pass scene of `../tools/pixeltest.c`, now 0.4%.
+- 0036: a queue no longer finishes all its own work before it waits for another one. Both 0035 and this were workarounds for separate queue groups,
+  which 0006 replaced.
+- 0037: skip the lists of timestamps when a command buffer has none.
+- 0038: barriers only note what has to be waited for, and a queue waits when it gets work that needs it. Games put barriers for everything between render
+  passes, and the GPU's small control processor was busy 79% of the time with waits nobody needed. 120 passes: 12.7 ms down to 5.4, the phone's own
+  driver needs 5.5. `PANVK_LAZY_SYNC=0` brings the old behaviour back. Test: `../tools/synctest.c`, random chains of work compared with the processor.
+- 0039: leave some room in the command ring. A completely full ring lost the GPU with 4096 command buffers in one submission, in up to 12 of 12 runs.
+- 0040: the same as 0035 for draws with geometry and tessellation shaders.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -162,3 +172,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev16 | patch 0030 | passes the gate without Kraid. Many small command buffers take half the time. Not run in a game |
 | v0.1.0-dev17 | patches 0031 to 0033 | passes the gate without Kraid. 120 pixel shaders and 79 vertex shaders of a 3D game now run with all threads. Not run in a game |
 | v0.1.0-dev18 | patch 0034 | passes the gate with and without Kraid. Reading textures is twice as fast, as fast as on the phone's own driver. Not yet run in a game |
+| v0.1.0-dev19 | patches 0035 to 0040 | passes the gate with and without Kraid. Frames with many render passes no longer wait for nothing, and 4096 command buffers at once no longer lose the GPU. Not yet run in a game |

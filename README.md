@@ -20,7 +20,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**36% overall** with v0.1.0-dev18. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**36% overall** with v0.1.0-dev19. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -46,7 +46,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev18](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev18) | 2026-12-14 | Reading textures is twice as fast, now as fast as on the phone's own driver. The GPU could not use the chip's big shared cache before | Newest build. Passes all our tests, not yet tried in a game |
+| [v0.1.0-dev19](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev19) | 2026-12-14 | Frames drawn in many steps are more than twice as fast in our test, as fast as on the phone's own driver. A crash with very many pieces of work at once is gone | Newest build. Passes all our tests, not yet tried in a game |
+| [v0.1.0-dev18](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev18) | 2026-12-14 | Reading textures is twice as fast, now as fast as on the phone's own driver. The GPU could not use the chip's big shared cache before | Passes our tests |
 | [v0.1.0-dev17](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev17) | 2026-12-14 | About 200 of 1563 shaders of a 3D game now run with twice as many threads, and far fewer run out of registers | Passes our tests |
 | [v0.1.0-dev16](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev16) | 2026-12-14 | Frames made of many small pieces of work take half the time to process, and wake the processor far less often | Passes our tests |
 | [v0.1.0-dev15](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev15) | 2026-12-14 | Uncompressed textures take less memory too, up to half. Almost every kind of image now needs about as much as on the phone's own driver | Passes our tests |

@@ -1,5 +1,5 @@
 {
-  "version": "v0.1.0-dev18",
+  "version": "v0.1.0-dev19",
   "milestones": [
     {"id": "M1", "name": "Build our own driver", "goal": "Anyone can build the driver from source and undo any change.", "items": [
       {"t": "Builds from source with one command", "s": "done", "proof": "driver/all.sh"},
@@ -21,7 +21,7 @@
     {"id": "M4", "name": "Keep the GPU busy", "goal": "The GPU always has work while a frame is drawn, as on the stock driver.", "items": [
       {"t": "Know where the GPU time goes, against stock", "s": "done", "proof": "hardware counters, tools/gpucount"},
       {"t": "Full benchmark run on our own build, as the new baseline", "s": "done", "proof": "v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame"},
-      {"t": "Queues wait for each other on the GPU, without the CPU (331 interrupts per frame, stock 13)", "s": "todo", "proof": ""},
+      {"t": "Queues wait for each other on the GPU, without the CPU (331 interrupts per frame, stock 13)", "s": "doing", "proof": ""},
       {"t": "At most 15 cache flushes per frame (104, stock 9)", "s": "todo", "proof": ""},
       {"t": "No queue has work for under 8% of GPU time (20%, stock 8%)", "s": "todo", "proof": ""}
     ]},

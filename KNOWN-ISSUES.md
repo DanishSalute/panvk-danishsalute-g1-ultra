@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev11, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev12, 2026-12-14. Remove an entry when its check passes.
 
 ## 1. The GPU is lost when geometry memory runs out
 
@@ -19,11 +19,13 @@ What still needs fixing, most important first. State of v0.1.0-dev11, 2026-12-14
   after a pass, `cs_finish_fragment` in `issue_fragment_jobs()` in `panvk_vX_cmd_draw.c`. The pictures of runs that finish are correct.
 - **Done when:** 50 runs of both scenes pass with 8 MB. Then make the 8 MB run in `driver/check.sh` block again instead of warn.
 
-## 2. Two fixes in v0.1.0-dev9 are not confirmed in a game
+## 2. Two fixes are not confirmed in a game
 
-- **Grey screen** (patch 0022). Test with "Disable HW overlays" turned **off** in Android's Developer options and look at the real screen. A
-  screenshot proves nothing. The images must really be uncompressed inside the app: `adb shell dumpsys SurfaceFlinger` must show
-  `compressed: false` for the game's SurfaceView.
+- **Grey screen.** Patch 0022 had no effect inside apps: v0.1.0-dev11 was still grey in an emulator with "Disable HW overlays" turned off, and its
+  images were still compressed. Patch 0025 in v0.1.0-dev12 covers the path apps use. Test with that option turned **off** and look at the real
+  screen. `adb shell dumpsys SurfaceFlinger` must show `compressed: false` for the game's SurfaceView.
+- The better fix for later is to find why the display cannot read our compressed images. Compression saves memory traffic and power, and the
+  phone's own driver uses it.
 - **Black characters and missing ground colours** (patch 0021). `tools/aliastest.c` passes, the game has to show it.
 
 ## 3. Slower than the stock driver

@@ -94,6 +94,8 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   with many triangles took twice as long. Test: `WARM=700 ../tools/drawtest`.
 - 0024: do not hoist shared code in vertex shaders. It ran large shaders out of registers: 459 vertex shaders of a 3D game had 9528 spills and
   30047 fills, and have 723 and 2508 now (g1fix2: 346 and 842). Test: `../tools/shaderstat.c`.
+- 0025: ask for uncompressed screen images inside apps. There Android reads the usage from `vkGetPhysicalDeviceImageFormatProperties2` and never
+  calls the two functions that 0022 changed, so 0022 had no effect. Test: `../tools/usagetest.c`.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -132,3 +134,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev9 | patches 0021 and 0022 | passes the gate without Kraid, the run with Kraid was not finished. Can lose the GPU when geometry memory runs out, see `../KNOWN-ISSUES.md`. Not yet run in a game |
 | v0.1.0-dev10 | patch 0023 | passes the gate without Kraid. With Kraid, the same vktest results as the baseline. Scenes with many triangles no longer drop to half speed after 65535 render passes. A 3D game's benchmark finishes at 51, 22, 26, 49 and 23 fps, the same as v0.1.0-dev8, with coloured sprinkles in one scene |
 | v0.1.0-dev11 | patch 0024 | passes the gate with and without Kraid. A 3D game's benchmark: 58, 36, 40, 49 and 42 fps, against 51, 22, 26, 49 and 23 with v0.1.0-dev10, and the coloured sprinkles are gone |
+| v0.1.0-dev12 | patch 0025 | passes the gate without Kraid. Screen images are uncompressed in the test. Whether the grey screen is gone in apps is still to check |

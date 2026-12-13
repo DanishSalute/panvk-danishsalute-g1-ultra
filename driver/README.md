@@ -74,14 +74,17 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0013: jobs with different scratch memory sizes overwrote each other. 11 % of the jobs in `../tools/scratchtest.c` were hit. Same idea as
   Mesa 81db71cfba0, which fixed page faults in another app.
 
-- 0014: ask for uncompressed screen images. On the Find X9 an app's frames looked right in screenshots and grey on the screen. The phone's
-  display reads frames itself, screenshots go through the GPU. `MESA_ANDROID_WSI_AFBC=1` allows compression again. Not confirmed on the
-  screen yet.
+- 0014: removed again. It asked for uncompressed screen images because one app was grey on the screen and fine in screenshots. It did not
+  help.
 
 - 0015 to 0018: backports of Mesa 763ae2afa32, 4be8828efdb, 33e6787644a and 45ea3ed8ce6. Pixel shaders could read garbage back from scratch
   memory unless Kraid compiled them.
 
-Screenshots are not proof of a clean picture, see 0014. Look at the screen.
+- 0019: close the files Android hands over with each screen image. One leaked per frame.
+
+- 0020: draws that select a viewport or layer share one buffer. Each took its own, over 100 MB with a geometry shader.
+
+Screenshots are not proof of a clean picture. Look at the screen.
 
 `tools/drawtest.c`, 1.8 million triangles per frame in two passes: about 109 ms per frame with v0.1.0-dev5, 11 ms with v0.1.0-dev6 and
 with g1fix2.
@@ -113,4 +116,5 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev4 | patch 0003 | clean picture in screenshots of a 3D game, but stalls of up to 1.3 seconds. Not usable yet |
 | v0.1.0-dev5 | patches 0004 to 0006 | passes the gate, long stalls gone in the stall test, but a 3D game lost the GPU (VK_ERROR_DEVICE_LOST) after 86 seconds. Do not use |
 | v0.1.0-dev6 | patches 0007 to 0011 | a 3D game still lost the GPU (read from address 0x10000000), an emulator's picture was grey on the screen. Do not use |
-| v0.1.0-dev7 | patches 0012 to 0018 | passes the gate with and without Kraid, not yet run in a game |
+| v0.1.0-dev7 | patches 0012 to 0018 | first 3D game run without a lost GPU, about 44 fps, but the phone ran out of memory after a minute |
+| v0.1.0-dev8 | patches 0019 and 0020, 0014 removed | passes the gate with and without Kraid, 100 of 108 vktest checks pass, not yet run in a game |

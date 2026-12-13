@@ -1,0 +1,215 @@
+From d977f0d54e7606d31ebffa76be50cfead73645d8 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 19:55:07 +0000
+Subject: [PATCH] pan/bi: try several schedules when a shader needs many
+ registers
+
+The scheduler that lowers register pressure picks the instruction that
+helps most right now. It cannot see that a SPLIT is worth it because the
+wide load behind it frees four registers, and it breaks ties by accident.
+If the result needs more than 32 registers, try again with a look at the
+load and with the original order for ties, and keep the best result.
+---
+ .../compiler/bifrost/bi_pressure_schedule.c   | 125 +++++++++++++++++-
+ 1 file changed, 120 insertions(+), 5 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+index 9ed37e6..1510657 100644
+--- a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
++++ b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+@@ -8,7 +8,22 @@
+ #include "util/dag.h"
+ #include "compiler.h"
+ 
++/* How to pick between instructions that are ready. No rule is the best one for
++ * every shader, see bi_pressure_schedule().
++ */
++struct sched_rule {
++   /* Between equals, prefer the one that comes last in the original order.
++    * Scheduling is bottom-up, so this changes the order less. */
++   bool keep_order;
++
++   /* Judge a SPLIT together with the wide load it belongs to. The SPLIT itself
++    * frees nothing, only the load behind it does. */
++   bool look_through_split;
++};
++
+ struct sched_ctx {
++   struct sched_rule rule;
++
+    /* Dependency graph */
+    struct dag *dag;
+ 
+@@ -21,6 +36,12 @@ struct sched_node {
+ 
+    /* Instruction this node represents */
+    bi_instr *instr;
++
++   /* For a SPLIT, the node in the same block that writes its source */
++   struct sched_node *split_src;
++
++   /* Position in the block before scheduling */
++   unsigned index;
+ };
+ 
+ static void
+@@ -38,6 +59,7 @@ create_dag(bi_context *ctx, bi_block *block, void *memctx)
+    struct sched_node **last_write =
+       calloc(ctx->ssa_alloc, sizeof(struct sched_node *));
+    struct sched_node *coverage = NULL;
++   unsigned index = 0;
+    struct sched_node *preload = NULL;
+ 
+    /* Last memory load, to serialize stores against */
+@@ -55,12 +77,16 @@ create_dag(bi_context *ctx, bi_block *block, void *memctx)
+ 
+       struct sched_node *node = rzalloc(memctx, struct sched_node);
+       node->instr = I;
++      node->index = index++;
+       dag_init_node(dag, &node->dag);
+ 
+       /* Reads depend on writes, no other hazards in SSA */
+       bi_foreach_ssa_src(I, s)
+          add_dep(node, last_write[I->src[s].value]);
+ 
++      if (I->op == BI_OPCODE_SPLIT_I32 && bi_is_ssa(I->src[0]))
++         node->split_src = last_write[I->src[0].value];
++
+       bi_foreach_dest(I, d)
+          last_write[I->dest[d].value] = node;
+ 
+@@ -201,6 +227,23 @@ calculate_pressure_delta(bi_instr *I, BITSET_WORD *live)
+    return delta;
+ }
+ 
++/* The change in pressure from scheduling a SPLIT and then its wide load. */
++static signed
++calculate_split_delta(const struct sched_node *n, BITSET_WORD *live)
++{
++   const bi_index vec = n->instr->src[0];
++   signed delta = calculate_pressure_delta(n->instr, live);
++
++   /* Something else needs the vector, so the load cannot follow */
++   if (BITSET_TEST(live, vec.value))
++      return delta;
++
++   BITSET_SET(live, vec.value);
++   delta += calculate_pressure_delta(n->split_src->instr, live);
++   BITSET_CLEAR(live, vec.value);
++   return delta;
++}
++
+ /*
+  * Choose the next instruction, bottom-up. For now we use a simple greedy
+  * heuristic: choose the instruction that has the best effect on liveness.
+@@ -212,9 +255,12 @@ choose_instr(struct sched_ctx *s)
+    struct sched_node *best = NULL;
+ 
+    list_for_each_entry(struct sched_node, n, &s->dag->heads, dag.link) {
+-      int32_t delta = calculate_pressure_delta(n->instr, s->live);
++      int32_t delta = s->rule.look_through_split && n->split_src
++                         ? calculate_split_delta(n, s->live)
++                         : calculate_pressure_delta(n->instr, s->live);
+ 
+-      if (delta < min_delta) {
++      if (delta < min_delta || (s->rule.keep_order && delta == min_delta &&
++                                n->index > best->index)) {
+          best = n;
+          min_delta = delta;
+       }
+@@ -274,8 +320,8 @@ pressure_schedule_block(bi_context *ctx, bi_block *block, struct sched_ctx *s)
+    free(schedule);
+ }
+ 
+-void
+-bi_pressure_schedule(bi_context *ctx)
++static void
++schedule_shader(bi_context *ctx, struct sched_rule rule)
+ {
+    bi_compute_liveness_ssa(ctx);
+    void *memctx = ralloc_context(ctx);
+@@ -283,7 +329,8 @@ bi_pressure_schedule(bi_context *ctx)
+       ralloc_array(memctx, BITSET_WORD, BITSET_WORDS(ctx->ssa_alloc));
+ 
+    bi_foreach_block(ctx, block) {
+-      struct sched_ctx sctx = {.dag = create_dag(ctx, block, memctx),
++      struct sched_ctx sctx = {.rule = rule,
++                               .dag = create_dag(ctx, block, memctx),
+                                .live = live};
+ 
+       pressure_schedule_block(ctx, block, &sctx);
+@@ -291,3 +338,71 @@ bi_pressure_schedule(bi_context *ctx)
+ 
+    ralloc_free(memctx);
+ }
++
++/* Saves the order of all instructions, or puts a saved order back. */
++static void
++save_order(bi_context *ctx, bi_instr **order)
++{
++   bi_foreach_instr_global(ctx, I)
++      *(order++) = I;
++}
++
++static void
++restore_order(bi_context *ctx, bi_instr **order)
++{
++   /* Scheduling only moves instructions inside their block */
++   bi_foreach_block(ctx, block) {
++      unsigned count = list_length(&block->instructions);
++
++      list_inithead(&block->instructions);
++      for (unsigned i = 0; i < count; ++i)
++         list_addtail(&(*(order++))->link, &block->instructions);
++   }
++}
++
++static unsigned
++register_demand(bi_context *ctx)
++{
++   bi_compute_liveness_ssa(ctx);
++   return bi_calc_register_demand(ctx);
++}
++
++void
++bi_pressure_schedule(bi_context *ctx)
++{
++   static const struct sched_rule rules[] = {
++      {.keep_order = false, .look_through_split = false},
++      {.keep_order = false, .look_through_split = true},
++      {.keep_order = true, .look_through_split = false},
++      {.keep_order = true, .look_through_split = true},
++   };
++   /* Nothing to gain below this, the shader runs with all threads */
++   const unsigned enough = 32;
++
++   unsigned count = 0;
++   bi_foreach_instr_global(ctx, I)
++      count++;
++
++   bi_instr **original = malloc(sizeof(*original) * count);
++   bi_instr **best = malloc(sizeof(*best) * count);
++   unsigned best_demand = UINT_MAX;
++
++   save_order(ctx, original);
++
++   for (unsigned i = 0; i < ARRAY_SIZE(rules) && best_demand > enough; ++i) {
++      if (i)
++         restore_order(ctx, original);
++
++      schedule_shader(ctx, rules[i]);
++
++      const unsigned demand = register_demand(ctx);
++      if (demand < best_demand) {
++         best_demand = demand;
++         save_order(ctx, best);
++      }
++   }
++
++   restore_order(ctx, best);
++   free(original);
++   free(best);
++}
+-- 
+2.53.0
+

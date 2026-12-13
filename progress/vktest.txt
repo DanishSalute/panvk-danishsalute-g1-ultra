@@ -92,9 +92,9 @@ perf.fb_local_barrier_large_draws pass
 perf.fb_local_barrier_overdraw pass
 stress.tess_mixed_levels pass
 perf.occlusion_query_in_pass_cost pass
-perf.tess_small_draw_cost warn
+perf.tess_small_draw_cost pass
 stress.spill_helper_lanes pass
-stress.many_command_buffers_one_submit fail
+stress.many_command_buffers_one_submit pass
 perf.bc_texture_stats pass
 wsi.present_wait pass
 compat.texel_buffer_type_punning warn

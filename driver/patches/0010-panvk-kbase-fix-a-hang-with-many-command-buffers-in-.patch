@@ -1,0 +1,90 @@
+From 0675134e8836cd765ef12721e91ffcdf4a718b07 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 13:27:08 +0000
+Subject: [PATCH] panvk/kbase: fix a hang with many command buffers in one
+ submission
+
+Ring entries were only handed to the GPU after all command buffers of a
+submission had been written. With more than about 340 of them the ring
+filled up first, and we waited ten seconds for work the GPU did not know
+about, then reported VK_ERROR_DEVICE_LOST.
+
+After the wait, use the completion signal to know how much of the ring is
+free. The extract offset the firmware reports can lag behind it.
+---
+ src/panfrost/vulkan/csf/panvk_queue.h        |  2 ++
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c | 23 +++++++++++++++-----
+ 2 files changed, 19 insertions(+), 6 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_queue.h b/src/panfrost/vulkan/csf/panvk_queue.h
+index e116935..e3226be 100644
+--- a/src/panfrost/vulkan/csf/panvk_queue.h
++++ b/src/panfrost/vulkan/csf/panvk_queue.h
+@@ -87,6 +87,8 @@ struct panvk_subqueue {
+       /* Where this queue's fields start in the USER_IO input and output
+        * pages, see kbase_find_user_io_offsets(). */
+       uint32_t user_io_offset;
++      /* Everything in the ring before this has been executed. */
++      uint64_t consumed;
+ 
+       /* Monotonically-increasing byte offset of the next ring entry. */
+       uint64_t insert;
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 8bdae49..974d898 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -479,16 +479,20 @@ kbase_gpu_stats_collect(struct panvk_gpu_queue *queue, uint32_t subqueue)
+    panvk_gpu_stats_busy(freq, devmem, 0, 0);
+ }
+ 
++static void kbase_subqueue_publish(struct panvk_gpu_queue *queue,
++                                   uint32_t subqueue);
++
+ static VkResult
+ kbase_subqueue_reserve_ring(struct panvk_gpu_queue *queue,
+                             uint32_t subqueue)
+ {
+-   struct panvk_device *dev = to_panvk_device(queue->vk.base.device);
+    struct panvk_subqueue *subq = &queue->subqueues[subqueue];
+    const uint8_t *output_page = (uint8_t *)subq->kbase.user_io + 2 * kbase_kmod_page_size() +
+       subq->kbase.user_io_offset;
+    uint64_t extract = *(volatile uint64_t *)(output_page +
+                                              CS_USER_IO_OUTPUT_CS_EXTRACT);
++   extract = MAX2(extract, subq->kbase.consumed);
++
+    uint32_t offset = subq->kbase.insert % KBASE_RINGBUF_SIZE;
+    uint64_t required = KBASE_RING_JOB_MAX_SIZE;
+ 
+@@ -498,17 +502,24 @@ kbase_subqueue_reserve_ring(struct panvk_gpu_queue *queue,
+    if (subq->kbase.insert - extract + required <= KBASE_RINGBUF_SIZE)
+       return VK_SUCCESS;
+ 
++   /* One submission can fill the ring before anything in it was handed to
++    * the GPU.  Publish all queues, not only this one: entries here can wait
++    * for entries in the others. */
++   for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
++      if (queue->subqueues[i].kbase.emitted_jobs)
++         kbase_subqueue_publish(queue, i);
++   }
++
+    VkResult result = kbase_subqueue_wait_seqno(
+       queue, subqueue, subq->kbase.emitted_jobs, BITFIELD_BIT(subqueue),
+       false, UINT64_MAX);
+    if (result != VK_SUCCESS)
+       return result;
+ 
+-   extract = *(volatile uint64_t *)(output_page +
+-                                    CS_USER_IO_OUTPUT_CS_EXTRACT);
+-   if (subq->kbase.insert - extract + required > KBASE_RINGBUF_SIZE)
+-      return panvk_errorf(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY,
+-                          "kbase: CS ring did not reclaim consumed space");
++   /* All entries have signalled.  The extract offset in the output page can
++    * lag behind that, so do not look at it again.  Only the end of the last
++    * entry, after its signal, may still be unread. */
++   subq->kbase.consumed = subq->kbase.insert - subq->kbase.last_job_size;
+ 
+    return VK_SUCCESS;
+ }
+-- 
+2.53.0
+

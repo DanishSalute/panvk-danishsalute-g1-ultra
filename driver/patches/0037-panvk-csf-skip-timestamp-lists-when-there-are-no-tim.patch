@@ -1,0 +1,64 @@
+From edbdf131c4fa508cf0bec1c3203aaeacce0b3958 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 20:24:29 +0000
+Subject: [PATCH] panvk/csf: skip timestamp lists when there are no timestamps
+
+At the end of every render pass all three subqueues walked a list of
+timestamps to write, and at the end of every command buffer the compute
+queue looked for timestamps to signal. Each step loads and stores memory
+from the command stream and waits for it. Only do that if the command
+buffer, one of its secondaries or a pass it resumes can have any.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c |  6 +++++-
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c   | 11 +++++++++++
+ 2 files changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index a7688c35..3df4d640 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -742,7 +742,8 @@ panvk_per_arch(EndCommandBuffer)(VkCommandBuffer commandBuffer)
+       cmdbuf->vk.level == VK_COMMAND_BUFFER_LEVEL_SECONDARY &&
+       (cmdbuf->flags & VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT) &&
+       cmdbuf->state.contains_timestamp_queries;
+-   if (cmdbuf->vk.level == VK_COMMAND_BUFFER_LEVEL_PRIMARY ||
++   if ((cmdbuf->vk.level == VK_COMMAND_BUFFER_LEVEL_PRIMARY &&
++        cmdbuf->state.contains_timestamp_queries) ||
+        unlikely(sim_use_sec_with_ts))
+       finish_queries(cmdbuf);
+ 
+@@ -1713,6 +1714,9 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+          primary->state.tiler_work_estimate +=
+             secondary->state.tiler_work_estimate;
+ 
++      primary->state.contains_timestamp_queries |=
++         secondary->state.contains_timestamp_queries;
++
+       /* make sure the CS context is setup properly
+        * to inherit the primary command buffer state
+        */
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 089f4a7d..68088ad4 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -7817,6 +7817,17 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
+ {
+    struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+ 
++   /* The list can also hold timestamps from the command buffer that started
++    * this pass. */
++   if ((cmdbuf->state.gfx.render.flags & VK_RENDERING_RESUMING_BIT) ||
++       inherits_render_ctx(cmdbuf))
++      cmdbuf->state.contains_timestamp_queries = true;
++
++   /* Walking an empty list costs each subqueue a load, a store and two
++    * waits. */
++   if (!cmdbuf->state.contains_timestamp_queries)
++      return;
++
+    for (uint32_t sq = 0; sq < PANVK_SUBQUEUE_COUNT; ++sq) {
+       struct cs_builder *b = panvk_get_cs_builder(cmdbuf, sq);
+       struct cs_index current = cs_scratch_reg64(b, 0);
+-- 
+2.53.0
+

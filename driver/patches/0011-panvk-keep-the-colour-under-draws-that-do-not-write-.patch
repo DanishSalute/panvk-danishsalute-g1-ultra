@@ -1,0 +1,82 @@
+From 6d39e7bb78d38241e2504e86d45805d25d06b321 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 13:31:25 +0000
+Subject: [PATCH] panvk: keep the colour under draws that do not write every
+ attachment
+
+The GPU may skip a fragment that a later one covers. That was also allowed
+when the later draw had writes to one of the attachments switched off, or,
+for hidden surface removal on v13+, when its shader did not write one at
+all. The earlier colour was then lost and the attachment stayed black.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c |  3 +++
+ src/panfrost/vulkan/panvk_vX_blend.c        | 14 +++++++++-----
+ 2 files changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 3f170b4..101399d 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -2828,6 +2828,7 @@ build_dcd_flags(struct panvk_cmd_buffer *cmdbuf,
+       if (fs) {
+          /* HSR can cull */
+          cfg.hsr_can_cull = !fs->info.fs.hsr.ld_tile && out->rt_written &&
++                              !(rt_mask & ~out->rt_written) &&
+                               !(out->rt_read & out->rt_written) &&
+                               !cmdbuf->state.gfx.cb.info.any_dest_read;
+ 
+@@ -2904,6 +2905,7 @@ prepare_dcd(struct panvk_cmd_buffer *cmdbuf,
+                  dyn_gfx_state_dirty(cmdbuf, CB_BLEND_ENABLES) ||
+                  dyn_gfx_state_dirty(cmdbuf, CB_BLEND_EQUATIONS) ||
+                  dyn_gfx_state_dirty(cmdbuf, CB_WRITE_MASKS) ||
++                 dyn_gfx_state_dirty(cmdbuf, CB_COLOR_WRITE_ENABLES) ||
+                  dyn_gfx_state_dirty(cmdbuf, CB_LOGIC_OP_ENABLE) ||
+                  dyn_gfx_state_dirty(cmdbuf, CB_LOGIC_OP);
+ #endif
+@@ -2931,6 +2933,7 @@ prepare_dcd(struct panvk_cmd_buffer *cmdbuf,
+       dyn_gfx_state_dirty(cmdbuf, CB_BLEND_ENABLES) ||
+       dyn_gfx_state_dirty(cmdbuf, CB_BLEND_EQUATIONS) ||
+       dyn_gfx_state_dirty(cmdbuf, CB_WRITE_MASKS) ||
++      dyn_gfx_state_dirty(cmdbuf, CB_COLOR_WRITE_ENABLES) ||
+       /* and on any_dest_read, which a logic op sets */
+       dyn_gfx_state_dirty(cmdbuf, CB_LOGIC_OP_ENABLE) ||
+       dyn_gfx_state_dirty(cmdbuf, CB_LOGIC_OP) ||
+diff --git a/src/panfrost/vulkan/panvk_vX_blend.c b/src/panfrost/vulkan/panvk_vX_blend.c
+index 99bb053..dc5361d 100644
+--- a/src/panfrost/vulkan/panvk_vX_blend.c
++++ b/src/panfrost/vulkan/panvk_vX_blend.c
+@@ -359,22 +359,26 @@ panvk_per_arch(blend_emit_descs)(struct panvk_cmd_buffer *cmdbuf,
+       rt_loc[i] = loc;
+       loc_rt[loc] = i;
+ 
+-      if (!(cb->color_write_enables & BITFIELD_BIT(i)))
+-         continue;
+-
+       if (color_attachment_formats[i] == VK_FORMAT_UNDEFINED)
+          continue;
+ 
+-      if (!cb->attachments[i].write_mask)
++      /* Nothing is written here, so this draw must not let the GPU drop
++       * earlier fragments, whose colour has to stay. */
++      if (!(cb->color_write_enables & BITFIELD_BIT(i)) ||
++          !cb->attachments[i].write_mask) {
++         blend_info->any_dest_read = true;
+          continue;
++      }
+ 
+       rt->format = vk_format_to_pipe_format(color_attachment_formats[i]);
+ 
+       /* Disable blending for LOGICOP_NOOP unless the format is float/srgb */
+       bool is_float = util_format_is_float(rt->format);
+       if (bs.logicop_enable && bs.logicop_func == PIPE_LOGICOP_NOOP &&
+-          !(is_float || util_format_is_srgb(rt->format)))
++          !(is_float || util_format_is_srgb(rt->format))) {
++         blend_info->any_dest_read = true;
+          continue;
++      }
+ 
+       rt->nr_samples = color_attachment_samples[i];
+       rt->equation.blend_enable = cb->attachments[i].blend_enable;
+-- 
+2.53.0
+

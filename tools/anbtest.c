@@ -1,15 +1,17 @@
 // Imports an Android screen buffer into a Vulkan driver the way the system's swapchain does.
 // Reproduces swapchain failures without an app: creates the image, then acquires it, clears it and hands it back
-// 8 times, the calls behind vkAcquireNextImageKHR and vkQueuePresentKHR. usage: anbtest <driver .so>
+// 8 times, reports how long the fence took, and checks every pixel of a CPU readable copy of the test. These are the calls behind vkAcquireNextImageKHR and vkQueuePresentKHR. usage: anbtest <driver .so>
 #include <android/hardware_buffer.h>
 #include <dlfcn.h>
 #include <poll.h>
 #include <stdio.h>
+#include <time.h>
 #include <unistd.h>
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 typedef struct { int version, numFds, numInts, data[]; } handle_t;
 typedef struct { VkStructureType sType; const void *pNext; const handle_t *handle; int stride, format, usage; struct { uint64_t consumer, producer; } usage2; uint64_t usage3; AHardwareBuffer *ahb; } NativeBuffer;
+static double ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
 int main(int c, char **v) {
   setvbuf(stdout, 0, _IONBF, 0); // keep the output if the driver crashes
   void *h = dlopen(v[1], RTLD_NOW); if (!h) { puts(dlerror()); return 1; }
@@ -28,9 +30,10 @@ int main(int c, char **v) {
   VkResult (*use)(VkDevice, VkFormat, VkImageUsageFlags, VkFlags, uint64_t *, uint64_t *) = (void *)gd(d, "vkGetSwapchainGrallocUsage2ANDROID");
   VkImageUsageFlags iu = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
   int bad = 0; struct { int a; VkFormat f; const char *n; } f[] = {{AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, "RGBA8"}, {AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM, VK_FORMAT_A2B10G10R10_UNORM_PACK32, "RGB10A2"}, {AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT, VK_FORMAT_R16G16B16A16_SFLOAT, "RGBA16F"}};
-  for (int i = 0; i < 3; i++) {
+  for (int q2 = 0; q2 < 4; q2++) {
+    int i = q2 % 3, cpu = q2 == 3; // the last round is RGBA8 again, readable by the CPU
     uint64_t con = 0, pro = 0; if (use) use(d, f[i].f, iu, 0, &con, &pro);
-    AHardwareBuffer_Desc ds = {1380, 628, 1, f[i].a, con | pro | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY};
+    AHardwareBuffer_Desc ds = {1380, 628, 1, f[i].a, con | pro | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY | (cpu ? AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN : 0)};
     AHardwareBuffer *b; r = AHardwareBuffer_allocate(&ds, &b); if (r) { printf("%s allocate %d (usage 0x%llx)\n", f[i].n, r, (long long)ds.usage); bad++; continue; }
     AHardwareBuffer_describe(b, &ds); const handle_t *hd = get(b);
     NativeBuffer nb = {1000010000, 0, hd, ds.stride, ds.format, (int)ds.usage, {con, pro}, ds.usage, b};
@@ -48,7 +51,7 @@ int main(int c, char **v) {
     VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = cp, .commandBufferCount = 1}; VkCommandBuffer cb; vkAllocateCommandBuffers(d, &cai, &cb);
     VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO}; VkSemaphore s1, s2; vkCreateSemaphore(d, &si, 0, &s1); vkCreateSemaphore(d, &si, 0, &s2);
     VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO}; VkFence fe; vkCreateFence(d, &fi, 0, &fe);
-    int fd = -1;
+    int fd = -1; double worst = 0; long wrong = 0;
     for (int k = 0; k < 8; k++) {
       int a = acq(d, im, fd, s1, VK_NULL_HANDLE); // the driver takes the fence of the previous round
       VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; vkBeginCommandBuffer(cb, &bi);
@@ -58,11 +61,17 @@ int main(int c, char **v) {
       VkClearColorValue col = {{k / 8.f, 0, 1, 1}}; vkCmdClearColorImage(cb, im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &col, 1, &rg); vkEndCommandBuffer(cb);
       VkPipelineStageFlags st = VK_PIPELINE_STAGE_TRANSFER_BIT;
       VkSubmitInfo su = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 1, .pWaitSemaphores = &s1, .pWaitDstStageMask = &st, .commandBufferCount = 1, .pCommandBuffers = &cb, .signalSemaphoreCount = 1, .pSignalSemaphores = &s2};
-      int b2 = a ? -99 : vkQueueSubmit(qu, 1, &su, fe), w = b2 ? -99 : vkWaitForFences(d, 1, &fe, 1, 3000000000ull); fd = -1;
-      int c2 = w ? -99 : rel(qu, 1, &s2, im, &fd); vkResetFences(d, 1, &fe);
-      struct pollfd pf = {fd, POLLIN}; int po = fd >= 0 ? poll(&pf, 1, 3000) : 1;
+      int b2 = a ? -99 : vkQueueSubmit(qu, 1, &su, fe), w = b2; fd = -1; // hand back at once, like a game, while the GPU still works
+      double t0 = ms(); int c2 = w ? -99 : rel(qu, 1, &s2, im, &fd);       struct pollfd pf = {fd, POLLIN}; int po = fd >= 0 ? poll(&pf, 1, 3000) : 1; t0 = ms() - t0; if (t0 > worst) worst = t0;
+      if (!b2) { w = vkWaitForFences(d, 1, &fe, 1, 3000000000ull); vkResetFences(d, 1, &fe); }
+      if (cpu && po == 1) {
+        unsigned char *px; AHardwareBuffer_lock(b, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, 0, (void **)&px);
+        int red = (int)(k / 8.f * 255 + .5f);
+        for (int y = 0; y < 628; y++) for (int x = 0; x < 1380; x++) { unsigned char *q3 = px + (y * ds.stride + x) * 4; int e = q3[0] - red; if (e < -1 || e > 1 || q3[2] != 255 || q3[3] != 255) wrong++; }
+        AHardwareBuffer_unlock(b, 0);
+      }
       if (a || b2 || w || c2 || po != 1) { printf("  round %d: acquire=%d submit=%d wait=%d release=%d fence=%s\n", k, a, b2, w, c2, po == 1 ? "ok" : "not signalled"); bad++; break; }
-      if (k == 7) printf("  8 acquire and release rounds ok\n");
+      if (k == 7) { printf("  8 rounds ok, slowest hand-back %.1f ms%s", worst, cpu ? "" : "\n"); if (cpu) printf(", wrong pixels %ld of %d\n", wrong, 8 * 1380 * 628); bad += wrong != 0; }
     }
     if (fd >= 0) close(fd); vkDeviceWaitIdle(d);
   }

@@ -50,10 +50,32 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0003: import dma-bufs as inner-shareable on v14. Without it, parts of every frame stay in the GPU caches and the screen shows
   black dashes. Test: `../tools/imagetest.c`.
 
+- 0004: backport of Mesa ec7b2f32, an endless loop in the v14 tiler out-of-memory handler. No effect until the shared group works.
+
+## Open problem: stalls of up to 1.3 seconds
+
+In a game, presenting waits for our frame fence while the GPU is idle. `tools/stalltest.sh` reproduces it without a game.
+
+On v14 the base puts each GPU queue (vertex, fragment, compute) in its own kernel queue group. g1fix2 puts all three in one group and does
+not stall like this. `PANVK_KBASE_TILER_IR=1` selects one shared group, but then device creation fails on the Find X9: queue 0 runs its first job, queues
+1 and 2 fetch theirs and never execute it, not even the first instruction.
+
+Compared with g1fix2 up to that point, using `tools/ioctllog.c`:
+
+- the same 91 kernel calls and mappings in the same order, except the tiler heap size, which does not matter (tested)
+- the same GPU memory, except the out-of-memory handler and one tessellation counter
+- the same instructions in the function that starts a queue, and similar timing between starts
+
+Ruled out by test: command ring caching (GPU uncached), the resource request, the out-of-memory handler flag, how completion is signalled,
+the error barrier, start order, delays, extra doorbells, heap size, asking the kernel to re-check waiting queues.
+
+Seen on g1fix2 as well: a job added to queue 1 or 2 from outside, after the group went idle, is fetched but not executed unless g1fix2
+starts all three queues itself. Nobody here knows why yet.
+
 ## Versions
 
 | Version | What changed | Known state |
 |---|---|---|
 | v0.1.0-dev2 | patch 0001 | crashes when an app shows its first frame, do not use |
 | v0.1.0-dev3 | patch 0002 | starts and draws a 3D game, but with artifacts and stalls. Not usable yet |
-| v0.1.0-dev4 | patch 0003 | passes the gate with a picture test, not yet run in a game |
+| v0.1.0-dev4 | patch 0003 | clean picture in a 3D game, but stalls of up to 1.3 seconds. Not usable yet |

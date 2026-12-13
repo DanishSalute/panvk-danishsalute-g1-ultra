@@ -1,0 +1,63 @@
+From 9ae0d1e22b812cc0298749916bcdcc54292564d7 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 13:23:06 +0000
+Subject: [PATCH] panvk/kbase: do not replace the tiler heap on v14
+
+Render passes now give their heap chunks back, so replacing the whole heap
+every few frames only made the kernel allocate and clear it again. On the
+Find X9 a pass with 0.9 million triangles drops from 31 to 11 ms per frame.
+---
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 646dd7e..8bdae49 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -86,6 +86,15 @@ static_assert(KBASE_STATS_TS_OFFSET(PANVK_SUBQUEUE_COUNT) <= 4096,
+ #define KBASE_TILER_HEAP_RENEW_INTERVAL 128
+ #define KBASE_TILER_HEAP_RENEW_WORK 65536
+ 
++/* With one queue group every render pass gives its chunks back, so the heap
++ * does not need to be replaced.  Replacing it is expensive: the kernel
++ * allocates and clears every chunk again.  Only verified on v14. */
++static bool
++kbase_heap_recycles(void)
++{
++   return PAN_ARCH >= 14 && panvk_kbase_one_group();
++}
++
+ /* Diagnostic override for the tiler-heap renewal cadence.
+  * PANVK_KBASE_HEAP_RENEW_INTERVAL=0 disables renewal entirely; any positive
+  * value replaces the default interval. */
+@@ -96,6 +105,7 @@ kbase_tiler_heap_renew_interval(void)
+ 
+    if (!interval) {
+       int64_t v = debug_get_num_option("PANVK_KBASE_HEAP_RENEW_INTERVAL",
++                                       kbase_heap_recycles() ? 0 :
+                                        KBASE_TILER_HEAP_RENEW_INTERVAL);
+       interval = (v <= 0 || v > UINT32_MAX) ? UINT32_MAX : (uint32_t)v;
+    }
+@@ -110,6 +120,7 @@ kbase_tiler_heap_renew_work(void)
+ 
+    if (threshold == UINT64_MAX) {
+       int64_t v = debug_get_num_option("PANVK_KBASE_HEAP_RENEW_WORK",
++                                       kbase_heap_recycles() ? 0 :
+                                        KBASE_TILER_HEAP_RENEW_WORK);
+       threshold = v > 0 ? v : 0;
+    }
+@@ -2331,6 +2342,11 @@ kbase_spare_heap_kick(struct panvk_gpu_queue *queue)
+        queue->kbase_spare_heap.ctx)
+       return;
+ 
++   /* No renewals, no need to hold a second heap. */
++   if (kbase_tiler_heap_renew_interval() == UINT32_MAX &&
++       !kbase_tiler_heap_renew_work())
++      return;
++
+    queue->kbase_spare_heap.pending = true;
+    util_queue_add_job(&queue->kbase_spare_heap.thread, queue,
+                       &queue->kbase_spare_heap.fence, kbase_spare_heap_job,
+-- 
+2.53.0
+

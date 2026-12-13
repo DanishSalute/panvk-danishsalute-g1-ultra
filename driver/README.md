@@ -67,7 +67,11 @@ Compared with g1fix2 up to that point, using `tools/ioctllog.c`:
 - the same instructions in the function that starts a queue, and similar timing between starts
 
 Ruled out by test: command ring caching (GPU uncached), the resource request, the out-of-memory handler flag, how completion is signalled,
-the error barrier, start order, delays, extra doorbells, heap size, asking the kernel to re-check waiting queues.
+the error barrier, start order, delays, extra doorbells, heap size.
+
+With separate groups, asking the kernel to re-check waiting queues every 0.3 or 1 ms does not cure the stalls. This was not tried on the shared group.
+
+The separate groups are the main suspect for the stalls, not a proven cause.
 
 Seen on g1fix2 as well: a job added to queue 1 or 2 from outside, after the group went idle, is fetched but not executed unless g1fix2
 starts all three queues itself. Nobody here knows why yet.

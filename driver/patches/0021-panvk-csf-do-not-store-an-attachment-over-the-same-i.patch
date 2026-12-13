@@ -1,0 +1,203 @@
+From be383e07d6c7c45b04f895191bdb4a3fd746f8b8 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 14:59:13 +0000
+Subject: [PATCH] panvk/csf: do not store an attachment over the same image
+ drawn elsewhere
+
+Games attach one image to two color attachments and write through only one
+of them, with the write mask of the other set to zero. Loading the image
+fills both tile buffers, so both were stored at the end of the pass, and the
+untouched one could replace what was drawn. The whole drawing was lost.
+
+Do not count attachments with disabled writes as written, remember what the
+draws of a pass wrote, and at its end turn off the store of an attachment
+nobody wrote if another one of the same image was. Test: tools/aliastest.c
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c |  3 +
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c   | 85 +++++++++++++++++++
+ src/panfrost/vulkan/panvk_cmd_draw.h          |  6 ++
+ 3 files changed, 94 insertions(+)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 955682e..9540388 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -1831,6 +1831,9 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+       primary->state.gfx.render.suspended =
+          secondary->state.gfx.render.suspended;
+ 
++      /* What the secondary wrote is not tracked. */
++      primary->state.gfx.render.rts_written = BITFIELD_MASK(MAX_RTS);
++
+       /* Inherit the occlusion query state so that if the secondary contains
+        * begin/end, but the renderpass ends in the primary, the primary can
+        * correctly detect that an oq has ended in EndRendering. */
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 2c0b867..3f4f319 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -2102,6 +2102,7 @@ get_fb_descs(struct panvk_cmd_buffer *cmdbuf)
+       static_assert(ARRAY_SIZE(cmdbuf->state.gfx.render.ir.fbds) == PANVK_IR_PASS_COUNT,
+                     "ir.fbds array size must match PANVK_IR_PASS_COUNT");
+       cmdbuf->state.gfx.render.ir.fbds[ir_pass] = ir_fbds.gpu;
++      cmdbuf->state.gfx.render.ir.fbds_cpu[ir_pass] = ir_fbds.cpu;
+    }
+ 
+    /* Incremental-rendering loop might set fbd_info.load/store to spill nodes.
+@@ -2682,6 +2683,18 @@ build_dcd_flags(struct panvk_cmd_buffer *cmdbuf,
+ 
+    if (fs) {
+       out->rt_written = color_attachment_written_mask(fs, &dyns->cal);
++
++      /* An attachment this draw has writes switched off for is not written,
++       * even if the shader has an output for it.  Counting it made the tile
++       * look changed, so it was stored again at the end of the pass.  If the
++       * application attached the same image twice, that old copy replaced
++       * what was drawn through the other attachment. */
++      for (uint32_t i = 0; i < MAX_RTS; i++) {
++         if (!(dyns->cb.color_write_enables & BITFIELD_BIT(i)) ||
++             !dyns->cb.attachments[i].write_mask)
++            out->rt_written &= ~BITFIELD_BIT(i);
++      }
++
+       out->rt_read = color_attachment_read_mask(fs, &dyns->ial, rt_mask);
+       shader_modifies_coverage = fs->info.fs.writes_coverage ||
+                                  fs->info.fs.can_discard || alpha_to_coverage;
+@@ -2701,6 +2714,9 @@ build_dcd_flags(struct panvk_cmd_buffer *cmdbuf,
+       msaa = false;
+    }
+ 
++   cmdbuf->state.gfx.render.rts_current = out->rt_written;
++   cmdbuf->state.gfx.render.rts_written |= out->rt_written;
++
+    pan_pack(&out->flags_0, DCD_FLAGS_0, cfg) {
+       if (fs) {
+          enum pan_earlyzs_zs_tilebuf_read zs_read =
+@@ -2949,6 +2965,9 @@ prepare_dcd(struct panvk_cmd_buffer *cmdbuf,
+                      dyn_gfx_state_dirty(cmdbuf, RS_LINE_MODE) ||
+                      dyn_gfx_state_dirty(cmdbuf, IA_PRIMITIVE_TOPOLOGY) ||
+                      dyn_gfx_state_dirty(cmdbuf, COLOR_ATTACHMENT_MAP) ||
++                     /* the render target mask skips disabled attachments */
++                     dyn_gfx_state_dirty(cmdbuf, CB_WRITE_MASKS) ||
++                     dyn_gfx_state_dirty(cmdbuf, CB_COLOR_WRITE_ENABLES) ||
+                      fs_user_dirty(cmdbuf) ||
+                      gfx_state_dirty(cmdbuf, IDVS) ||
+                      gfx_state_dirty(cmdbuf, RENDER_STATE);
+@@ -6582,6 +6601,8 @@ panvk_per_arch(cmd_inherit_render_state)(
+                                                             gcbiar_data);
+    if (resume_info) {
+       panvk_per_arch(cmd_init_render_state)(cmdbuf, resume_info);
++      cmdbuf->state.gfx.render.rts_written = BITFIELD_MASK(MAX_RTS);
++      cmdbuf->state.gfx.render.rts_current = BITFIELD_MASK(MAX_RTS);
+       return;
+    }
+ 
+@@ -6737,6 +6758,9 @@ panvk_per_arch(CmdBeginRendering)(VkCommandBuffer commandBuffer,
+       resuming ? state->render.fb.layout.tile_rt_alloc_B : 0;
+ 
+    panvk_per_arch(cmd_init_render_state)(cmdbuf, pRenderingInfo);
++   /* A resumed pass may have draws in another command buffer. */
++   state->render.rts_written = resuming ? BITFIELD_MASK(MAX_RTS) : 0;
++   state->render.rts_current = state->render.rts_written;
+ 
+    /* An attachment-less pass ends its context when it suspends
+     * (CmdEndRendering): the sample count of a context from another command
+@@ -7368,9 +7392,68 @@ cs_emit_static_fragment_state(struct cs_builder *b,
+ }
+ #endif /* PAN_ARCH >= 14 */
+ 
++/* Applications attach one image to two color attachments and write through
++ * only one of them.  Loading the image at the start of the pass fills both
++ * tile buffers, so both would be stored, and the one nobody drew to can
++ * replace the other.  Do not store it.  Which attachment is written is only
++ * known here, at the end of the pass, when the descriptors already exist. */
++static void
++drop_stale_alias_stores(struct panvk_cmd_buffer *cmdbuf)
++{
++#if PAN_ARCH >= 14
++   struct panvk_rendering_state *render = &cmdbuf->state.gfx.render;
++   const uint32_t rt_count = render->fb.layout.rt_count;
++   uint8_t drop = 0;
++
++   if (inherits_render_ctx(cmdbuf) || !render->fbds.cpu)
++      return;
++
++   for (uint32_t i = 0; i < rt_count; i++) {
++      const struct panvk_image_view *a = render->color_attachments.iviews[i];
++
++      if (!(render->bound_attachments & MESA_VK_RP_ATTACHMENT_COLOR_BIT(i)) ||
++          !a || (render->rts_written & BITFIELD_BIT(i)))
++         continue;
++
++      for (uint32_t j = 0; j < rt_count; j++) {
++         const struct panvk_image_view *b = render->color_attachments.iviews[j];
++
++         if (j != i && b && (render->rts_written & BITFIELD_BIT(j)) &&
++             render->fb.store.rts[j].store && a->vk.image == b->vk.image &&
++             a->vk.base_mip_level == b->vk.base_mip_level &&
++             a->vk.base_array_layer == b->vk.base_array_layer)
++            drop |= BITFIELD_BIT(i);
++      }
++   }
++
++   if (!drop)
++      return;
++
++   const uint32_t fbd_sz = calc_fbd_size(cmdbuf);
++   const uint32_t rts_offset =
++      ALIGN_POT(sizeof(struct panvk_fb_layer_state), 64) +
++      (render_needs_zs_crc_ext(cmdbuf) ? pan_size(ZS_CRC_EXTENSION) : 0);
++   void *const fbds[] = {render->fbds.cpu, render->ir.fbds_cpu[0],
++                         render->ir.fbds_cpu[1], render->ir.fbds_cpu[2]};
++
++   for (uint32_t f = 0; f < ARRAY_SIZE(fbds); f++) {
++      for (uint32_t l = 0; l < calc_enabled_layer_count(cmdbuf); l++) {
++         struct mali_render_target_packed *rts =
++            (void *)((uint8_t *)fbds[f] + l * fbd_sz + rts_offset);
++
++         /* Write Enable, at the same place in every render target layout. */
++         u_foreach_bit(rt, drop)
++            rts[rt].opaque[1] &= ~1u;
++      }
++   }
++#endif
++}
++
+ static VkResult
+ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+ {
++   drop_stale_alias_stores(cmdbuf);
++
+    struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+    const struct cs_tracing_ctx *tracing_ctx =
+       &cmdbuf->state.cs[PANVK_SUBQUEUE_FRAGMENT].tracing;
+@@ -7733,6 +7816,8 @@ split_render_ctx(struct panvk_cmd_buffer *cmdbuf)
+ 
+    panvk_per_arch(cmd_pstats_flush_pending)(cmdbuf);
+ 
++   cmdbuf->state.gfx.render.rts_written = cmdbuf->state.gfx.render.rts_current;
++
+    /* The next context is this command buffer's own. */
+    cmdbuf->state.gfx.render.flags &= ~VK_RENDERING_RESUMING_BIT;
+    cmdbuf->state.gfx.render.oq.chain = 0;
+diff --git a/src/panfrost/vulkan/panvk_cmd_draw.h b/src/panfrost/vulkan/panvk_cmd_draw.h
+index 5947c04..2163d74 100644
+--- a/src/panfrost/vulkan/panvk_cmd_draw.h
++++ b/src/panfrost/vulkan/panvk_cmd_draw.h
+@@ -143,7 +143,13 @@ struct panvk_rendering_state {
+ 
+    struct {
+       uint64_t fbds[3];
++      void *fbds_cpu[3];
+    } ir;
++
++   /* Color attachments a draw of this pass has written so far, and the ones
++    * draws write with the current state, see drop_stale_alias_stores(). */
++   uint8_t rts_written;
++   uint8_t rts_current;
+ #endif
+ };
+ 
+-- 
+2.53.0
+

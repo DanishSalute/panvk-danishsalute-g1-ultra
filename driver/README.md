@@ -127,6 +127,15 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   driver needs 5.5. `PANVK_LAZY_SYNC=0` brings the old behaviour back. Test: `../tools/synctest.c`, random chains of work compared with the processor.
 - 0039: leave some room in the command ring. A completely full ring lost the GPU with 4096 command buffers in one submission, in up to 12 of 12 runs.
 - 0040: the same as 0035 for draws with geometry and tessellation shaders.
+- 0041: give both sides of a register copy the same register, so the copy disappears. 1.1% fewer instructions in the pixel shaders of a 3D game.
+- 0042: put constants that one instruction needs together into one slot. An instruction can read one slot, and the other constant went through a register.
+- 0043: 16-bit arithmetic for values that a shader marks as half precision. Phone games do that, the 3D game we test with does not.
+- 0044: compile the vertex and pixel shader of a pipeline together: values nobody reads are not calculated, constant ones are not passed on.
+  `PANVK_LINK_VARYINGS=0` turns it off. Test: `../tools/linktest.py` and `../tools/linktest.c`, random shader pairs compared with the phone's own driver.
+- 0045: give slots to the constants that are used most. A sort compared addresses instead of counts, so it was luck which ones got a slot.
+  All compiler patches since 0041 together, for the shaders of a 3D game: 3% fewer instructions in pixel shaders, 5% fewer cycles in vertex shaders.
+- 0046: allow mapping memory twice, as the phone's own driver does. Fixes the check `compat.nested_map`.
+- 0047: one comparison instead of a loop for every register in the command stream. Recording draws takes 7 to 14% less processor time.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -173,3 +182,5 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev17 | patches 0031 to 0033 | passes the gate without Kraid. 120 pixel shaders and 79 vertex shaders of a 3D game now run with all threads. Not run in a game |
 | v0.1.0-dev18 | patch 0034 | passes the gate with and without Kraid. Reading textures is twice as fast, as fast as on the phone's own driver. Not yet run in a game |
 | v0.1.0-dev19 | patches 0035 to 0040 | passes the gate with and without Kraid. Frames with many render passes no longer wait for nothing, and 4096 command buffers at once no longer lose the GPU. Not yet run in a game |
+| v0.1.0-dev20 | patches 0041 to 0045 | passes the gate with and without Kraid. Shaders are shorter. Not yet run in a game |
+| v0.1.0-dev21 | patches 0046 and 0047 | passes the gate with and without Kraid. Recording draws is cheaper, memory can be mapped twice. Not yet run in a game |

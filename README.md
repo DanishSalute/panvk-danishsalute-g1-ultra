@@ -20,13 +20,13 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**36% overall** with v0.1.0-dev19. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**36% overall** with v0.1.0-dev21. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
 | **M1** Build our own driver | `██████████` 100% | 5 of 5 | Complete |
 | **M2** Run a game cleanly | `███████░░░` 71% | 5 of 7 | No frame waits more than 50 ms on a fence in a game |
-| **M3** Pass the driver tests | `█████████░` 93% | 100 of 107 | 7 checks left |
+| **M3** Pass the driver tests | `█████████░` 94% | 101 of 107 | 6 checks left |
 | **M4** Keep the GPU busy | `████░░░░░░` 40% | 2 of 5 | Queues wait for each other on the GPU, without the CPU |
 | **M5** Speed up the vertex stage | `██░░░░░░░░` 20% | 1 of 5 | Vertex stage under 6 M cycles per frame |
 | **M6** Use less memory | `█████░░░░░` 50% | 2 of 4 | The tiler recovers when its memory runs out, instead of crashing the GPU |
@@ -46,7 +46,9 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev19](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev19) | 2026-12-14 | Frames drawn in many steps are more than twice as fast in our test, as fast as on the phone's own driver. A crash with very many pieces of work at once is gone | Newest build. Passes all our tests, not yet tried in a game |
+| [v0.1.0-dev21](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev21) | 2026-12-14 | Preparing a frame takes 7 to 14% less processor time, and apps that map memory twice work | Newest build. Passes all our tests, not yet tried in a game |
+| [v0.1.0-dev20](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev20) | 2026-12-14 | Shaders are shorter: 3 to 5% less work for the same picture, and more for games that allow half precision | Passes our tests |
+| [v0.1.0-dev19](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev19) | 2026-12-14 | Frames drawn in many steps are more than twice as fast in our test, as fast as on the phone's own driver. A crash with very many pieces of work at once is gone | Passes our tests |
 | [v0.1.0-dev18](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev18) | 2026-12-14 | Reading textures is twice as fast, now as fast as on the phone's own driver. The GPU could not use the chip's big shared cache before | Passes our tests |
 | [v0.1.0-dev17](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev17) | 2026-12-14 | About 200 of 1563 shaders of a 3D game now run with twice as many threads, and far fewer run out of registers | Passes our tests |
 | [v0.1.0-dev16](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev16) | 2026-12-14 | Frames made of many small pieces of work take half the time to process, and wake the processor far less often | Passes our tests |

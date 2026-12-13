@@ -35,7 +35,7 @@ bc.bc3_decode fail
 astc.astc8x8_unorm_decode pass
 astc.astc8x8_srgb_decode pass
 astc.astc8x8_srgb_mips pass
-compat.nested_map fail
+compat.nested_map pass
 compat.helper_loop_terminator pass
 host_image_copy.rgba8_upload pass
 host_image_copy.astc8x8_mips_upload pass

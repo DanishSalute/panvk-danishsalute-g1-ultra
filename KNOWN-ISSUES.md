@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev19, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev21, 2026-12-14. Remove an entry when its check passes.
 
 ## 1. The GPU is lost when geometry memory runs out
 
@@ -52,7 +52,7 @@ What still needs fixing, most important first. State of v0.1.0-dev19, 2026-12-14
 | textures read in a chain | 9.3 ms | 19.2 ms | 9.4 ms |
 | reading constants | 2.1 ms | 9.1 ms | 9.1 ms |
 | one render pass per layer | 5.5 ms | 9 to 15 ms | 5.4 ms |
-| arithmetic | 6.8 ms | 8.3 ms | 8.5 ms |
+| arithmetic | 6.8 ms | 8.3 ms | about 7.5 ms with v0.1.0-dev21 |
 
 - **Threads per pixel shader:** 486 of 1104 pixel shaders of a 3D game need more than 32 registers and run with half the threads (606 before patch
   0032). Trying 1000 random instruction orders finds only about 20 more, so the rest needs changes before instruction ordering.
@@ -75,16 +75,25 @@ What still needs fixing, most important first. State of v0.1.0-dev19, 2026-12-14
 - Getting the memory before it is needed would fix it, but costs 64 MiB in every game that uses one geometry shader.
 - `perf.tess_small_draw_cost` passed 6 of 6 times with v0.1.0-dev19, close to its limit. Small tessellated draws cost about 50 microseconds each.
 
-## 4. Mapping the same memory twice fails
-
-- **Seen:** `compat.nested_map`: a second `vkMapMemory` at the same address returns -5 (`VK_ERROR_MEMORY_MAP_FAILED`).
-
-## 5. Screen images are not compressed
+## 4. Screen images are not compressed
 
 - The grey screen is solved in v0.1.0-dev12 (patch 0025), checked on the real screen in an emulator with "Disable HW overlays" turned off.
   It works around the cause by asking for uncompressed images.
 - The better fix for later is to find why the display cannot read our compressed images. Compression saves memory traffic and power, and the
   phone's own driver uses it.
+
+## What we know about this GPU
+
+Measured with small shaders on 2026-12-14, useful for the next compiler changes:
+
+- It starts two instructions at once. That fails if both read a constant slot with the same parity (`u3` and `u5`, or `u3` twice). 96 multiply-adds take
+  9.4 ms instead of 5.1. In the shaders of a 3D game only about 2% of the instructions are affected, so nothing is done about it yet.
+- Waiting for the result of the instruction right before costs nothing, because other threads run meanwhile. Reordering instructions for that did not
+  change any time.
+- A shader that needs more than 32 registers runs with half the threads.
+- A wait between two GPU queues that really has to wait goes through the control processor and costs about 50 microseconds.
+- Memory in group 6 may use the system level cache, group 0 may not.
+- The GPU counts the last entry of a command ring as unread until the next one starts.
 
 ## Not bugs
 

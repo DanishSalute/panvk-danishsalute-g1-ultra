@@ -128,4 +128,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev7 | patches 0012 to 0018 | first 3D game run without a lost GPU, about 44 fps, but the phone ran out of memory after a minute |
 | v0.1.0-dev8 | patches 0019 and 0020, 0014 removed | first full run of a 3D game's benchmark, no crash: 53, 22, 26, 49 and 26 fps. g1fix2 does about 43, 37, 37, 42 and 40. An emulator's picture is still grey on the screen |
 | v0.1.0-dev9 | patches 0021 and 0022 | passes the gate without Kraid, the run with Kraid was not finished. Can lose the GPU when geometry memory runs out, see `../KNOWN-ISSUES.md`. Not yet run in a game |
-| v0.1.0-dev10 | patch 0023 | passes the gate without Kraid. With Kraid, the same vktest results as the baseline. Scenes with many triangles no longer drop to half speed after 65535 render passes. Not yet run in a game |
+| v0.1.0-dev10 | patch 0023 | passes the gate without Kraid. With Kraid, the same vktest results as the baseline. Scenes with many triangles no longer drop to half speed after 65535 render passes. A 3D game's benchmark finishes at 51, 22, 26, 49 and 23 fps, the same as v0.1.0-dev8, with coloured sprinkles in one scene |

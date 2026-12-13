@@ -30,7 +30,15 @@ What still needs fixing, most important first. State of v0.1.0-dev10, 2026-12-14
 
 - **Seen:** v0.1.0-dev8 in a 3D game's benchmark: 53, 22, 26, 49 and 26 fps for passes 0 to 4. g1fix2 about 43, 37, 37, 42 and 40.
 - Passes 1, 2 and 4 are evenly slow (middle frame time close to the average), so it is a cost in every frame, not stalls.
-- v0.1.0-dev10 fixes a drop to half speed after about 65535 render passes (patch 0023). Run the benchmark again first, it may explain part of this.
+- v0.1.0-dev10 is the same: 51, 22, 26, 49 and 23 fps. Patch 0023 did not help here.
+- **Coloured sprinkles:** small dots in many colours in pass 2, seen on the screen with v0.1.0-dev10 without Kraid. Not yet known which version
+  started it. Pass 2 is also one of the slow ones, so test both together, first with Kraid on.
+- **Vertex work:** `tools/drawtest` shows the gap to the stock driver without a game: 5.8 ms against 10.4 ms per frame with a cool phone. The stock
+  driver uses deferred vertex shading, we always use early. A first try is parked on 2026-12-14:
+  - The queue group needs a work buffer in `dvs_buf`: its address, plus 6 for 2^6 pages (256 KiB), as on the stock driver. With 16 pages the GPU
+    faults just behind the buffer.
+  - With 256 KiB there is no fault any more, but the device is still lost, usually in the first frames, with no message from the kernel.
+    A single frame with Kraid came out right once. Next: find out where the loss is reported, then compare the draw setup with the stock driver.
 - **Next step:** compare GPU counters of pass 1 between both drivers with `tools/gpucount`, then find the expensive kind of draw.
 
 ## 4. Draws with a geometry shader are slow

@@ -14,9 +14,9 @@ bash driver/all.sh "$V" | grep -E 'exit|applied|ours|error' ; [ "${PIPESTATUS[0]
 python driver/package.py "$V" "$VER" "$NDK" || fail "packing failed"
 Z="$O/panvk_danishsalute_v${VER}_mali-g1.adpkg.zip"; rm -rf "$O/check"; mkdir -p "$O/check"; unzip -q "$Z" -d "$O/check" || fail "cannot open the package"
 C=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/clang* | grep -E '/clang(\.exe)?$' | head -1)
-for t in anbtest imagetest swaptest drawtest scratchtest displaytest aliastest usagetest miptest memtest; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
+for t in anbtest imagetest swaptest drawtest scratchtest displaytest aliastest usagetest miptest memtest submittest; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
 adb shell "rm -rf $T/check; mkdir -p $T/check"; adb push "$O/check/libvulkan_g1real.so" "$O/check/libvulkan_panfrost.so" "$R/tools/vksuite.sh" $T/check/ > /dev/null || fail "is the phone connected?"
-adb shell "setprop debug.g1.mask ''; setprop debug.g1.env ''; chmod 755 $T/anbtest $T/imagetest $T/swaptest $T/drawtest $T/scratchtest $T/displaytest $T/aliastest $T/usagetest $T/miptest $T/memtest"; E=$(echo "$SWITCH" | tr ';' ' ')
+adb shell "setprop debug.g1.mask ''; setprop debug.g1.env ''; chmod 755 $T/anbtest $T/imagetest $T/swaptest $T/drawtest $T/scratchtest $T/displaytest $T/aliastest $T/usagetest $T/miptest $T/memtest $T/submittest"; E=$(echo "$SWITCH" | tr ';' ' ')
 # A hot phone can slow its GPU down by half, then every time below is wrong. Waits up to 3 minutes for Android to report no throttling and
 # goes on with a note after that, because its first warning level often still runs at full speed. NOCOOL=1 skips the wait.
 cool() { [ -n "${NOCOOL:-}" ] && return; local i=0 s; while s=$(adb shell dumpsys thermalservice | tr -d '\r' | sed -n 's/^Thermal Status: //p'); [ "$s" != 0 ]; do i=$((i+1)); [ $i -gt 18 ] && { echo "note: the phone is warm, thermal status $s"; return; }; sleep 10; done; }
@@ -36,6 +36,9 @@ echo "== one image attached twice"; S=$(adb shell "cd $T; $E timeout 60 ./aliast
 # Every block of every mip level must come back right, and small textures must not take many times their size. v0.1.0-dev13 needed 27 times.
 echo "== textures"; S=$(adb shell "cd $T; $E timeout 100 ./miptest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r'); echo "$S" | tail -2; [ "$(echo "$S" | tail -1)" = OK ] || fail "wrong blocks in textures"
 S=$(adb shell "cd $T; $E timeout 60 ./memtest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r' | grep texture | sed 's/.* x//' | sort -n | tail -1); echo "largest texture overhead: $S times its size"; awk -v s="$S" 'BEGIN {exit !(s>0 && s<3)}' || fail "textures take too much memory"
+# Old values mean that a cache flush is missing. 200 command buffers at once blocked vkQueueSubmit for 5 ms with v0.1.0-dev15.
+echo "== many command buffers"; for n in "300 30 1" "300 30 30" "100 200 1"; do S=$(adb shell "cd $T; $E timeout 60 ./submittest $T/check/libvulkan_panfrost.so $n 2>/dev/null" | tr -d '\r' | tail -2); echo "$S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "many command buffers"; done
+echo "$(echo "$S" | head -1)" | awk -F'vkQueueSubmit ' '{split($2, v, " "); exit !(v[1]<2)}' || fail "vkQueueSubmit waits for the GPU"
 cool; echo "== triangles"; for n in "60 1 2" "120 0.12 40"; do P=; for x in A=1 PANVK_KBASE_HEAP_CHUNKS=16,16; do S=$(adb shell "cd $T; $E $x timeout 120 ./drawtest $T/check/libvulkan_panfrost.so $n 2>/dev/null" | tr -d '\r' | tail -2); echo "$x: $S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "triangles"; N=$(echo "$S" | grep -o 'picture .*'); [ -z "$P" ] || [ "$P" = "$N" ] || fail "picture depends on geometry memory"; P=$N; done; done
 # Geometry memory must still grow after 65535 render passes. v0.1.0-dev9 took twice as long from there on.
 cool; echo "== many render passes"; L=; for w in 100 700; do S=$(adb shell "cd $T; $E WARM=$w timeout 60 ./drawtest $T/check/libvulkan_panfrost.so 6 1 100 2>/dev/null" | tr -d '\r' | tail -2); echo "after $((w*100)) passes: $S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "many render passes"; N=$(echo "$S" | sed -n 's/.*average \([0-9.]*\) ms.*/\1/p'); [ -z "$L" ] || awk -v a="$L" -v b="$N" 'BEGIN {exit !(a>0 && b<1.5*a)}' || fail "slower after many render passes"; L=$N; done
@@ -47,9 +50,14 @@ L=$(adb shell "cd $T; for r in 1 2 3; do MESA_ANDROID_WSI_AFBC=1 $E timeout 60 .
 S=$(adb shell "cd $T; export MESA_ANDROID_WSI_AFBC=1 $E; sh stalltest.sh $T/check/libvulkan_panfrost.so $T/check/libvulkan_panfrost.so" | tr -d '\r'); echo "$S"; echo "without the busy program: $L ms"
 # Compared with the speed right now, because the tests above heat the phone up. The best of three may take 3 times as long as without the
 # busy program. v0.1.0-dev8 takes about 2 times, cool or hot. Separate queue groups took almost 6 times.
-echo "$S" | awk -v l="$L" '/not valid/{bad=1} /average/{v=$4+0; if (!n++ || v<m) m=v} END {exit !(!bad && n==3 && l>0 && m<3*l)}' || fail "stalls with a busy GPU"
+echo "$S" | awk -v l="$L" '/not valid/{bad=1} /average/{v=$4+0; if (!n++ || v<m) m=v} END {exit !(!bad && n==3 && l>0 && m<3*l)}' || {
+  # A warm phone can double this for every driver. Then the last driver that passed, measured now, decides.
+  R2=$(adb shell "cd $T; [ -f ref/libvulkan_panfrost.so ] && export MESA_ANDROID_WSI_AFBC=1 $E && sh stalltest.sh $T/ref/libvulkan_panfrost.so $T/ref/libvulkan_panfrost.so" | tr -d '\r'); echo "the last driver that passed, now:"; echo "$R2"
+  printf '%s\n--\n%s\n' "$S" "$R2" | awk '/not valid/{bad=1} /^--/{o=1} /average/{v=$4+0; if (!n[o+0]++ || v<m[o+0]) m[o+0]=v} END {exit !(!bad && n[0]==3 && n[1]==3 && m[0]<1.3*m[1])}' || fail "stalls with a busy GPU"
+}
 echo "== vktest"; adb shell "sh $T/check/vksuite.sh check check '$SWITCH' > /dev/null; cat $T/suite_check.txt" | tr -d '\r' | awk '{print $1, $2}' > "$O/check/vktest.txt"
 awk 'NR==FNR{old[$1]=$2; next} {now[$1]=$2; c[$2]++} END {for (r in c) printf "%s %d  ", r, c[r]; print ""; for (n in old) if (old[n]=="pass" && now[n]!="pass") {print "WORSE " n " " now[n]; bad=1} else if (old[n]!="pass" && now[n]=="pass") print "FIXED " n; exit bad}' progress/vktest.txt "$O/check/vktest.txt" || fail "checks that passed before fail now"
+adb shell "rm -rf $T/ref; cp -r $T/check $T/ref"
 cp "$O/check/vktest.txt" progress/vktest.txt; python progress/build.py
 F=/storage/emulated/0/Download/$(basename "$Z"); adb push "$Z" "$F" > /dev/null; adb shell "content call --uri content://media --method scan_file --arg '$F'" > /dev/null
 echo "PASS v$VER, package is in the phone's Downloads"

@@ -1,0 +1,48 @@
+From 6d64e7658218affca3f05643b013a120a00269bb Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 19:10:48 +0000
+Subject: [PATCH] pan/mod: do not use tiled AFBC for mip chains that waste
+ memory
+
+Each mip level took at least one tile of 128x128 pixels, 68 KiB with 32-bit
+formats. A 256x256 RGBA8 texture with mipmaps needed 804 KiB, 354 on the Arm
+driver. Use AFBC without tiles if tiles waste more than a tenth.
+---
+ src/panfrost/lib/pan_mod.c | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/src/panfrost/lib/pan_mod.c b/src/panfrost/lib/pan_mod.c
+index c4e0b83..68ca7fd 100644
+--- a/src/panfrost/lib/pan_mod.c
++++ b/src/panfrost/lib/pan_mod.c
+@@ -237,6 +237,27 @@ pan_mod_afbc_test_props(const struct pan_kmod_dev_props *dprops,
+       if (iprops->extent_px.width < tile_extent_px.width / 2 ||
+           iprops->extent_px.height < tile_extent_px.height / 2)
+          return PAN_MOD_NOT_OPTIMAL;
++
++      /* Every mip level takes whole tiles, 68 KiB for 32-bit formats. The
++       * small levels of a mip chain can need more than the rest, so leave
++       * them to the mode without tiles if this wastes more than a tenth. */
++      if (iprops->nr_slices > 1) {
++         uint64_t tiled_px = 0, plain_px = 0;
++
++         for (unsigned l = 0; l < iprops->nr_slices; l++) {
++            const uint64_t w = u_minify(iprops->extent_px.width, l);
++            const uint64_t h = u_minify(iprops->extent_px.height, l);
++            const uint64_t d = u_minify(iprops->extent_px.depth, l);
++
++            tiled_px += ALIGN_POT(w, tile_extent_px.width) *
++                        ALIGN_POT(h, tile_extent_px.height) * d;
++            plain_px += ALIGN_POT(w, superblock_extent_px.width) *
++                        ALIGN_POT(h, superblock_extent_px.height) * d;
++         }
++
++         if (tiled_px > plain_px + plain_px / 10)
++            return PAN_MOD_NOT_OPTIMAL;
++      }
+    } else {
+       /* For images thinner than a superblock, fall through to U-interleaved. */
+       if (iprops->extent_px.width < superblock_extent_px.width ||
+-- 
+2.53.0
+

@@ -13,7 +13,7 @@
 |---|---|---|
 | M1 Build our own driver | 100% (5 of 5) | Anyone can build the driver from source and undo any change. |
 | M2 Run a game cleanly | 71% (5 of 7) | A 3D game starts, looks right, and keeps running. |
-| M3 Pass the driver tests | 90% (97 of 107) | Every vktest check the GPU supports passes. |
+| M3 Pass the driver tests | 91% (98 of 107) | Every vktest check the GPU supports passes. |
 | M4 Keep the GPU busy | 20% (1 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
 | M5 Speed up the vertex stage | 0% (0 of 5) | Vertex work costs no more than on the stock driver. |
 | M6 Use less memory | 25% (1 of 4) | Games fit in memory, and each frame moves no more data than on the stock driver. |
@@ -50,11 +50,11 @@ A 3D game starts, looks right, and keeps running.
 | No frame waits more than 50 ms on a fence in a game (was up to 1311 ms on v0.1.0-dev4) | In progress |  |
 | 30 minutes without a crash | To do |  |
 
-## M3 Pass the driver tests: 90%
+## M3 Pass the driver tests: 91%
 
 Every vktest check the GPU supports passes.
 
-97 checks pass. The target is 107: 107 of 108 pass on g1fix2, the best result on this GPU. These don't pass yet:
+98 checks pass. The target is 107: 107 of 108 pass on g1fix2, the best result on this GPU. These don't pass yet:
 
 | Goal | Status | Proof |
 |---|---|---|
@@ -65,7 +65,6 @@ Every vktest check the GPU supports passes.
 | `mem.image_padding` | To do | result: warn |
 | `perf.tess_small_draw_cost` | To do | result: warn |
 | `compat.texel_buffer_type_punning` | To do | result: warn |
-| `core.null_combined_image_sampler` | To do | result: fail |
 | `stress.vp_index_draw_memory` | To do | result: fail |
 | `core.gs_side_effect_passthrough` | To do | result: fail |
 

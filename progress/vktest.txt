@@ -103,6 +103,6 @@ core.int_div_full_range pass
 core.int_div_16bit_const pass
 core.int_div_8bit_const pass
 core.cmp_not_fused pass
-core.null_combined_image_sampler fail
+core.null_combined_image_sampler pass
 stress.vp_index_draw_memory fail
 core.gs_side_effect_passthrough fail

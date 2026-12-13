@@ -1,0 +1,29 @@
+From 9d3a0aaa7004be5c21329c58f85a7ad0094b6e4e Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 13:46:40 +0000
+Subject: [PATCH] panvk: clear the texture, not the sampler, for a null
+ combined image
+
+Writing a null image view to a combined image/sampler put the null
+descriptor over the sampler slot and left the previous texture in place.
+Shaders then read that old texture, whose memory may be gone already.
+---
+ src/panfrost/vulkan/panvk_vX_descriptor_set.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_descriptor_set.c b/src/panfrost/vulkan/panvk_vX_descriptor_set.c
+index ab9eefb..f4b929a 100644
+--- a/src/panfrost/vulkan/panvk_vX_descriptor_set.c
++++ b/src/panfrost/vulkan/panvk_vX_descriptor_set.c
+@@ -210,7 +210,7 @@ write_image_view_desc(struct panvk_descriptor_set *set,
+                            type);
+ #else
+          write_nulldesc(set, binding, elem,
+-                        get_sampler_subdesc_info(binding_layout->type, plane));
++                        get_tex_subdesc_info(type, plane));
+ #endif
+       }
+       return;
+-- 
+2.53.0
+

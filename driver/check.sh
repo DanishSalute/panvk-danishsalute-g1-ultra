@@ -13,16 +13,19 @@ bash driver/all.sh "$V" | grep -E 'exit|applied|ours|error' ; [ "${PIPESTATUS[0]
 python driver/package.py "$V" "$VER" "$NDK" || fail "packing failed"
 Z="$O/panvk_danishsalute_v${VER}_mali-g1.adpkg.zip"; rm -rf "$O/check"; mkdir -p "$O/check"; unzip -q "$Z" -d "$O/check" || fail "cannot open the package"
 C=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/clang* | grep -E '/clang(\.exe)?$' | head -1)
-for t in anbtest imagetest swaptest drawtest; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
+for t in anbtest imagetest swaptest drawtest scratchtest; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
 adb shell "rm -rf $T/check; mkdir -p $T/check"; adb push "$O/check/libvulkan_g1real.so" "$O/check/libvulkan_panfrost.so" "$R/tools/vksuite.sh" $T/check/ > /dev/null || fail "is the phone connected?"
-adb shell "setprop debug.g1.mask ''; setprop debug.g1.env ''; chmod 755 $T/anbtest $T/imagetest $T/swaptest $T/drawtest"; E=$(echo "$SWITCH" | tr ';' ' ')
+adb shell "setprop debug.g1.mask ''; setprop debug.g1.env ''; chmod 755 $T/anbtest $T/imagetest $T/swaptest $T/drawtest $T/scratchtest"; E=$(echo "$SWITCH" | tr ';' ' ')
 echo "== screen buffers"; S=$(adb shell "cd $T; $E timeout 60 ./anbtest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r'); echo "$S" | tail -3; [ "$(echo "$S" | tail -1)" = OK ] || fail "screen buffers"
-echo "== picture"; for x in A=1 CPU=1; do S=$(adb shell "cd $T; $E $x timeout 60 ./imagetest $T/check/libvulkan_panfrost.so 12 2>/dev/null" | tr -d '\r'); echo "$S" | grep wrong; [ "$(echo "$S" | tail -1)" = OK ] || fail "wrong pixels on screen"; done
-echo "== frame pacing"; S=$(adb shell "cd $T; for r in 1 2 3; do $E timeout 60 ./swaptest $T/check/libvulkan_panfrost.so 200 40 2>/dev/null | tail -1; done" | tr -d '\r'); echo "$S"
+echo "== picture"; for x in A=1 CPU=1 MEM=1; do S=$(adb shell "cd $T; $E $x timeout 60 ./imagetest $T/check/libvulkan_panfrost.so 12 2>/dev/null" | tr -d '\r'); echo "$S" | grep wrong; [ "$(echo "$S" | tail -1)" = OK ] || fail "wrong pixels on screen"; done
+# Frame pacing and stalls use compressed frames. They repaint the screen 40 times per frame, and with uncompressed frames, the default, they
+# would measure memory traffic instead of how fast work gets to the GPU.
+echo "== frame pacing"; S=$(adb shell "cd $T; for r in 1 2 3; do MESA_ANDROID_WSI_AFBC=1 $E timeout 60 ./swaptest $T/check/libvulkan_panfrost.so 200 40 2>/dev/null | tail -1; done" | tr -d '\r'); echo "$S"
 # The best of three must average under 5 ms. v0.1.0-dev4 needs 2 to 3 ms, a rejected keep-awake build needed 7.
 echo "$S" | awk '/average/{v=$4+0; if (!n++ || v<m) m=v} END {exit !(n==3 && m<5)}' || fail "frame pacing"
 echo "== triangles"; for n in "60 1 2" "120 0.12 40"; do P=; for x in A=1 PANVK_KBASE_HEAP_CHUNKS=8,8; do S=$(adb shell "cd $T; $E $x timeout 120 ./drawtest $T/check/libvulkan_panfrost.so $n 2>/dev/null" | tr -d '\r' | tail -2); echo "$x: $S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "triangles"; N=$(echo "$S" | grep -o 'picture .*'); [ -z "$P" ] || [ "$P" = "$N" ] || fail "picture depends on geometry memory"; P=$N; done; done
-echo "== stalls with a busy GPU"; adb push "$R/tools/stalltest.sh" $T/ > /dev/null; S=$(adb shell "cd $T; export $E; sh stalltest.sh $T/check/libvulkan_panfrost.so $T/check/libvulkan_panfrost.so" | tr -d '\r'); echo "$S"
+echo "== scratch memory"; for x in A=1 ONE=1; do S=$(adb shell "cd $T; $E $x timeout 60 ./scratchtest $T/check/libvulkan_panfrost.so 40 2>/dev/null" | tr -d '\r' | tail -2); echo "$S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "scratch memory"; done
+echo "== stalls with a busy GPU"; adb push "$R/tools/stalltest.sh" $T/ > /dev/null; S=$(adb shell "cd $T; export MESA_ANDROID_WSI_AFBC=1 $E; sh stalltest.sh $T/check/libvulkan_panfrost.so $T/check/libvulkan_panfrost.so" | tr -d '\r'); echo "$S"
 # The best of three must average under 6 ms. v0.1.0-dev5 needs 2 to 3 ms, separate queue groups needed 10 or more.
 echo "$S" | awk '/not valid/{bad=1} /average/{v=$4+0; if (!n++ || v<m) m=v} END {exit !(!bad && n==3 && m<6)}' || fail "stalls with a busy GPU"
 echo "== vktest"; adb shell "sh $T/check/vksuite.sh check check '$SWITCH' > /dev/null; cat $T/suite_check.txt" | tr -d '\r' | awk '{print $1, $2}' > "$O/check/vktest.txt"

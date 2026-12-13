@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev9, 2026-12-13. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev10, 2026-12-14. Remove an entry when its check passes.
 
 ## 1. The GPU is lost when geometry memory runs out
 
@@ -10,9 +10,13 @@ What still needs fixing, most important first. State of v0.1.0-dev9, 2026-12-13.
   `PAN_USE_KRAID=none PANVK_KBASE_HEAP_CHUNKS=8,8 ./drawtest $PWD/check/libvulkan_panfrost.so 120 0.12 40` (also with `60 1 2`)
 - **Two symptoms in the log:** the vertex queue hangs (`timeout on subqueue 0`, `active 1`, no fault), or the GPU reads a garbage address
   (`CSF group 0 fatal error`, exception 0xc0, sideband like 0x0000424242424200 or 0x000000cfaf424200).
+- **Parked on 2026-12-14**, because games get up to 400 MB. What is known now:
+  - Two copies of the test at once make it easier to hit: about 10 of 104 runs with 8 MB, 0 of 40 with 16 MB.
+  - Counting finished render passes (patch 0023) does not change it: 5 of 40 runs.
+  - Skipping the out-of-memory handler when the tiling of its pass is done left 1 of 36 runs. Too few to call it better, so it is not included.
+  - A maximum below 8 in `PANVK_KBASE_HEAP_CHUNKS` is ignored and the normal size is used. Such runs prove nothing.
 - **Where to look:** the out-of-memory handler in `src/panfrost/vulkan/csf/panvk_vX_exception_handler.c`, and the place that gives memory back
-  after a pass, `cs_finish_fragment` in `issue_fragment_jobs()` in `panvk_vX_cmd_draw.c`. A guess, not proven: memory is given back while the
-  GPU still reads it. The pictures of runs that finish are correct.
+  after a pass, `cs_finish_fragment` in `issue_fragment_jobs()` in `panvk_vX_cmd_draw.c`. The pictures of runs that finish are correct.
 - **Done when:** 50 runs of both scenes pass with 8 MB. Then make the 8 MB run in `driver/check.sh` block again instead of warn.
 
 ## 2. Two fixes in v0.1.0-dev9 are not confirmed in a game
@@ -26,6 +30,7 @@ What still needs fixing, most important first. State of v0.1.0-dev9, 2026-12-13.
 
 - **Seen:** v0.1.0-dev8 in a 3D game's benchmark: 53, 22, 26, 49 and 26 fps for passes 0 to 4. g1fix2 about 43, 37, 37, 42 and 40.
 - Passes 1, 2 and 4 are evenly slow (middle frame time close to the average), so it is a cost in every frame, not stalls.
+- v0.1.0-dev10 fixes a drop to half speed after about 65535 render passes (patch 0023). Run the benchmark again first, it may explain part of this.
 - **Next step:** compare GPU counters of pass 1 between both drivers with `tools/gpucount`, then find the expensive kind of draw.
 
 ## 4. Draws with a geometry shader are slow
@@ -33,14 +38,11 @@ What still needs fixing, most important first. State of v0.1.0-dev9, 2026-12-13.
 - **Seen:** 8 draws take about 29 ms, the check `core.gs_side_effect_passthrough` allows about 15. Without the geometry shader about 1.5 ms.
 - `perf.tess_small_draw_cost` (small tessellated draws) warns on this driver every time and passes on g1fix2.
 - Could be part of issue 3, not checked.
+- `core.gs_side_effect_passthrough` passes now and then by luck, which makes the next gate run stop. Keep it as `fail` in `progress/vktest.txt`.
 
 ## 5. Mapping the same memory twice fails
 
 - **Seen:** `compat.nested_map`: a second `vkMapMemory` at the same address returns -5 (`VK_ERROR_MEMORY_MAP_FAILED`).
-
-## 6. The gate with Kraid on was not finished for v0.1.0-dev9
-
-- Run `SWITCH=PAN_USE_KRAID=all bash driver/check.sh kraid 0.1.0-dev9` once.
 
 ## Not bugs
 

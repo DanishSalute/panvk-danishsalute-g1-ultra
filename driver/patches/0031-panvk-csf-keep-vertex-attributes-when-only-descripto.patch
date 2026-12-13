@@ -1,0 +1,122 @@
+From 00e1bb172a9a3e4c88e6ee07328a9969fe9ff6d1 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 19:43:48 +0000
+Subject: [PATCH] panvk/csf: keep vertex attributes when only descriptor sets
+ change
+
+Binding a descriptor set made the next draw write the driver sets of the
+vertex and fragment shader again: 16 attribute descriptors, a sampler and
+all vertex buffers, more than 600 bytes. None of that depends on the
+bound sets, except for dynamic buffers. Write them again only when
+something in them changed. The resource table still gets rebuilt.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 49 ++++++++++++++++++---
+ 1 file changed, 43 insertions(+), 6 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 0716aa4..089f4a7 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -472,10 +472,14 @@ gfx_sets_dirty(const struct panvk_cmd_buffer *cmdbuf, uint32_t used_set_mask)
+    return (cmdbuf->state.gfx.csf_dirty_sets & used_set_mask) != 0;
+ }
+ 
+-/* Only valid to call after prepare_vi() */
++/* Whether the VS driver set (vertex attributes and buffers, dynamic buffers)
++ * has to be written again. Only valid to call after prepare_vi() */
+ static bool
+-vs_desc_dirty(struct panvk_cmd_buffer *cmdbuf)
++vs_driver_set_dirty(struct panvk_cmd_buffer *cmdbuf)
+ {
++   const struct panvk_shader_desc_info *vs_desc_info =
++      &cmdbuf->state.gfx.vs.shader->desc_info;
++
+    /* If any of the attributes change on base instance and the base instance
+     * has changed, we need to re-emit regardless of what API state is dirty.
+     * prepare_draw() ensures that BASE_INSTANCE is always dirty for indirect
+@@ -489,6 +493,15 @@ vs_desc_dirty(struct panvk_cmd_buffer *cmdbuf)
+           dyn_gfx_state_dirty(cmdbuf, VI_BINDINGS_VALID) ||
+           dyn_gfx_state_dirty(cmdbuf, VI_BINDING_STRIDES) ||
+           gfx_state_dirty(cmdbuf, VB) || gfx_state_dirty(cmdbuf, VS) ||
++          (vs_desc_info->dyn_bufs.count &&
++           gfx_sets_dirty(cmdbuf, vs_desc_info->used_set_mask));
++}
++
++/* Only valid to call after prepare_vi() */
++static bool
++vs_desc_dirty(struct panvk_cmd_buffer *cmdbuf)
++{
++   return vs_driver_set_dirty(cmdbuf) ||
+           gfx_sets_dirty(cmdbuf,
+                          cmdbuf->state.gfx.vs.shader->desc_info.used_set_mask);
+ }
+@@ -502,6 +515,11 @@ prepare_vs_desc(struct panvk_cmd_buffer *cmdbuf,
+    if (!vs_desc_dirty(cmdbuf))
+       return VK_SUCCESS;
+ 
++   /* Games bind descriptor sets much more often than vertex buffers. Keep the
++    * driver set then, only the resource table that points to the sets changes.
++    */
++   const bool new_driver_set = vs_driver_set_dirty(cmdbuf);
++
+    cmdbuf->state.gfx.vs.desc_repeat_count = 0;
+    if (draw->indirect.buffer_dev_addr) {
+       /* BASE_INSTANCE is always dirty for indirect draws so it's safe to look
+@@ -515,7 +533,12 @@ prepare_vs_desc(struct panvk_cmd_buffer *cmdbuf,
+    const uint32_t repeat_count =
+       MAX2(cmdbuf->state.gfx.vs.desc_repeat_count, 1);
+ 
+-   VkResult result = prepare_vs_driver_set(cmdbuf, repeat_count);
++   /* More than one copy means that BASE_INSTANCE is dirty. */
++   assert(new_driver_set || repeat_count == 1);
++
++   VkResult result = VK_SUCCESS;
++   if (new_driver_set)
++      result = prepare_vs_driver_set(cmdbuf, repeat_count);
+    if (result != VK_SUCCESS)
+       return result;
+ 
+@@ -639,6 +662,19 @@ prepare_fs_driver_set(struct panvk_cmd_buffer *cmdbuf)
+    return VK_SUCCESS;
+ }
+ 
++/* Whether the FS driver set (varyings, dynamic buffers) has to be written
++ * again.
++ */
++static bool
++fs_driver_set_dirty(struct panvk_cmd_buffer *cmdbuf)
++{
++   const struct panvk_shader *fs = get_fs(cmdbuf);
++
++   return fs_user_dirty(cmdbuf) || gfx_state_dirty(cmdbuf, VS) ||
++          (fs && fs->desc_info.dyn_bufs.count &&
++           gfx_sets_dirty(cmdbuf, fs->desc_info.used_set_mask));
++}
++
+ static bool
+ fs_desc_dirty(struct panvk_cmd_buffer *cmdbuf)
+ {
+@@ -647,8 +683,7 @@ fs_desc_dirty(struct panvk_cmd_buffer *cmdbuf)
+     */
+    const struct panvk_shader *fs = get_fs(cmdbuf);
+ 
+-   return fs_user_dirty(cmdbuf) ||
+-          gfx_state_dirty(cmdbuf, VS) ||
++   return fs_driver_set_dirty(cmdbuf) ||
+           gfx_sets_dirty(cmdbuf, fs ? fs->desc_info.used_set_mask : 0);
+ }
+ 
+@@ -669,7 +704,9 @@ prepare_fs_desc(struct panvk_cmd_buffer *cmdbuf)
+    const struct panvk_descriptor_state *desc_state =
+       &cmdbuf->state.gfx.desc_state;
+ 
+-   VkResult result = prepare_fs_driver_set(cmdbuf);
++   VkResult result = VK_SUCCESS;
++   if (fs_driver_set_dirty(cmdbuf))
++      result = prepare_fs_driver_set(cmdbuf);
+    if (result != VK_SUCCESS)
+       return result;
+ 
+-- 
+2.53.0
+

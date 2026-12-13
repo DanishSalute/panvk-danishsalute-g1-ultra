@@ -47,9 +47,13 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   (vkQueueSignalReleaseImageANDROID returns VK_ERROR_UNKNOWN), and the next vkCreateSwapchainKHR fails with
   VK_ERROR_NATIVE_WINDOW_IN_USE_KHR (-1000000001). Same test.
 
+- 0003: import dma-bufs as inner-shareable on v14. Without it, parts of every frame stay in the GPU caches and the screen shows
+  black dashes. Test: `../tools/imagetest.c`.
+
 ## Versions
 
 | Version | What changed | Known state |
 |---|---|---|
 | v0.1.0-dev2 | patch 0001 | crashes when an app shows its first frame, do not use |
 | v0.1.0-dev3 | patch 0002 | starts and draws a 3D game, but with artifacts and stalls. Not usable yet |
+| v0.1.0-dev4 | patch 0003 | passes the gate with a picture test, not yet run in a game |

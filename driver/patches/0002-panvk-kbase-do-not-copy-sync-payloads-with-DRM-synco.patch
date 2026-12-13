@@ -1,0 +1,32 @@
+From b1cc436c24ad37356f6ab94e85abab250ee738d9 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 10:20:25 +0000
+Subject: [PATCH] panvk/kbase: do not copy sync payloads with DRM syncobjs
+
+vkQueueSignalReleaseImageANDROID returned VK_ERROR_UNKNOWN because the DRM
+syncobj ioctls do not exist on a kbase fd. The Android loader then orphaned
+the swapchain, and the next vkCreateSwapchainKHR failed with
+VK_ERROR_NATIVE_WINDOW_IN_USE_KHR.
+---
+ src/panfrost/vulkan/panvk_vX_device.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
+index 468659b..2c97647 100644
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -766,6 +766,11 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+ 
+ #ifdef HAVE_PAN_KMOD_KBASE
+    if (physical_device->kbase_node_path[0]) {
++      /* kbase has no DRM syncobjs. Without this callback the runtime moves
++       * payloads with an empty submit instead, as vkQueueSignalReleaseImageANDROID
++       * needs for every present. */
++      device->vk.copy_sync_payloads = NULL;
++
+       /* dup()ing a kbase fd would share the physical device's kbase
+        * context, whose version handshake can only be done once; open a
+        * fresh context instead.  A separate context also means a separate
+-- 
+2.53.0
+

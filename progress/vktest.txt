@@ -87,7 +87,7 @@ stage.geometry_max_output pass
 compat.sync_fd_export pass
 compat.ahb_import pass
 sync.first_submit_clear_then_compute pass
-mem.image_padding warn
+mem.image_padding pass
 perf.fb_local_barrier_large_draws pass
 perf.fb_local_barrier_overdraw pass
 stress.tess_mixed_levels pass

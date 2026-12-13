@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 862" width="860" height="862" role="img" aria-labelledby="t d" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
-<title id="t">Driver progress: 31% overall</title><desc id="d">Build our own driver 100%; Run a game cleanly 71%; Pass the driver tests 92%; Keep the GPU busy 40%; Speed up the vertex stage 20%; Use less memory 25%; Speed up pixels and shaders 0%; Cut the CPU cost 0%; Smooth frames 0%; Run cool 0%; Run PC games 0%; Release it for others 20%</desc>
+<title id="t">Driver progress: 31% overall</title><desc id="d">Build our own driver 100%; Run a game cleanly 71%; Pass the driver tests 93%; Keep the GPU busy 40%; Speed up the vertex stage 20%; Use less memory 25%; Speed up pixels and shaders 0%; Cut the CPU cost 0%; Smooth frames 0%; Run cool 0%; Run PC games 0%; Release it for others 20%</desc>
 <rect width="860" height="862" rx="8" fill="#ffffff"/>
 <text x="24" y="70" font-size="48" font-weight="600" fill="#191919">31%</text>
-<text x="142" y="48" font-size="16" font-weight="600" fill="#191919">PanVK DanishSalute v0.1.0-dev13</text>
+<text x="142" y="48" font-size="16" font-weight="600" fill="#191919">PanVK DanishSalute v0.1.0-dev14</text>
 <text x="142" y="70" font-size="13" fill="#666666">Average of all milestones. Counts finished goals, not time left.</text>
 <line x1="24" y1="98" x2="836" y2="98" stroke="#e4e4e4"/>
 <text x="24" y="132" font-size="14" font-weight="600" fill="#191919">M1  Build our own driver</text>
@@ -18,11 +18,11 @@
 <text x="608" y="215" font-size="16" font-weight="600" fill="#191919">71%</text>
 <text x="666" y="215" font-size="13" fill="#666666">5 of 7 goals</text>
 <text x="24" y="256" font-size="14" font-weight="600" fill="#191919">M3  Pass the driver tests</text>
-<text x="584" y="256" font-size="12" text-anchor="end" fill="#666666">8 checks left</text>
+<text x="584" y="256" font-size="12" text-anchor="end" fill="#666666">7 checks left</text>
 <rect x="24" y="266" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="266" width="515.2" height="12" rx="4" fill="#257de0"><title>Pass the driver tests: 99 of 107</title></rect>
-<text x="608" y="277" font-size="16" font-weight="600" fill="#191919">92%</text>
-<text x="666" y="277" font-size="13" fill="#666666">99 of 107 checks</text>
+<rect x="24" y="266" width="520.8" height="12" rx="4" fill="#257de0"><title>Pass the driver tests: 100 of 107</title></rect>
+<text x="608" y="277" font-size="16" font-weight="600" fill="#191919">93%</text>
+<text x="666" y="277" font-size="13" fill="#666666">100 of 107 checks</text>
 <text x="24" y="318" font-size="14" font-weight="600" fill="#191919">M4  Keep the GPU busy</text>
 <text x="584" y="318" font-size="12" text-anchor="end" fill="#666666">Next: Queues wait for each other on the GPU, without the CPU</text>
 <rect x="24" y="328" width="560" height="12" rx="4" fill="#cce3fd"/>

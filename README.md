@@ -20,13 +20,13 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**31% overall** with v0.1.0-dev13. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**31% overall** with v0.1.0-dev14. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
 | **M1** Build our own driver | `██████████` 100% | 5 of 5 | Complete |
 | **M2** Run a game cleanly | `███████░░░` 71% | 5 of 7 | No frame waits more than 50 ms on a fence in a game |
-| **M3** Pass the driver tests | `█████████░` 92% | 99 of 107 | 8 checks left |
+| **M3** Pass the driver tests | `█████████░` 93% | 100 of 107 | 7 checks left |
 | **M4** Keep the GPU busy | `████░░░░░░` 40% | 2 of 5 | Queues wait for each other on the GPU, without the CPU |
 | **M5** Speed up the vertex stage | `██░░░░░░░░` 20% | 1 of 5 | Vertex stage under 6 M cycles per frame |
 | **M6** Use less memory | `██░░░░░░░░` 25% | 1 of 4 | The tiler recovers when its memory runs out, instead of crashing the GPU |
@@ -46,7 +46,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev13](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev13) | 2026-12-14 | Triangles that end up hidden cost much less. A 3D game went from 45 to 48 fps on average, and its slowest frames got shorter | Fastest build so far |
+| [v0.1.0-dev14](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev14) | 2026-12-14 | Textures take far less memory. Each one with smaller versions of itself wasted about half a megabyte, up to 27 times its real size | Newest build. Passes our tests, not yet tried in a game |
+| [v0.1.0-dev13](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev13) | 2026-12-14 | Triangles that end up hidden cost much less. A 3D game went from 45 to 48 fps on average, and its slowest frames got shorter | Fastest build in the benchmark so far |
 | [v0.1.0-dev12](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev12) | 2026-12-14 | Full screen games are no longer grey, and nobody has to change a phone setting for it | Two test games look right. One stress check fails at random, in older builds too |
 | [v0.1.0-dev11](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev11) | 2026-12-14 | Big vertex shaders no longer run out of registers. The slow scenes of a 3D game went from 22, 26 and 23 fps to 36, 40 and 42, and coloured dots on the screen are gone | Faster than g1fix2 on average |
 | [v0.1.0-dev10](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev10) | 2026-12-14 | Heavy scenes no longer drop to half speed after a few minutes | Coloured dots in one scene |

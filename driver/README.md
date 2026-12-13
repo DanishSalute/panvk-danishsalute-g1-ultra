@@ -102,6 +102,8 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   6 pages per shader core and one more. A smaller one lets the GPU overwrite other memory without any error. Barriers after the vertex stages
   now wait for fragments too. Draws made by tessellation and geometry shaders, and vertex shaders that write memory, keep the early mode.
   `PANVK_DVS=0` turns it off. Test: `../tools/drawtest.c`, 1.8 million triangles took 10.6 ms per frame and take 5.1 ms, the phone's own driver 5.1 ms.
+- 0028: do not give every small mip level its own 64 KiB tile. Each ASTC or ETC2 texture with mipmaps took about 500 KiB too much: a 256x256 ASTC 8x8
+  texture needed 576 KiB and needs 56 now, the phone's own driver 22. Tests: `../tools/miptest.c` checks every block, `../tools/memtest.c` the sizes.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -142,3 +144,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev11 | patch 0024 | passes the gate with and without Kraid. A 3D game's benchmark: 58, 36, 40, 49 and 42 fps, against 51, 22, 26, 49 and 23 with v0.1.0-dev10, and the coloured sprinkles are gone |
 | v0.1.0-dev12 | patch 0025 | passes the gate without Kraid. With Kraid one stress check failed, which also fails at random with v0.1.0-dev11. The grey screen in an emulator is gone, with "Disable HW overlays" turned off, and characters and ground have their colours |
 | v0.1.0-dev13 | patches 0026 and 0027 | passes the gate without Kraid. Scenes with many triangles draw twice as fast in our test. A 3D game's benchmark: 60, 41, 44, 51 and 46 fps |
+| v0.1.0-dev14 | patch 0028 | passes the gate without Kraid. Textures with mipmaps take up to ten times less memory. Not yet run in a game |

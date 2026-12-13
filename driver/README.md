@@ -50,50 +50,28 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0003: import dma-bufs as inner-shareable on v14. Without it, parts of every frame stay in the GPU caches and the screen shows
   black dashes. Test: `../tools/imagetest.c`.
 
-- 0004: backport of Mesa ec7b2f32, an endless loop in the v14 tiler out-of-memory handler. No effect until the shared group works.
+- 0004: backport of Mesa ec7b2f32, an endless loop in the v14 tiler out-of-memory handler. It matters since 0006, which turns that handler on.
 
-## Open problem: stalls of up to 1.3 seconds
+- 0005: on this phone, all queues of one kernel queue group share their control pages, with 16 bytes for each queue. The base wrote
+  every queue's progress to the first slot, so queues 1 and 2 never saw their work. The driver now checks at startup whether the pages
+  are shared.
 
-In a game, presenting waits for our frame fence while the GPU is idle. `tools/stalltest.sh` reproduces it without a game.
+- 0006: use one shared queue group on v14, now that it works. `PANVK_KBASE_TILER_IR=0` brings the old layout back.
 
-On v14 the base puts each GPU queue (vertex, fragment, compute) in its own kernel queue group. g1fix2 puts all three in one group and stalls
-far less. `PANVK_KBASE_TILER_IR=1` selects one shared group, but then device creation fails on the Find X9: queue 0 runs its first job, queues
-1 and 2 fetch theirs and never execute it, not even the first instruction.
+## Solved: stalls of up to 1.3 seconds
 
-Compared with g1fix2 up to that point, using `tools/ioctllog.c`:
+In a game, presenting waited for our frame fence while the GPU was idle. The base used a separate kernel queue group for each GPU queue
+(vertex, fragment, compute) on v14. The kernel parks and resumes each group on its own, and a frame waits for the slowest one.
 
-- the same 91 kernel calls and mappings in the same order, except the tiler heap size, which does not matter (tested)
-- the same GPU memory, except the out-of-memory handler and one tessellation counter
-- the same instructions in the function that starts a queue, and similar timing between starts
-
-Ruled out by test: command ring caching (GPU uncached), the resource request, the out-of-memory handler flag, how completion is signalled,
-the error barrier, start order, delays, extra doorbells, heap size.
-
-With separate groups, asking the kernel to re-check waiting queues every 0.3 or 1 ms does not cure the stalls. This was not tried on the shared group.
-
-Separate groups cause stalls. g1fix2 has a switch for this, and it stalls too when forced into separate groups. This driver stalls harder
-than that in the same test (70 to 83 ms), so something else may add to it. Four runs each of
-`swaptest` (200 frames, 40 clears per frame) with g1fix2 as the busy program:
+Four runs each of `swaptest` (200 frames, 40 clears per frame) with g1fix2 as the busy program:
 
 | Driver | Average frame | Slowest frame |
 |---|---|---|
-| g1fix2, shared group | 6.4 to 8.0 ms | 206 ms |
-| g1fix2, `PANVK_KBASE_ONE_GROUP=0` | 27 to 37 ms | 518 ms |
+| separate groups (v0.1.0-dev4 layout) | 91 to 161 ms | 1301 ms |
+| one shared group (v0.1.0-dev5) | 1.3 to 2.4 ms | 103 ms |
+| g1fix2 | 6.1 to 7.5 ms | 303 ms |
 
-Tried and not adopted: a small extra group that runs empty commands every 2 ms to keep the kernel's scheduler awake. g1fix2 has the same
-thing, off by default. For this driver:
-
-| Situation | Off | Every 2 ms |
-|---|---|---|
-| busy program is g1fix2 | 70 to 83 ms, slowest 1361 ms | 23 to 34 ms, slowest 224 ms |
-| busy program is this driver | 10 to 19 ms | 29 to 33 ms |
-| GPU free, game-like frames | 13.1 to 13.3 ms | 13.1 to 13.4 ms |
-| GPU free, very light frames | 0.6 to 0.7 ms | 2.5 to 3.3 ms |
-
-It helps one case and hurts two, and has not been tried in a game. The real fix is still the shared group.
-
-Seen on g1fix2 as well: a job added to queue 1 or 2 from outside, after the group went idle, is fetched but not executed unless g1fix2
-starts all three queues itself. Nobody here knows why yet.
+Not yet confirmed in a game.
 
 ## Versions
 
@@ -102,3 +80,4 @@ starts all three queues itself. Nobody here knows why yet.
 | v0.1.0-dev2 | patch 0001 | crashes when an app shows its first frame, do not use |
 | v0.1.0-dev3 | patch 0002 | starts and draws a 3D game, but with artifacts and stalls. Not usable yet |
 | v0.1.0-dev4 | patch 0003 | clean picture in a 3D game, but stalls of up to 1.3 seconds. Not usable yet |
+| v0.1.0-dev5 | patches 0004 to 0006 | passes the gate, long stalls gone in the stall test, not yet run in a game |

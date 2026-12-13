@@ -34,6 +34,9 @@ What still needs fixing, most important first. State of v0.1.0-dev12, 2026-12-14
 
 - **Next step:** pixel work is now the larger part, about twice the stock driver's. Pixel shaders can be checked with `tools/shaderstat` once it
   supports them.
+- **Copying constants (UBOs) into fast slots before each draw:** g1fix2 does this, we do not. Measured on 2026-12-14 with g1fix2, one run each: the
+  benchmark got faster with it turned off (`PANVK_UBO_PUSH=0`): 58, 38, 43, 52 and 46 fps against 45, 37, 36, 42 and 38. It saves 1 to 3 M pixel
+  cycles per frame but costs 7 to 11 M vertex cycles. Only worth building for pixel shaders, and only if the copy does not slow the vertex stage.
 - `PAN_USE_KRAID` does not change a game's saved shaders, so a game keeps using the old ones. Runs compared that way prove nothing.
 - **Coloured sprinkles** in pass 2 with v0.1.0-dev10 are gone with v0.1.0-dev11, checked on the screen in one run. Patch 0024 is the only change.
   Why running out of registers also damaged colours is not known, so a bug in the spill code may still be there.

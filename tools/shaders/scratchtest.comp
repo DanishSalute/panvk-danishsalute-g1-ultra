@@ -1,0 +1,12 @@
+#version 450
+// Keeps its own values in scratch memory for a while, then checks that nobody else changed them. N is the array size in words.
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) buffer B { uint bad; uint runs; } b;
+layout(push_constant) uniform P { uint salt; uint loops; } p;
+void main() {
+  uint a[N]; uint id = gl_GlobalInvocationID.x * 2654435761u + p.salt;
+  for (uint i = 0; i < N; i++) a[i] = id ^ (i * 40503u);
+  for (uint l = 0; l < p.loops; l++) { uint k = (id + l * 7u) % N, m = (id + l * 13u + 1u) % N; uint t = a[k]; a[k] = a[m]; a[m] = t; t = a[k]; a[k] = a[m]; a[m] = t; }
+  uint w = 0; for (uint i = 0; i < N; i++) w += a[i] != (id ^ (i * 40503u)) ? 1u : 0u;
+  if (w != 0) atomicAdd(b.bad, 1u); if (gl_LocalInvocationIndex == 0) atomicAdd(b.runs, 1u);
+}

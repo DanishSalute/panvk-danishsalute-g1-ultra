@@ -1,7 +1,8 @@
 // Draws a detailed pattern into an Android screen buffer with one driver and reads it back with the phone's own driver.
 // Finds damage that solid colours hide, for example in compressed (AFBC) screen images.
 // usage: imagetest <driver .so> [rounds]
-// CPU=1 asks for a CPU readable, so uncompressed, image. DELAY=<ms> waits before reading back. DUMP=<file> saves the last image.
+// CPU=1 asks for a CPU readable, so uncompressed, image. MEM=1 does that and reads main memory with the CPU instead of the second driver, like the
+// phone's display does: it finds frames that are still in the GPU's cache when the finished fence signals. DELAY=<ms> waits before reading back. DUMP=<file> saves the last image.
 #define VK_USE_PLATFORM_ANDROID_KHR
 #define VK_NO_PROTOTYPES
 #include <android/hardware_buffer.h>
@@ -55,7 +56,7 @@ int main(int c, char **a) {
   VkResult (*rel)(VkQueue, uint32_t, const VkSemaphore *, VkImage, int *) = (void *)o.gd(o.d, "vkQueueSignalReleaseImageANDROID");
   PFN_vkGetAndroidHardwareBufferPropertiesANDROID props = (void *)s.gd(s.d, "vkGetAndroidHardwareBufferPropertiesANDROID");
   VkImageUsageFlags iu = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT; uint64_t con = 0, pro = 0; use(o.d, VK_FORMAT_R8G8B8A8_UNORM, iu, 0, &con, &pro);
-  AHardwareBuffer_Desc ds = {W, H, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, con | pro | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY | (getenv("CPU") ? AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN : 0)}; AHardwareBuffer *b;
+  AHardwareBuffer_Desc ds = {W, H, 1, AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, con | pro | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY | (getenv("CPU") || getenv("MEM") ? AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN : 0)}; AHardwareBuffer *b;
   CHECK(AHardwareBuffer_allocate(&ds, &b)); AHardwareBuffer_describe(b, &ds);
   NativeBuffer nb = {1000010000, 0, get(b), ds.stride, ds.format, (int)ds.usage, {con, pro}, ds.usage, b}; VkImage im, si;
   VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, &nb, .imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_R8G8B8A8_UNORM, .extent = {W, H, 1}, .mipLevels = 1, .arrayLayers = 1, .samples = 1, .usage = iu}; CHECK(o.vkCreateImage(o.d, &ci, 0, &im));
@@ -72,6 +73,7 @@ int main(int c, char **a) {
     barrier(&o, im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_ACCESS_TRANSFER_WRITE_BIT, 0, 0, 0); o.vkEndCommandBuffer(o.cb);
     VkSubmitInfo su = {VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 1, .pWaitSemaphores = &s1, .pWaitDstStageMask = &st, .commandBufferCount = 1, .pCommandBuffers = &o.cb, .signalSemaphoreCount = 1, .pSignalSemaphores = &s2}; CHECK(o.vkQueueSubmit(o.q, 1, &su, 0));
     int fd = -1; CHECK(rel(o.q, 1, &s2, im, &fd)); if (fd >= 0) { struct pollfd pf = {fd, POLLIN}; if (poll(&pf, 1, 3000) != 1) puts("fence not signalled"); close(fd); }
+    if (getenv("MEM")) { if (getenv("DELAY")) usleep(1000 * atoi(getenv("DELAY"))); void *cpu = 0; CHECK(AHardwareBuffer_lock(b, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, 0, &cpu)); long w = 0; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) w += memcmp((char *)cpu + (y * ds.stride + x) * 4, want + (y * W + x) * 4, 4) != 0; AHardwareBuffer_unlock(b, 0); bad += w; badrounds += w != 0; o.vkQueueWaitIdle(o.q); continue; }
     if (getenv("DELAY")) { o.vkQueueWaitIdle(o.q); usleep(1000 * atoi(getenv("DELAY"))); }
     memset(s.px, 0, SIZE); s.vkBeginCommandBuffer(s.cb, &bi); barrier(&s, si, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, VK_ACCESS_TRANSFER_READ_BIT, VK_QUEUE_FAMILY_FOREIGN_EXT, 0);
     s.vkCmdCopyImageToBuffer(s.cb, si, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, s.buf, 1, &cr); barrier(&s, si, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_TRANSFER_READ_BIT, 0, 0, VK_QUEUE_FAMILY_FOREIGN_EXT); s.vkEndCommandBuffer(s.cb);

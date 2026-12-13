@@ -2,7 +2,7 @@
 // signals. The phone's display does the same. Pixels still in the GPU's cache at that point are wrong on the screen but right in screenshots.
 // usage: displaytest <driver .so> [rounds]
 // END=<n> picks how the app announces that it is done: 0 colour write to nothing, 1 the same with bottom of pipe, 2 general memory write,
-// 3 a render pass that ends in the present layout. DELAY=<ms> waits before reading.
+// 3 a render pass that ends in the present layout, 4 not at all. DELAY=<ms> waits before reading.
 // RAW=1 uses the compressed format apps normally get. It cannot be decoded here, so the raw memory is compared with itself 100 ms later.
 #define VK_USE_PLATFORM_ANDROID_KHR
 #define VK_NO_PROTOTYPES

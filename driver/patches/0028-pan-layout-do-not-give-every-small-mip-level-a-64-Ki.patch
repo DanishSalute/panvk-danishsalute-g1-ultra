@@ -1,0 +1,86 @@
+From ddd684c46515454cb2d6203c35eaf401433e8dc9 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 19:04:58 +0000
+Subject: [PATCH] pan/layout: do not give every small mip level a 64 KiB tile
+
+In the interleaved 64k layout a level smaller than one tile took the whole
+tile, so a full mip chain added about 500 KiB to each texture. A 256x256 ASTC
+8x8 texture needed 576 KiB instead of 22. Only the 16x16 blocks a level uses
+are counted now, and the next level starts right after them.
+---
+ src/panfrost/lib/pan_layout.c |  5 ++++-
+ src/panfrost/lib/pan_layout.h |  4 ++++
+ src/panfrost/lib/pan_mod.c    | 22 ++++++++++++++++++++++
+ 3 files changed, 30 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/lib/pan_layout.c b/src/panfrost/lib/pan_layout.c
+index f147720..372a547 100644
+--- a/src/panfrost/lib/pan_layout.c
++++ b/src/panfrost/lib/pan_layout.c
+@@ -122,11 +122,14 @@ pan_image_layout_init(
+    for (unsigned l = 0; l < props->nr_slices; ++l) {
+       struct pan_image_slice_layout *slayout = &layout->slices[l];
+ 
++      slayout->used_B = 0;
++
+       if (!mod_handler->init_slice_layout(props, plane_idx, mip_extent_px,
+                                           &layout_constraints, slayout))
+          return false;
+ 
+-      layout_constraints.offset_B += slayout->size_B;
++      layout_constraints.offset_B +=
++         slayout->used_B ? slayout->used_B : slayout->size_B;
+ 
+       /* Add a CRC buffer at level 0 if necessary */
+       if (l == 0 && props->crc) {
+diff --git a/src/panfrost/lib/pan_layout.h b/src/panfrost/lib/pan_layout.h
+index 942b8e9..7d0f622 100644
+--- a/src/panfrost/lib/pan_layout.h
++++ b/src/panfrost/lib/pan_layout.h
+@@ -74,6 +74,10 @@ struct pan_image_slice_layout {
+    /* Size of the MIP level in bytes. */
+    uint64_t size_B;
+ 
++   /* If not zero, only this many bytes of the level are ever used, and the
++    * next one can start there.  Texture descriptors still need size_B. */
++   uint64_t used_B;
++
+    /* Some properties have a different meaning depending on the modifier.
+     * Those are placed in different structs under a union. */
+    union {
+diff --git a/src/panfrost/lib/pan_mod.c b/src/panfrost/lib/pan_mod.c
+index ff9eca6..c4e0b83 100644
+--- a/src/panfrost/lib/pan_mod.c
++++ b/src/panfrost/lib/pan_mod.c
+@@ -709,6 +709,28 @@ pan_mod_interleaved_64k_init_slice_layout(
+ 
+    slayout->offset_B = layout_constraints ? layout_constraints->offset_B : 0;
+    slayout->size_B = mip_extent_tiles.depth * surf_stride_B;
++
++   /* A level that fits in one tile only uses the start of it: the tile is
++    * made of 16x16 blocks stored row by row.  Let the next level start after
++    * the last block in use.  Otherwise every small level of a mip chain takes
++    * 64 KiB. */
++   if (!use_explicit_layout && mip_extent_tiles.width == 1 &&
++       mip_extent_tiles.height == 1 && mip_extent_tiles.depth == 1 &&
++       props->nr_samples <= 1) {
++      const unsigned blocks_per_row = tile_extent_el.width / 16;
++      const unsigned blocks_x = DIV_ROUND_UP(
++         DIV_ROUND_UP(mip_extent_px.width,
++                      util_format_get_blockwidth(props->format)), 16);
++      const unsigned blocks_y = DIV_ROUND_UP(
++         DIV_ROUND_UP(mip_extent_px.height,
++                      util_format_get_blockheight(props->format)), 16);
++      const unsigned block_size_B =
++         16 * 16 * util_format_get_blocksize(props->format);
++
++      slayout->used_B =
++         ((blocks_y - 1) * blocks_per_row + blocks_x) * (uint64_t)block_size_B;
++      assert(slayout->used_B <= tile_size_B);
++   }
+    slayout->tiled_or_linear.row_stride_B = row_stride_B;
+    slayout->tiled_or_linear.surface_stride_B = surf_stride_B;
+ 
+-- 
+2.53.0
+

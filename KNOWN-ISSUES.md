@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev10, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev11, 2026-12-14. Remove an entry when its check passes.
 
 ## 1. The GPU is lost when geometry memory runs out
 
@@ -31,6 +31,9 @@ What still needs fixing, most important first. State of v0.1.0-dev10, 2026-12-14
 - **Seen:** v0.1.0-dev8 in a 3D game's benchmark: 53, 22, 26, 49 and 26 fps for passes 0 to 4. g1fix2 about 43, 37, 37, 42 and 40.
 - Passes 1, 2 and 4 are evenly slow (middle frame time close to the average), so it is a cost in every frame, not stalls.
 - v0.1.0-dev10 is the same: 51, 22, 26, 49 and 23 fps. Patch 0023 did not help here.
+- **Found with GPU counters:** in pass 1 the vertex stage wrote 1151 MB per frame to memory (g1fix2 197, stock 136), because vertex shaders ran out
+  of registers. Patch 0024 in v0.1.0-dev11 removes most of that. Its effect in the game is still to measure.
+- Switching `PAN_USE_KRAID` does not change a game's saved shaders, so a game keeps using the old ones. Runs compared that way prove nothing.
 - **Coloured sprinkles:** small dots in many colours in pass 2, seen on the screen with v0.1.0-dev10 without Kraid. Not yet known which version
   started it. Pass 2 is also one of the slow ones, so test both together, first with Kraid on.
 - **Vertex work:** `tools/drawtest` shows the gap to the stock driver without a game: 5.8 ms against 10.4 ms per frame with a cool phone. The stock
@@ -46,6 +49,7 @@ What still needs fixing, most important first. State of v0.1.0-dev10, 2026-12-14
 - **Seen:** 8 draws take about 29 ms, the check `core.gs_side_effect_passthrough` allows about 15. Without the geometry shader about 1.5 ms.
 - `perf.tess_small_draw_cost` (small tessellated draws) warns on this driver every time and passes on g1fix2.
 - Could be part of issue 3, not checked.
+- Both checks passed 4 of 4 times with a cool phone on 2026-12-14, with v0.1.0-dev10 as well as v0.1.0-dev11. Heat may explain part of this.
 - `core.gs_side_effect_passthrough` passes now and then by luck, which makes the next gate run stop. Keep it as `fail` in `progress/vktest.txt`.
 
 ## 5. Mapping the same memory twice fails

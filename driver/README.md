@@ -92,6 +92,8 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 
 - 0023: count finished render passes. Only their start was counted, so after about 65535 passes the geometry memory stopped growing and scenes
   with many triangles took twice as long. Test: `WARM=700 ../tools/drawtest`.
+- 0024: do not hoist shared code in vertex shaders. It ran large shaders out of registers: 459 vertex shaders of a 3D game had 9528 spills and
+  30047 fills, and have 723 and 2508 now (g1fix2: 346 and 842). Test: `../tools/shaderstat.c`.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -129,3 +131,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev8 | patches 0019 and 0020, 0014 removed | first full run of a 3D game's benchmark, no crash: 53, 22, 26, 49 and 26 fps. g1fix2 does about 43, 37, 37, 42 and 40. An emulator's picture is still grey on the screen |
 | v0.1.0-dev9 | patches 0021 and 0022 | passes the gate without Kraid, the run with Kraid was not finished. Can lose the GPU when geometry memory runs out, see `../KNOWN-ISSUES.md`. Not yet run in a game |
 | v0.1.0-dev10 | patch 0023 | passes the gate without Kraid. With Kraid, the same vktest results as the baseline. Scenes with many triangles no longer drop to half speed after 65535 render passes. A 3D game's benchmark finishes at 51, 22, 26, 49 and 23 fps, the same as v0.1.0-dev8, with coloured sprinkles in one scene |
+| v0.1.0-dev11 | patch 0024 | passes the gate without Kraid, the run with Kraid is still to do. Not yet run in a game |

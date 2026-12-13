@@ -1,0 +1,39 @@
+From aad8042f02a8c376339a993948e32abb527f822c Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 20:24:26 +0000
+Subject: [PATCH] panvk/csf: do not drain a subqueue before it waits for
+ another on v14
+
+This worked around signals that were not sent while their queue was
+blocked, with each queue in its own group. On v14 all queues share one
+group. Waiting for the own deferred signals meant that the fragment queue
+finished every render pass before it looked at the next one.
+---
+ src/panfrost/vulkan/csf/panvk_instr.h | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_instr.h b/src/panfrost/vulkan/csf/panvk_instr.h
+index 34bb8ea3..2bc9d24a 100644
+--- a/src/panfrost/vulkan/csf/panvk_instr.h
++++ b/src/panfrost/vulkan/csf/panvk_instr.h
+@@ -116,13 +116,14 @@ panvk_cs_group_signals_work(const struct panvk_cmd_buffer *cmdbuf)
+  * fragment done, ringbuf release) still pending when its stream blocks in a
+  * SYNC_WAIT on another subqueue is not sent: on a Pixel 7 (G710) VT and
+  * COMPUTE sat in a barrier wait on FRAG while FRAG waited for VT's tiling
+- * signal. Let the stream's own deferred syncs land before such a wait. */
++ * signal. Let the stream's own deferred syncs land before such a wait. With
++ * one group they are sent anyway, and waiting for them makes the fragment
++ * queue run dry between render passes. */
+ static inline void
+ panvk_kbase_wait_deferred_syncs(const struct panvk_cmd_buffer *cmdbuf,
+                                 struct cs_builder *b)
+ {
+-   if (to_panvk_physical_device(cmdbuf->vk.base.device->physical)
+-          ->kbase_node_path[0])
++   if (!panvk_cs_group_signals_work(cmdbuf))
+       cs_wait_slot(b, SB_ID(DEFERRED_SYNC));
+ }
+ 
+-- 
+2.53.0
+

@@ -1,0 +1,44 @@
+{
+  "version": "v0.1.0-dev3",
+  "milestones": [
+    {"id": "M1", "name": "Build our own driver", "goal": "Anyone can build the driver from source and undo any change.", "items": [
+      {"t": "Builds from source with one command", "s": "done", "proof": "driver/all.sh"},
+      {"t": "Every build starts clean and replays our patches", "s": "done", "proof": "driver/build.sh"},
+      {"t": "Packages with a public name and version", "s": "done", "proof": "driver/package.py"},
+      {"t": "New shader compiler (Kraid) built in, no new test failures", "s": "done", "proof": "driver/README.md"},
+      {"t": "Tested builds are tagged", "s": "done", "proof": "tag v0.1.0-dev3"}
+    ]},
+    {"id": "M2", "name": "Run a game cleanly", "goal": "A 3D game starts, looks right, and keeps running.", "items": [
+      {"t": "Screen buffers can be imported", "s": "done", "proof": "patch 0001, tools/anbtest.c"},
+      {"t": "Finished frames reach the screen", "s": "done", "proof": "patch 0002, tools/anbtest.c"},
+      {"t": "A 3D game starts and draws its scene", "s": "done", "proof": "v0.1.0-dev3, with visible artifacts"},
+      {"t": "No artifacts on screen", "s": "doing", "proof": ""},
+      {"t": "No stalls between frames", "s": "doing", "proof": ""},
+      {"t": "30 minutes without a crash", "s": "todo", "proof": ""}
+    ]},
+    {"id": "M3", "name": "Pass the driver tests", "goal": "Every vktest check the GPU supports passes.", "vktest": {"target": 107, "not_counted": "depth.bias_float", "why": "107 of 108 pass on g1fix2, the best result on this GPU"}},
+    {"id": "M4", "name": "Match the stock driver's speed", "goal": "The benchmark game holds 60 fps, as it does on the phone's own driver.", "items": [
+      {"t": "Know where the GPU time goes, ours against stock", "s": "done", "proof": "hardware counters, tools/gpucount"},
+      {"t": "Full benchmark run on our own build", "s": "todo", "proof": ""},
+      {"t": "Kraid's effect on speed measured", "s": "todo", "proof": ""},
+      {"t": "Vertex stage costs no more than 1.5 times stock", "s": "todo", "proof": ""},
+      {"t": "Vertex and pixel work overlap", "s": "todo", "proof": ""},
+      {"t": "Shaders use no more than 1.2 times stock's instructions", "s": "todo", "proof": ""},
+      {"t": "60 fps in the benchmark game", "s": "todo", "proof": ""}
+    ]},
+    {"id": "M5", "name": "Run PC games", "goal": "Windows games run through DXVK on our own build.", "items": [
+      {"t": "Fallout: New Vegas plays (DirectX 9)", "s": "todo", "proof": ""},
+      {"t": "Batman: Arkham Asylum plays (DirectX 9)", "s": "todo", "proof": ""},
+      {"t": "Monster Hunter: World gets in game (DirectX 11)", "s": "todo", "proof": ""},
+      {"t": "PC textures use no more than 1.5 times their PC memory", "s": "todo", "proof": ""},
+      {"t": "Works in GameNative and one more emulator", "s": "todo", "proof": ""}
+    ]},
+    {"id": "M6", "name": "Release it for others", "goal": "Someone else can install it, and report problems usefully.", "items": [
+      {"t": "Clear names and version numbers", "s": "done", "proof": "driver/README.md"},
+      {"t": "Install guide for our own builds", "s": "todo", "proof": ""},
+      {"t": "Beta tested on 3 other phones", "s": "todo", "proof": ""},
+      {"t": "Problem report form", "s": "todo", "proof": ""},
+      {"t": "v0.1.0 released", "s": "todo", "proof": ""}
+    ]}
+  ]
+}

@@ -136,6 +136,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   All compiler patches since 0041 together, for the shaders of a 3D game: 3% fewer instructions in pixel shaders, 5% fewer cycles in vertex shaders.
 - 0046: allow mapping memory twice, as the phone's own driver does. Fixes the check `compat.nested_map`.
 - 0047: one comparison instead of a loop for every register in the command stream. Recording draws takes 7 to 14% less processor time.
+- 0048: really give back freed memory. This phone's kernel keeps the pages of an unmapped buffer until the process ends, unless one more call follows.
+  Up to v0.1.0-dev21 every texture and buffer that a game destroyed stayed in memory. `PANVK_KBASE_RELEASE=0` brings that back. Test:
+  `../tools/leaktest.c` creates and destroys every kind of object: 200 rounds of one image left 576 MB behind, now nothing.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -184,3 +187,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev19 | patches 0035 to 0040 | passes the gate with and without Kraid. Frames with many render passes no longer wait for nothing, and 4096 command buffers at once no longer lose the GPU. Not yet run in a game |
 | v0.1.0-dev20 | patches 0041 to 0045 | passes the gate with and without Kraid. Shaders are shorter. Not yet run in a game |
 | v0.1.0-dev21 | patches 0046 and 0047 | passes the gate with and without Kraid. Recording draws is cheaper, memory can be mapped twice. Not yet run in a game |
+| v0.1.0-dev22 | patch 0048 | passes the gate with and without Kraid. Destroyed textures and buffers no longer stay in memory. Not yet run in a game |

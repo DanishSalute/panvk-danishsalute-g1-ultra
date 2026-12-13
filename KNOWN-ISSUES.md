@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev21, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev22, 2026-12-14. Remove an entry when its check passes.
 
 ## 1. The GPU is lost when geometry memory runs out
 
@@ -42,6 +42,8 @@ What still needs fixing, most important first. State of v0.1.0-dev21, 2026-12-14
   and closes other apps at that time, so memory use is the main suspect. v0.1.0-dev14 saves about 500 KiB for
   each ASTC or ETC2 texture with mipmaps (patch 0028), the effect in the game is still to measure. v0.1.0-dev15 does the same for
   uncompressed textures (patch 0029). `tools/memtest` now shows about the same sizes as stock for almost every kind of image.
+  Found after that: up to v0.1.0-dev21 the driver never gave freed memory back (patch 0048). That fits a game that runs out of memory after a while.
+  Next: play pass 4 with v0.1.0-dev22 and look at the memory of the game and the slowest frames.
 - Ruled out as causes of the drops by reading the code and with small tests: converting PC textures (already batched, no extra waits), and starting
   work without telling the kernel. Freezes of about 104 ms in `tools/stalltest.sh` come from two busy programs taking turns on the GPU.
 - **Where pixel work is slow,** measured with `tools/pixeltest`, 120 full screen layers. Textures were the largest gap until patch 0034.

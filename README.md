@@ -20,7 +20,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**36% overall** with v0.1.0-dev21. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**36% overall** with v0.1.0-dev22. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -29,7 +29,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 | **M3** Pass the driver tests | `█████████░` 94% | 101 of 107 | 6 checks left |
 | **M4** Keep the GPU busy | `████░░░░░░` 40% | 2 of 5 | Queues wait for each other on the GPU, without the CPU |
 | **M5** Speed up the vertex stage | `██░░░░░░░░` 20% | 1 of 5 | Vertex stage under 6 M cycles per frame |
-| **M6** Use less memory | `█████░░░░░` 50% | 2 of 4 | The tiler recovers when its memory runs out, instead of crashing the GPU |
+| **M6** Use less memory | `██████░░░░` 60% | 3 of 5 | The tiler recovers when its memory runs out, instead of crashing the GPU |
 | **M7** Speed up pixels and shaders | `░░░░░░░░░░` 0% | 0 of 5 | Kraid's effect on speed measured |
 | **M8** Cut the CPU cost | `███░░░░░░░` 33% | 1 of 3 | CPU time per draw no higher than stock |
 | **M9** Smooth frames | `░░░░░░░░░░` 0% | 0 of 3 | 60 fps in the benchmark game |
@@ -46,7 +46,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev21](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev21) | 2026-12-14 | Preparing a frame takes 7 to 14% less processor time, and apps that map memory twice work | Newest build. Passes all our tests, not yet tried in a game |
+| [v0.1.0-dev22](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev22) | 2026-12-14 | Textures and buffers that a game no longer needs really leave memory. Before, memory use only went up until the game closed | Newest build. Passes all our tests, not yet tried in a game |
+| [v0.1.0-dev21](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev21) | 2026-12-14 | Preparing a frame takes 7 to 14% less processor time, and apps that map memory twice work | Passes our tests |
 | [v0.1.0-dev20](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev20) | 2026-12-14 | Shaders are shorter: 3 to 5% less work for the same picture, and more for games that allow half precision | Passes our tests |
 | [v0.1.0-dev19](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev19) | 2026-12-14 | Frames drawn in many steps are more than twice as fast in our test, as fast as on the phone's own driver. A crash with very many pieces of work at once is gone | Passes our tests |
 | [v0.1.0-dev18](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev18) | 2026-12-14 | Reading textures is twice as fast, now as fast as on the phone's own driver. The GPU could not use the chip's big shared cache before | Passes our tests |

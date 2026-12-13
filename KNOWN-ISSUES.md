@@ -19,11 +19,7 @@ What still needs fixing, most important first. State of v0.1.0-dev12, 2026-12-14
   after a pass, `cs_finish_fragment` in `issue_fragment_jobs()` in `panvk_vX_cmd_draw.c`. The pictures of runs that finish are correct.
 - **Done when:** 50 runs of both scenes pass with 8 MB. Then make the 8 MB run in `driver/check.sh` block again instead of warn.
 
-## 2. One fix is not confirmed in a game
-
-- **Black characters and missing ground colours** (patch 0021). `tools/aliastest.c` passes, the game has to show it.
-
-## 3. Slower than the stock driver
+## 2. Slower than the stock driver
 
 - **Solved in v0.1.0-dev11:** passes 1, 2 and 4 of a 3D game's benchmark were slower than on g1fix2, because vertex shaders ran out of registers
   and moved up to 1151 MB per frame through memory. Patch 0024 fixed it.
@@ -49,19 +45,19 @@ What still needs fixing, most important first. State of v0.1.0-dev12, 2026-12-14
     A single frame with Kraid came out right once. Next: find out where the loss is reported, then compare the draw setup with the stock driver.
 - **Next step:** compare GPU counters of pass 1 between both drivers with `tools/gpucount`, then find the expensive kind of draw.
 
-## 4. Draws with a geometry shader are slow
+## 3. Draws with a geometry shader are slow
 
 - **Seen:** 8 draws take about 29 ms, the check `core.gs_side_effect_passthrough` allows about 15. Without the geometry shader about 1.5 ms.
 - `perf.tess_small_draw_cost` (small tessellated draws) warns on this driver every time and passes on g1fix2.
-- Could be part of issue 3, not checked.
+- Could be part of issue 2, not checked.
 - Both checks passed 4 of 4 times with a cool phone on 2026-12-14, with v0.1.0-dev10 as well as v0.1.0-dev11. Heat may explain part of this.
 - `core.gs_side_effect_passthrough` passes now and then by luck, which makes the next gate run stop. Keep it as `fail` in `progress/vktest.txt`.
 
-## 5. Mapping the same memory twice fails
+## 4. Mapping the same memory twice fails
 
 - **Seen:** `compat.nested_map`: a second `vkMapMemory` at the same address returns -5 (`VK_ERROR_MEMORY_MAP_FAILED`).
 
-## 7. Screen images are not compressed
+## 5. Screen images are not compressed
 
 - The grey screen is solved in v0.1.0-dev12 (patch 0025), checked on the real screen in an emulator with "Disable HW overlays" turned off.
   It works around the cause by asking for uncompressed images.

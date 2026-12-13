@@ -4,6 +4,7 @@
 # usage: driver/check.sh <variant> <version, for example 0.1.0-dev4>
 # Builds, packs, tests exactly what is inside the package, and compares with progress/vktest.txt.
 # Passes only if the screen tests pass and no vktest check that passed before fails now.
+# Run it twice, with SWITCH=PAN_USE_KRAID=none, which is how apps run the driver, and with SWITCH=PAN_USE_KRAID=all.
 # On a pass it updates progress/vktest.txt and copies the package to the phone's Downloads.
 set -uo pipefail
 export MSYS_NO_PATHCONV=1; cd "$(dirname "$0")/.." || exit 1

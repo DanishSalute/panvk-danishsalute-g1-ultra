@@ -26,14 +26,22 @@ What still needs fixing, most important first. State of v0.1.0-dev11, 2026-12-14
   `compressed: false` for the game's SurfaceView.
 - **Black characters and missing ground colours** (patch 0021). `tools/aliastest.c` passes, the game has to show it.
 
-## 3. Some scenes run much slower than g1fix2
+## 3. Slower than the stock driver
 
-- **Seen:** v0.1.0-dev8 in a 3D game's benchmark: 53, 22, 26, 49 and 26 fps for passes 0 to 4. g1fix2 about 43, 37, 37, 42 and 40.
-- Passes 1, 2 and 4 are evenly slow (middle frame time close to the average), so it is a cost in every frame, not stalls.
-- v0.1.0-dev10 is the same: 51, 22, 26, 49 and 23 fps. Patch 0023 did not help here.
-- **Found with GPU counters:** in pass 1 the vertex stage wrote 1151 MB per frame to memory (g1fix2 197, stock 136), because vertex shaders ran out
-  of registers. Patch 0024 in v0.1.0-dev11 removes most of that. Its effect in the game is still to measure.
-- Switching `PAN_USE_KRAID` does not change a game's saved shaders, so a game keeps using the old ones. Runs compared that way prove nothing.
+- **Solved in v0.1.0-dev11:** passes 1, 2 and 4 of a 3D game's benchmark were slower than on g1fix2, because vertex shaders ran out of registers
+  and moved up to 1151 MB per frame through memory. Patch 0024 fixed it.
+- **Now:** GPU cycles per frame in millions. Stock holds 60 fps at a lower clock.
+
+| Pass | v0.1.0-dev10 | v0.1.0-dev11 | g1fix2 | Stock |
+|---|---|---|---|---|
+| 1, vertex | 40.2 | 11.5 | 18.6 | 7.0 |
+| 1, pixel | 23.2 | 27.3 | 22.3 | 12.5 |
+| 2, vertex | 28.6 | 7.4 | 17.0 | 4.8 |
+| 2, pixel | 16.6 | 21.5 | 19.1 | 12.6 |
+
+- **Next step:** pixel work is now the larger part, about twice the stock driver's. Pixel shaders can be checked with `tools/shaderstat` once it
+  supports them.
+- `PAN_USE_KRAID` does not change a game's saved shaders, so a game keeps using the old ones. Runs compared that way prove nothing.
 - **Coloured sprinkles:** small dots in many colours in pass 2, seen on the screen with v0.1.0-dev10 without Kraid. Not yet known which version
   started it. Pass 2 is also one of the slow ones, so test both together, first with Kraid on.
 - **Vertex work:** `tools/drawtest` shows the gap to the stock driver without a game: 5.8 ms against 10.4 ms per frame with a cool phone. The stock

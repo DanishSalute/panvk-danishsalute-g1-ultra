@@ -20,7 +20,7 @@
     {"id": "M3", "name": "Pass the driver tests", "goal": "Every vktest check the GPU supports passes.", "vktest": {"target": 107, "not_counted": "depth.bias_float", "why": "107 of 108 pass on g1fix2, the best result on this GPU"}},
     {"id": "M4", "name": "Keep the GPU busy", "goal": "The GPU always has work while a frame is drawn, as on the stock driver.", "items": [
       {"t": "Know where the GPU time goes, against stock", "s": "done", "proof": "hardware counters, tools/gpucount"},
-      {"t": "Full benchmark run on our own build, as the new baseline", "s": "todo", "proof": ""},
+      {"t": "Full benchmark run on our own build, as the new baseline", "s": "done", "proof": "v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame"},
       {"t": "Queues wait for each other on the GPU, without the CPU (331 interrupts per frame, stock 13)", "s": "todo", "proof": ""},
       {"t": "At most 15 cache flushes per frame (104, stock 9)", "s": "todo", "proof": ""},
       {"t": "No queue has work for under 8% of GPU time (20%, stock 8%)", "s": "todo", "proof": ""}

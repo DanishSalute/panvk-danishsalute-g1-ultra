@@ -1,0 +1,44 @@
+From 8b6358bafd98d22725f9d96c893ce30a704b056c Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 21:40:01 +0000
+Subject: [PATCH] pan/cs: check pending loads without a loop
+
+The command stream builder checks for every register that an instruction
+uses whether a load into it is still pending, one bit at a time. It took
+8% of the time to record draws.
+---
+ src/panfrost/genxml/cs_builder.h | 18 +++++++++++-------
+ 1 file changed, 11 insertions(+), 7 deletions(-)
+
+diff --git a/src/panfrost/genxml/cs_builder.h b/src/panfrost/genxml/cs_builder.h
+index 949ffa63..d1af9bf2 100644
+--- a/src/panfrost/genxml/cs_builder.h
++++ b/src/panfrost/genxml/cs_builder.h
+@@ -986,13 +986,17 @@ cs_flush_load_to(struct cs_builder *b, struct cs_index to, uint16_t mask)
+    unsigned count = util_last_bit(mask);
+    unsigned reg = cs_to_reg_tuple(to, count);
+ 
+-   for (unsigned i = reg; i < reg + count; i++) {
+-      if ((mask & BITFIELD_BIT(i - reg)) &&
+-          BITSET_TEST(ls_tracker->pending_loads, i)) {
+-         cs_wait_slots(b, BITFIELD_BIT(b->conf.ls_sb_slot));
+-         break;
+-      }
+-   }
++   /* This runs for every register an instruction reads or writes. The mask has
++    * 16 bits, so it touches two words at most. */
++   const unsigned word = BITSET_BITWORD(reg);
++   uint64_t pending = ls_tracker->pending_loads[word];
++
++   if (word + 1 < ARRAY_SIZE(ls_tracker->pending_loads))
++      pending |= (uint64_t)ls_tracker->pending_loads[word + 1]
++                 << BITSET_WORDBITS;
++
++   if (unlikely((pending >> (reg % BITSET_WORDBITS)) & mask))
++      cs_wait_slots(b, BITFIELD_BIT(b->conf.ls_sb_slot));
+ }
+ 
+ static inline void
+-- 
+2.53.0
+

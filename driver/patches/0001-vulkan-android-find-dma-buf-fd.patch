@@ -1,0 +1,63 @@
+From 278320d7a69727df2aba596e81633820f7a16570 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 10:11:44 +0000
+Subject: [PATCH] vulkan/android: find the dma-buf of a native buffer instead
+ of assuming fd 0
+
+MediaTek gralloc on MT6993 (Dimensity 9500) stores the image memory in the
+second fd, so vkCreateSwapchainKHR failed with
+VK_ERROR_INVALID_EXTERNAL_HANDLE.
+---
+ src/vulkan/runtime/vk_android.c | 29 ++++++++++++++++++++++-------
+ 1 file changed, 22 insertions(+), 7 deletions(-)
+
+diff --git a/src/vulkan/runtime/vk_android.c b/src/vulkan/runtime/vk_android.c
+index 97637ed..1e0204d 100644
+--- a/src/vulkan/runtime/vk_android.c
++++ b/src/vulkan/runtime/vk_android.c
+@@ -219,8 +219,6 @@ vk_android_import_anb_memory(struct vk_device *device,
+ {
+    assert(anb && anb->handle && anb->handle->numFds > 0);
+ 
+-   int dma_buf_fd = anb->handle->data[0];
+-
+    /* Query image memory requirements for size and supported memory types */
+    VkMemoryRequirements mem_reqs;
+    device->dispatch_table.GetImageMemoryRequirements(
+@@ -229,11 +227,28 @@ vk_android_import_anb_memory(struct vk_device *device,
+    VkMemoryFdPropertiesKHR fd_props = {
+       .sType = VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR,
+    };
+-   VkResult result = device->dispatch_table.GetMemoryFdPropertiesKHR(
+-      (VkDevice)device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+-      dma_buf_fd, &fd_props);
+-   if (result != VK_SUCCESS) {
+-      mesa_loge("GetMemoryFdPropertiesKHR failed");
++   /* The image memory is not always the first fd of the handle: MediaTek's
++    * gralloc on MT6993 puts it second. Use the first fd the driver accepts.
++    */
++   int dma_buf_fd = -1;
++   VkResult result = VK_ERROR_INVALID_EXTERNAL_HANDLE;
++   for (int i = 0; i < anb->handle->numFds; i++) {
++      const int fd = anb->handle->data[i];
++
++      if (fd < 0 || lseek(fd, 0, SEEK_END) <= 0)
++         continue;
++
++      result = device->dispatch_table.GetMemoryFdPropertiesKHR(
++         (VkDevice)device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
++         fd, &fd_props);
++      if (result == VK_SUCCESS) {
++         dma_buf_fd = fd;
++         break;
++      }
++   }
++   if (dma_buf_fd < 0) {
++      mesa_loge("no importable dma-buf among the %d fds of the native buffer",
++                anb->handle->numFds);
+       return result;
+    }
+ 
+-- 
+2.53.0
+

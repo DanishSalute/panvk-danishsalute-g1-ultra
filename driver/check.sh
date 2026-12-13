@@ -14,7 +14,7 @@ bash driver/all.sh "$V" | grep -E 'exit|applied|ours|error' ; [ "${PIPESTATUS[0]
 python driver/package.py "$V" "$VER" "$NDK" || fail "packing failed"
 Z="$O/panvk_danishsalute_v${VER}_mali-g1.adpkg.zip"; rm -rf "$O/check"; mkdir -p "$O/check"; unzip -q "$Z" -d "$O/check" || fail "cannot open the package"
 C=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/clang* | grep -E '/clang(\.exe)?$' | head -1)
-for t in anbtest imagetest swaptest drawtest scratchtest displaytest aliastest usagetest miptest memtest submittest regtest synctest linktest; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
+for t in anbtest imagetest swaptest drawtest scratchtest displaytest aliastest usagetest miptest memtest submittest regtest synctest linktest leaktest; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
 adb shell "rm -rf $T/check; mkdir -p $T/check"; adb push "$O/check/libvulkan_g1real.so" "$O/check/libvulkan_panfrost.so" "$R/tools/vksuite.sh" $T/check/ > /dev/null || fail "is the phone connected?"
 adb shell "setprop debug.g1.mask ''; setprop debug.g1.env ''; chmod 755 $T/anbtest $T/imagetest $T/swaptest $T/drawtest $T/scratchtest $T/displaytest $T/aliastest $T/usagetest $T/miptest $T/memtest $T/submittest"; E=$(echo "$SWITCH" | tr ';' ' ')
 # A hot phone can slow its GPU down by half, then every time below is wrong. Waits up to 3 minutes for Android to report no throttling and
@@ -32,6 +32,8 @@ echo "== frame pacing"; S=$(adb shell "cd $T; for r in 1 2 3; do MESA_ANDROID_WS
 # The best of three must average under 5 ms. v0.1.0-dev4 needs 2 to 3 ms, a rejected keep-awake build needed 7.
 echo "$S" | awk '/average/{v=$4+0; if (!n++ || v<m) m=v} END {exit !(n==3 && m<5)}' || fail "frame pacing"
 echo "== open files"; S=$(adb shell "cd $T; export $E; ./swaptest $T/check/libvulkan_panfrost.so 10000000 1 > /dev/null 2>&1 & p=\$!; sleep 2; a=\$(ls /proc/\$p/fd | wc -l); sleep 4; b=\$(ls /proc/\$p/fd | wc -l); kill \$p; echo \$a \$b" | tr -d '\r' | tail -1); echo "$S (after 2 and 6 seconds)"; echo "$S" | awk '{exit !($1>5 && $2>5 && $2-$1<20)}' || fail "open files keep growing"
+# The kernel keeps unmapped buffers until it is told to let go. Up to v0.1.0-dev21 every freed allocation stayed in memory.
+echo "== memory of destroyed objects"; S=$(adb shell "cd $T; chmod 755 leaktest; $E timeout 100 ./leaktest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r'); [ "$(echo "$S" | tail -1)" = OK ] || { echo "$S"; fail "destroyed objects stay in memory"; }; echo "all given back"
 echo "== one image attached twice"; S=$(adb shell "cd $T; $E timeout 60 ./aliastest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r'); echo "$S" | tail -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "drawing lost when an image is attached twice"
 # Every block of every mip level must come back right, and small textures must not take many times their size. v0.1.0-dev13 needed 27 times.
 echo "== textures"; S=$(adb shell "cd $T; $E timeout 100 ./miptest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r'); echo "$S" | tail -2; [ "$(echo "$S" | tail -1)" = OK ] || fail "wrong blocks in textures"

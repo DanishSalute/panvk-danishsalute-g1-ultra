@@ -1,0 +1,115 @@
+From b4010470911196638e7b8997c846c67f756bc999 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 13:23:04 +0000
+Subject: [PATCH] panvk/kbase: give tiler heap chunks back on v14
+
+The switch for one shared queue group existed twice. On v14 only the half
+that arms the tiler out-of-memory handler was on, the half that returns heap
+chunks after a render pass was not. Scenes with many triangles used up the
+heap, the handler had nothing to free, and the GPU hung.
+---
+ src/panfrost/vulkan/csf/panvk_queue.h        | 19 +++++++++++++++++++
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c  | 13 +++----------
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c |  4 +---
+ 3 files changed, 23 insertions(+), 13 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_queue.h b/src/panfrost/vulkan/csf/panvk_queue.h
+index 7c13e7a..e116935 100644
+--- a/src/panfrost/vulkan/csf/panvk_queue.h
++++ b/src/panfrost/vulkan/csf/panvk_queue.h
+@@ -16,6 +16,8 @@
+ 
+ #include "panvk_device.h"
+ 
++#include "util/u_atomic.h"
++#include "util/u_debug.h"
+ #include "util/u_queue.h"
+ #include "vk_queue.h"
+ 
+@@ -126,6 +128,23 @@ struct panvk_desc_ringbuf {
+    } addr;
+ };
+ 
++/* Whether kbase queues share one queue group, see kbase_create_group().  This
++ * also arms the tiler OOM handler, which hangs the GPU unless every render
++ * pass gives its heap chunks back.  Both sides must ask this function. */
++static inline bool
++panvk_kbase_one_group(void)
++{
++   static int cached = -1;
++   int v = p_atomic_read(&cached);
++
++   if (v < 0) {
++      v = debug_get_bool_option("PANVK_KBASE_TILER_IR",
++                                PAN_ARCH >= 11 && PAN_ARCH <= 14);
++      p_atomic_set(&cached, v);
++   }
++   return v;
++}
++
+ struct panvk_gpu_queue {
+    struct vk_queue vk;
+ 
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index f6039b6..3f170b4 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -38,6 +38,8 @@
+ #include "panvk_shader.h"
+ #include "panvk_tracepoints.h"
+ 
++#include "panvk_queue.h"
++
+ #include "pan_desc.h"
+ #include "pan_earlyzs.h"
+ #include "pan_encoder.h"
+@@ -73,15 +75,6 @@ cmdbuf_skips_gpu_heap_ops(const struct panvk_cmd_buffer *cmdbuf)
+    return phys_dev->kbase_node_path[0] != '\0';
+ }
+ 
+-/* kbase incremental rendering (jm-v7-wip 0161, panvk_vX_gpu_queue.c). */
+-/* jm-v7-wip 0167: on by default only where verified (v11 X6 Pro, v13 S11
+- * Ultra).  On v14 G1-Ultra the first submit hangs (subqueue 1 timeout,
+- * DEVICE_LOST at vkCreateDevice); v10/v12 are untested.  PANVK_KBASE_TILER_IR
+- * =1 forces it on, =0 off.  jm-v7-wip 0174: also on for v12 (SM-X926B
+- * workload_perf: gs_layer -45 %, msaa -8 to -14 %, no failures). */
+-DEBUG_GET_ONCE_BOOL_OPTION(kbase_tiler_ir, "PANVK_KBASE_TILER_IR",
+-                           PAN_ARCH == 11 || PAN_ARCH == 12 || PAN_ARCH == 13)
+-
+ static bool
+ render_needs_zs_crc_ext(struct panvk_cmd_buffer *cmdbuf)
+ {
+@@ -7569,7 +7562,7 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+        * with 8 max chunks).  PANVK_KBASE_TILER_IR=0: old behaviour. */
+       const bool heap_stats = !cmdbuf_skips_gpu_heap_ops(cmdbuf);
+ 
+-      if (!heap_stats && !debug_get_option_kbase_tiler_ir()) {
++      if (!heap_stats && !panvk_kbase_one_group()) {
+          /* Heap chunks are reclaimed by the queue's heap renewal. */
+       } else if (td_count == 1) {
+          cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 3ce9c64..646dd7e 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -1127,8 +1127,6 @@ kbase_queue_wait_current(struct panvk_gpu_queue *queue,
+  * kbase_find_user_io_offsets(); v10/v12 are untested.  PANVK_KBASE_TILER_IR
+  * =1 forces it on, =0 off.  jm-v7-wip 0174: also on for v12 (SM-X926B
+  * workload_perf: gs_layer -45 %, msaa -8 to -14 %, no failures). */
+-DEBUG_GET_ONCE_BOOL_OPTION(kbase_one_group, "PANVK_KBASE_TILER_IR",
+-                           PAN_ARCH >= 11 && PAN_ARCH <= 14)
+ 
+ static void
+ kbase_destroy_group(struct panvk_gpu_queue *queue)
+@@ -1207,7 +1205,7 @@ kbase_create_group(struct panvk_gpu_queue *queue)
+    for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++)
+       queue->subqueues[i].kbase.group_handle = UINT32_MAX;
+ 
+-   const bool one_group = debug_get_option_kbase_one_group();
++   const bool one_group = panvk_kbase_one_group();
+ 
+    for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
+       struct panvk_subqueue *subq = &queue->subqueues[i];
+-- 
+2.53.0
+

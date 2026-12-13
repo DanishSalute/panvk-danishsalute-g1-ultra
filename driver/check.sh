@@ -18,7 +18,9 @@ adb shell "rm -rf $T/check; mkdir -p $T/check"; adb push "$O/check/libvulkan_g1r
 adb shell "setprop debug.g1.mask ''; setprop debug.g1.env ''; chmod 755 $T/anbtest $T/imagetest $T/swaptest"; E=$(echo "$SWITCH" | tr ';' ' ')
 echo "== screen buffers"; S=$(adb shell "cd $T; $E timeout 60 ./anbtest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r'); echo "$S" | tail -3; [ "$(echo "$S" | tail -1)" = OK ] || fail "screen buffers"
 echo "== picture"; for x in A=1 CPU=1; do S=$(adb shell "cd $T; $E $x timeout 60 ./imagetest $T/check/libvulkan_panfrost.so 12 2>/dev/null" | tr -d '\r'); echo "$S" | grep wrong; [ "$(echo "$S" | tail -1)" = OK ] || fail "wrong pixels on screen"; done
-echo "== frame pacing"; S=$(adb shell "cd $T; $E timeout 60 ./swaptest $T/check/libvulkan_panfrost.so 200 40 2>/dev/null" | tr -d '\r'); echo "$S"; echo "$S" | grep -q 'average' || fail "frame pacing"
+echo "== frame pacing"; S=$(adb shell "cd $T; for r in 1 2 3; do $E timeout 60 ./swaptest $T/check/libvulkan_panfrost.so 200 40 2>/dev/null | tail -1; done" | tr -d '\r'); echo "$S"
+# The best of three must average under 5 ms. v0.1.0-dev4 needs 2 to 3 ms, a rejected keep-awake build needed 7.
+echo "$S" | awk '/average/{v=$4+0; if (!n++ || v<m) m=v} END {exit !(n==3 && m<5)}' || fail "frame pacing"
 echo "== stalls with a busy GPU (reported, not judged yet)"; adb push "$R/tools/stalltest.sh" $T/ > /dev/null; adb shell "cd $T; export $E; sh stalltest.sh $T/check/libvulkan_panfrost.so $T/check/libvulkan_panfrost.so" | tr -d '\r'
 echo "== vktest"; adb shell "sh $T/check/vksuite.sh check check '$SWITCH' > /dev/null; cat $T/suite_check.txt" | tr -d '\r' | awk '{print $1, $2}' > "$O/check/vktest.txt"
 awk 'NR==FNR{old[$1]=$2; next} {now[$1]=$2; c[$2]++} END {for (r in c) printf "%s %d  ", r, c[r]; print ""; for (n in old) if (old[n]=="pass" && now[n]!="pass") {print "WORSE " n " " now[n]; bad=1} else if (old[n]!="pass" && now[n]=="pass") print "FIXED " n; exit bad}' progress/vktest.txt "$O/check/vktest.txt" || fail "checks that passed before fail now"

@@ -1,0 +1,48 @@
+From 1d351924f25e9254b5b84e6ba526733f5ee0b09b Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 20:49:35 +0000
+Subject: [PATCH] panvk/kbase: do not fill the command ring completely
+
+With many command buffers in one submission the ring gets full, and we
+waited for all entries to signal before reusing it. The hardware can
+still be in the last entry at that point. Filling the ring up to there
+put the insert offset more than the ring size ahead of the read position,
+and the GPU was lost with exception 0x40, in up to 12 of 12 runs of a
+test with 4096 command buffers.
+
+Keep 4 KiB free, and make the ring 256 KiB so that a submission rarely
+has to wait for the GPU.
+---
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 28135159..87261052 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -55,7 +55,12 @@
+  * for completion; ordinary queue submission remains asynchronous.
+  */
+ 
+-#define KBASE_RINGBUF_SIZE     (64 * 1024)
++#define KBASE_RINGBUF_SIZE     (256 * 1024)
++/* Never fill the ring completely. The read position that the hardware checks
++ * the insert offset against can be one entry behind the work that has signalled
++ * its end. If it is more than the ring size behind, the whole queue group dies
++ * with CS_CONFIG_FAULT (0x40). */
++#define KBASE_RINGBUF_MARGIN   4096
+ /* Worst-case size of one ring entry, in bytes. Diagnostic breadcrumbs add a
+  * few extra LS stores, so keep this conservatively above the normal panthor
+  * kernel ring slot size. */
+@@ -496,7 +501,7 @@ kbase_subqueue_reserve_ring(struct panvk_gpu_queue *queue,
+    extract = MAX2(extract, subq->kbase.consumed);
+ 
+    uint32_t offset = subq->kbase.insert % KBASE_RINGBUF_SIZE;
+-   uint64_t required = KBASE_RING_JOB_MAX_SIZE;
++   uint64_t required = KBASE_RING_JOB_MAX_SIZE + KBASE_RINGBUF_MARGIN;
+ 
+    if (offset + KBASE_RING_JOB_MAX_SIZE > KBASE_RINGBUF_SIZE)
+       required += KBASE_RINGBUF_SIZE - offset;
+-- 
+2.53.0
+

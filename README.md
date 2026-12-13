@@ -17,6 +17,30 @@ The releases here are faux123's driver with two fixes. On this branch we build o
 
 What is done and what is missing: [ROADMAP.md](ROADMAP.md). How we work: [WORKFLOW.md](WORKFLOW.md).
 
+### How our driver performs
+
+Built-in benchmark of a 3D game, Oppo Find X9, same settings, one run per driver, 2026-12-13 and 2026-12-14. Average fps, higher is better.
+
+| Scene | Our v0.1.0-dev8 | Our v0.1.0-dev10 | **Our v0.1.0-dev11** | g1fix2 (faux123 with two fixes) | Phone's own driver |
+|---|---|---|---|---|---|
+| 0 | 53 | 51 | **58** | 44 | 62 |
+| 1 | 22 | 22 | **36** | 37 | 61 |
+| 2 | 26 | 26 | **40** | 37 | 61 |
+| 3 | 49 | 49 | **49** | 41 | 61 |
+| 4 | 26 | 23 | **42** | 40 | 61 |
+| Average | 35 | 34 | **45** | 40 | 61 |
+
+The phone's own driver was probably held at 60 fps by the game, so the real gap can be larger.
+
+GPU work per frame in scene 1, lower is better:
+
+| | Our v0.1.0-dev10 | **Our v0.1.0-dev11** | g1fix2 | Phone's own driver |
+|---|---|---|---|---|
+| All GPU cycles | 69 M | **44 M** | 47 M | 19 M |
+| Vertex cycles | 40 M | **12 M** | 19 M | 7 M |
+| Pixel cycles | 23 M | **27 M** | 22 M | 13 M |
+| Shader writes to memory | 1151 MB | **195 MB** | 197 MB | 195 MB |
+
 ## Will it work on my phone?
 
 | GPU | Use this build? |

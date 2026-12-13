@@ -1,0 +1,204 @@
+From ce6d513b4839b3073b35661221ea15f5379bc32a Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 21:08:43 +0000
+Subject: [PATCH] pan/bi: prefer registers that make copies unnecessary
+
+Texture coordinates, pixel outputs and values around branches need copies
+to get into neighbouring registers. The allocator gave every node the
+lowest free register, and copies only went away by chance. Prefer the
+register that the other side of a copy has. If that costs a shader half of
+its threads, allocate without it.
+
+1104 pixel shaders of a 3D game: 485738 instructions, now 480165.
+---
+ src/panfrost/compiler/bifrost/bi_ra.c | 122 +++++++++++++++++++++++++-
+ 1 file changed, 120 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_ra.c b/src/panfrost/compiler/bifrost/bi_ra.c
+index 174d7e35..4339f759 100644
+--- a/src/panfrost/compiler/bifrost/bi_ra.c
++++ b/src/panfrost/compiler/bifrost/bi_ra.c
+@@ -10,6 +10,11 @@
+ #include "nodearray.h"
+ #include "valhall.h"
+ 
++struct lcra_copy {
++   unsigned node;
++   signed offset;
++};
++
+ struct lcra_state {
+    unsigned node_count;
+ 
+@@ -40,6 +45,12 @@ struct lcra_state {
+    /** Order to solve the nodes in, or NULL to solve them by index */
+    unsigned *order;
+ 
++   /** Copies between nodes. If copies[copy_start[i]] to copies[copy_start[i +
++    * 1] - 1] hold (j, offset), a copy disappears when c_i == c_j + offset. NULL
++    * when copies do not matter. */
++   struct lcra_copy *copies;
++   unsigned *copy_start;
++
+    /** The node that failed, when not solving past failures */
+    unsigned first_failed;
+ 
+@@ -90,6 +101,8 @@ lcra_free(struct lcra_state *l)
+    free(l->solutions);
+    free(l->failed);
+    free(l->order);
++   free(l->copies);
++   free(l->copy_start);
+    free(l);
+ }
+ 
+@@ -310,6 +323,37 @@ lcra_forbidden(struct lcra_state *l, unsigned i)
+    return forbidden;
+ }
+ 
++/* Picks one of the allowed registers: the one that saves the most copies from
++ * or to nodes that are solved already, otherwise the lowest. */
++static unsigned
++lcra_pick_register(const struct lcra_state *l, unsigned i, uint64_t allowed)
++{
++   unsigned best = ffsll(allowed) - 1;
++
++   if (!l->copies)
++      return best;
++
++   uint8_t saved[64] = {0};
++   unsigned best_saved = 0;
++
++   for (unsigned c = l->copy_start[i]; c < l->copy_start[i + 1]; ++c) {
++      const unsigned other = l->solutions[l->copies[c].node];
++      if (other == ~0)
++         continue;
++
++      const signed reg = (signed)other + l->copies[c].offset;
++      if (reg < 0 || reg >= 64 || !(allowed & BITFIELD64_BIT(reg)))
++         continue;
++
++      if (saved[reg] < UINT8_MAX && ++saved[reg] > best_saved) {
++         best_saved = saved[reg];
++         best = reg;
++      }
++   }
++
++   return best;
++}
++
+ /* With keep_going, a node that fails is left unassigned (it constrains nothing)
+  * and solving continues, so one pass finds every node that does not fit. The
+  * spiller then handles all of them at once instead of one per full RA pass.
+@@ -334,7 +378,7 @@ lcra_solve(struct lcra_state *l, bool keep_going)
+       /* First fit: the lowest allowed register */
+       uint64_t allowed = l->affinity[step] & ~lcra_forbidden(l, step);
+       if (allowed) {
+-         l->solutions[step] = ffsll(allowed) - 1;
++         l->solutions[step] = lcra_pick_register(l, step, allowed);
+          succ = true;
+       }
+ 
+@@ -1898,6 +1942,58 @@ compute_spill_cost(bi_context *ctx)
+    ralloc_free(mctx);
+ }
+ 
++static bool
++bi_is_node_copy(const bi_instr *I)
++{
++   return I->op == BI_OPCODE_MOV_I32 && bi_is_ssa(I->dest[0]) &&
++          bi_is_ssa(I->src[0]) && I->src[0].swizzle == BI_SWIZZLE_H01 &&
++          I->dest[0].value != I->src[0].value;
++}
++
++/* Finds the copies between nodes, for lcra_pick_register(). */
++static void
++bi_lcra_find_copies(bi_context *ctx, struct lcra_state *l)
++{
++   const unsigned n = l->node_count;
++
++   l->copy_start = calloc(n + 2, sizeof(*l->copy_start));
++
++   /* Count into [i + 2], so that filling moves the starts into place */
++   bi_foreach_instr_global(ctx, I) {
++      if (bi_is_node_copy(I)) {
++         l->copy_start[I->dest[0].value + 2]++;
++         l->copy_start[I->src[0].value + 2]++;
++      }
++   }
++
++   for (unsigned i = 2; i < n + 2; ++i)
++      l->copy_start[i] += l->copy_start[i - 1];
++
++   l->copies = malloc(sizeof(*l->copies) * MAX2(l->copy_start[n + 1], 1));
++
++   bi_foreach_instr_global(ctx, I) {
++      if (!bi_is_node_copy(I))
++         continue;
++
++      const bi_index d = I->dest[0], s = I->src[0];
++      const signed offset = (signed)s.offset - (signed)d.offset;
++
++      l->copies[l->copy_start[d.value + 1]++] =
++         (struct lcra_copy){.node = s.value, .offset = offset};
++      l->copies[l->copy_start[s.value + 1]++] =
++         (struct lcra_copy){.node = d.value, .offset = -offset};
++   }
++}
++
++static void
++bi_lcra_forget_copies(struct lcra_state *l)
++{
++   free(l->copies);
++   free(l->copy_start);
++   l->copies = NULL;
++   l->copy_start = NULL;
++}
++
+ /* First fit depends on the order of the nodes, and solving by index often
+  * fails with plenty of registers left: a vector finds no aligned hole, or a
+  * node that may only use a few registers finds them taken. Give the node that
+@@ -2004,10 +2100,20 @@ bi_register_allocate(bi_context *ctx)
+    l = bi_build_lcra(ctx);
+ 
+    if (ctx->arch >= 7) {
++      /* First with an eye on copies. More threads are worth more than fewer
++       * copies, so ignore those if they get in the way. */
++      bi_lcra_find_copies(ctx, l);
+       success = bi_solve_lcra(ctx, l, false, false);
+-      if (!success && min_regs <= 32 + slack)
++      if (!success && min_regs <= 32 + slack) {
+          success = bi_solve_lcra_reorder(ctx, l, false);
+ 
++         if (!success) {
++            bi_lcra_forget_copies(l);
++            success = bi_solve_lcra(ctx, l, false, false) ||
++                      bi_solve_lcra_reorder(ctx, l, false);
++         }
++      }
++
+       if (success)
+          ctx->info.work_reg_count = 32;
+    }
+@@ -2015,6 +2121,18 @@ bi_register_allocate(bi_context *ctx)
+    /* Otherwise, use the register file and spill until we succeed */
+    while (!success && ((iter_count++) < max_iters)) {
+       if (iter_count == 1 && min_regs <= BI_MAX_REGS + slack) {
++         if (!l->copies)
++            bi_lcra_find_copies(ctx, l);
++
++         success = bi_solve_lcra(ctx, l, true, false) ||
++                   bi_solve_lcra_reorder(ctx, l, true);
++      }
++
++      /* Spilling changes the instructions */
++      if (!success)
++         bi_lcra_forget_copies(l);
++
++      if (!success && iter_count == 1 && min_regs <= BI_MAX_REGS + slack) {
+          success = bi_solve_lcra(ctx, l, true, false) ||
+                    bi_solve_lcra_reorder(ctx, l, true);
+       }
+-- 
+2.53.0
+

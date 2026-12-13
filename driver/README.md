@@ -56,8 +56,8 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 
 In a game, presenting waits for our frame fence while the GPU is idle. `tools/stalltest.sh` reproduces it without a game.
 
-On v14 the base puts each GPU queue (vertex, fragment, compute) in its own kernel queue group. g1fix2 puts all three in one group and does
-not stall like this. `PANVK_KBASE_TILER_IR=1` selects one shared group, but then device creation fails on the Find X9: queue 0 runs its first job, queues
+On v14 the base puts each GPU queue (vertex, fragment, compute) in its own kernel queue group. g1fix2 puts all three in one group and stalls
+far less. `PANVK_KBASE_TILER_IR=1` selects one shared group, but then device creation fails on the Find X9: queue 0 runs its first job, queues
 1 and 2 fetch theirs and never execute it, not even the first instruction.
 
 Compared with g1fix2 up to that point, using `tools/ioctllog.c`:
@@ -71,7 +71,26 @@ the error barrier, start order, delays, extra doorbells, heap size.
 
 With separate groups, asking the kernel to re-check waiting queues every 0.3 or 1 ms does not cure the stalls. This was not tried on the shared group.
 
-The separate groups are the main suspect for the stalls, not a proven cause.
+Separate groups cause stalls. g1fix2 has a switch for this, and it stalls too when forced into separate groups. This driver stalls harder
+than that in the same test (70 to 83 ms), so something else may add to it. Four runs each of
+`swaptest` (200 frames, 40 clears per frame) with g1fix2 as the busy program:
+
+| Driver | Average frame | Slowest frame |
+|---|---|---|
+| g1fix2, shared group | 6.4 to 8.0 ms | 206 ms |
+| g1fix2, `PANVK_KBASE_ONE_GROUP=0` | 27 to 37 ms | 518 ms |
+
+Tried and not adopted: a small extra group that runs empty commands every 2 ms to keep the kernel's scheduler awake. g1fix2 has the same
+thing, off by default. For this driver:
+
+| Situation | Off | Every 2 ms |
+|---|---|---|
+| busy program is g1fix2 | 70 to 83 ms, slowest 1361 ms | 23 to 34 ms, slowest 224 ms |
+| busy program is this driver | 10 to 19 ms | 29 to 33 ms |
+| GPU free, game-like frames | 13.1 to 13.3 ms | 13.1 to 13.4 ms |
+| GPU free, very light frames | 0.6 to 0.7 ms | 2.5 to 3.3 ms |
+
+It helps one case and hurts two, and has not been tried in a game. The real fix is still the shared group.
 
 Seen on g1fix2 as well: a job added to queue 1 or 2 from outside, after the group went idle, is fetched but not executed unless g1fix2
 starts all three queues itself. Nobody here knows why yet.

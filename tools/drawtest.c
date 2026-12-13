@@ -1,7 +1,8 @@
 // Draws millions of small triangles per frame, like a heavy game scene, so that the GPU runs out of geometry memory.
 // usage: drawtest <driver .so> [frames] [million triangles per pass] [passes per frame]
 // Prints a checksum of the last picture. It must not depend on how much geometry memory there is: compare a run with
-// PANVK_KBASE_HEAP_CHUNKS=8,8 against a normal run. Build the shaders with glslc -O -mfmt=c first.
+// PANVK_KBASE_HEAP_CHUNKS=8,8 against a normal run. WARM=n first draws n frames of one triangle per pass, to reach a high
+// number of render passes quickly. Build the shaders with glslc -O -mfmt=c first.
 #define VK_NO_PROTOTYPES
 #include <dlfcn.h>
 #include <stdio.h>
@@ -49,14 +50,15 @@ int main(int c, char **a) {
   VkGraphicsPipelineCreateInfo gp = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &pi, .stageCount = 2, .pStages = ss, .pVertexInputState = &vi, .pInputAssemblyState = &ia, .pViewportState = &vt, .pRasterizationState = &rs, .pMultisampleState = &ms, .pDepthStencilState = &dz, .pColorBlendState = &bl, .layout = pl}; VkPipeline pipe; CHECK(vkCreateGraphicsPipelines(d, 0, 1, &gp, 0, &pipe));
   VkCommandPool cp; VkCommandPoolCreateInfo po = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT}; CHECK(vkCreateCommandPool(d, &po, 0, &cp)); VkCommandBuffer cmd[SLOTS]; VkCommandBufferAllocateInfo ca = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = cp, .commandBufferCount = SLOTS}; CHECK(vkAllocateCommandBuffers(d, &ca, cmd));
   VkFence fe[SLOTS]; VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT}; for (int i = 0; i < SLOTS; i++) CHECK(vkCreateFence(d, &fi, 0, &fe[i]));
-  struct { int cols, rows, layers; float shift; } k = {320, 180, 1, 0.0007f}; k.layers = (int)(mtri * 1e6 / (k.cols * k.rows * 2)); if (k.layers < 1) k.layers = 1; double t0 = now(), worst = 0, last = t0;
+  struct { int cols, rows, layers; float shift; } k = {320, 180, 1, 0.0007f}; k.layers = (int)(mtri * 1e6 / (k.cols * k.rows * 2)); if (k.layers < 1) k.layers = 1; int warm = getenv("WARM") ? atoi(getenv("WARM")) : 0; frames += warm; double t0 = now(), worst = 0, last = t0;
   for (frame = 0; frame < frames; frame++) {
+    if (frame == warm) { t0 = last = now(); worst = 0; }
     int s = frame % SLOTS; CHECK(vkWaitForFences(d, 1, &fe[s], 1, 20000000000ull)); CHECK(vkResetFences(d, 1, &fe[s])); VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; CHECK(vkBeginCommandBuffer(cmd[s], &bi));
     for (int x = 0; x < passes; x++) {
       VkImageMemoryBarrier mb[2] = {{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .newLayout = VK_IMAGE_LAYOUT_GENERAL, .image = im[0], .subresourceRange = {1, 0, 1, 0, 1}}, {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .newLayout = VK_IMAGE_LAYOUT_GENERAL, .image = im[1], .subresourceRange = {2, 0, 1, 0, 1}}}; vkCmdPipelineBarrier(cmd[s], 0x10000, 0x10000, 0, 0, 0, 0, 0, 2, mb);
       VkRenderingAttachmentInfo at[2] = {{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = iv[0], .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, .storeOp = VK_ATTACHMENT_STORE_OP_STORE}, {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = iv[1], .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE, .clearValue.depthStencil.depth = 1}};
       VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = sc, .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &at[0], .pDepthAttachment = &at[1]}; vkCmdBeginRendering(cmd[s], &ri); vkCmdBindPipeline(cmd[s], VK_PIPELINE_BIND_POINT_GRAPHICS, pipe); vkCmdPushConstants(cmd[s], pl, VK_SHADER_STAGE_VERTEX_BIT, 0, 16, &k);
-      for (int l = 0; l < k.layers; l++) vkCmdDraw(cmd[s], k.cols * k.rows * 6, 1, 0, l); vkCmdEndRendering(cmd[s]);
+      for (int l = 0; l < k.layers; l++) vkCmdDraw(cmd[s], frame < warm ? 3 : k.cols * k.rows * 6, 1, 0, l); vkCmdEndRendering(cmd[s]);
     }
     VkMemoryBarrier gb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_HOST_READ_BIT}; vkCmdPipelineBarrier(cmd[s], 0x10000, 0x10000, 0, 1, &gb, 0, 0, 0, 0);
     VkBufferImageCopy cr = {.imageSubresource = {1, 0, 0, 1}, .imageExtent = {W, H, 1}}; vkCmdCopyImageToBuffer(cmd[s], im[0], VK_IMAGE_LAYOUT_GENERAL, buf, 1, &cr); vkCmdPipelineBarrier(cmd[s], 0x10000, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &gb, 0, 0, 0, 0); CHECK(vkEndCommandBuffer(cmd[s]));
@@ -65,5 +67,5 @@ int main(int c, char **a) {
   for (int i = 0; i < SLOTS; i++) CHECK(vkWaitForFences(d, 1, &fe[i], 1, 20000000000ull));
   uint64_t sum = 1469598103934665603ull; long lit = 0; for (int i = 0; i < W * H; i++) { uint32_t v; memcpy(&v, px + i * 4, 4); sum = (sum ^ v) * 1099511628211ull; lit += v != 0; }
   if (getenv("DUMP")) { FILE *f = fopen(getenv("DUMP"), "wb"); fwrite(px, 1, W * H * 4, f); fclose(f); }
-  printf("%d frames, %.1f million triangles each: average %.2f ms, slowest %.1f ms, drawn pixels %ld, picture %016llx\nOK\n", frames, passes * k.layers * k.cols * k.rows * 2 / 1e6, (now() - t0) / frames, worst, lit, (unsigned long long)sum); _exit(0);
+  printf("%d frames, %.1f million triangles each: average %.2f ms, slowest %.1f ms, drawn pixels %ld, picture %016llx\nOK\n", frames - warm, passes * k.layers * k.cols * k.rows * 2 / 1e6, (now() - t0) / (frames - warm), worst, lit, (unsigned long long)sum); _exit(0);
 }

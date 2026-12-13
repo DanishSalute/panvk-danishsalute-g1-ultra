@@ -1,0 +1,50 @@
+From aaac524cd5a5b6dea04cf84160d6b4d003c3cce4 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 20:24:24 +0000
+Subject: [PATCH] panvk/csf: do not interrupt the CPU for signals between
+ subqueues on v14
+
+On kbase every sync point between the vertex, fragment and compute queue
+was signalled with system scope, which interrupts the CPU each time. That
+is needed when the queues are in separate groups. On v14 they share one
+group, where a signal with group scope is enough. Completion fences still
+use system scope.
+---
+ src/panfrost/vulkan/csf/panvk_instr.h | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_instr.h b/src/panfrost/vulkan/csf/panvk_instr.h
+index 37892d60..34bb8ea3 100644
+--- a/src/panfrost/vulkan/csf/panvk_instr.h
++++ b/src/panfrost/vulkan/csf/panvk_instr.h
+@@ -101,6 +101,17 @@ panvk_cs_signal_scope(const struct panvk_cmd_buffer *cmdbuf)
+    return MALI_CS_SYNC_SCOPE_CSG;
+ }
+ 
++/* Whether the other subqueues see a signal with CSG scope. On kbase they are in
++ * queue groups of their own unless panvk_kbase_one_group(). Only v14 relies on
++ * that so far. */
++static inline bool
++panvk_cs_group_signals_work(const struct panvk_cmd_buffer *cmdbuf)
++{
++   return !to_panvk_physical_device(cmdbuf->vk.base.device->physical)
++              ->kbase_node_path[0] ||
++          (PAN_ARCH >= 14 && panvk_kbase_one_group());
++}
++
+ /* kbase runs each subqueue in its own CSG. A deferred signal (tiling done,
+  * fragment done, ringbuf release) still pending when its stream blocks in a
+  * SYNC_WAIT on another subqueue is not sent: on a Pixel 7 (G710) VT and
+@@ -124,7 +135,8 @@ panvk_kbase_wait_deferred_syncs(const struct panvk_cmd_buffer *cmdbuf,
+       struct cs_builder *b = panvk_get_cs_builder(cmdbuf, id);                 \
+       panvk_per_arch(panvk_instr_begin_work)(                                  \
+          id, cmdbuf, PANVK_INSTR_WORK_TYPE_SYNC##__cnt_width##_ADD);           \
+-      if (scope == MALI_CS_SYNC_SCOPE_CSG)                                     \
++      if (scope == MALI_CS_SYNC_SCOPE_CSG &&                                   \
++          !panvk_cs_group_signals_work(cmdbuf))                                \
+          scope = panvk_cs_signal_scope(cmdbuf);                                \
+       cs_sync##__cnt_width##_add(b, propagate_error, scope, val, addr, async); \
+       struct panvk_instr_end_args instr_info = {                               \
+-- 
+2.53.0
+

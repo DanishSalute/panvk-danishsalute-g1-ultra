@@ -8,7 +8,7 @@ This is a fork of [faux123's PanVK driver](https://github.com/faux123/panvk-faux
 
 ## Our own driver: progress
 
-The releases here are faux123's driver with two fixes. On this branch we build our own from source. It is not ready for use yet.
+The releases here are faux123's driver with two fixes. We also build our own driver from source. It is not ready for everyday use yet.
 
 Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driver-performs) | [Install](#install)
 

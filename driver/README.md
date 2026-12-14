@@ -145,6 +145,10 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0051: do not shade hidden pixels. 60 expensive layers on top of each other, with a shader that discards: 22 ms before, 4 to 6 ms now, the phone's own
   driver 6 to 7. It needs all three patches. `PANVK_HSR=0` turns it off. Test: `../tools/depthtest.c` compares random pictures with depth, stencil,
   blending, discards and counted pixels with the phone's own driver. All of them are the same.
+- 0052 to 0056: backports of Mesa e90d5089, 75217eab, 0a65740a, c1584b1b and 141f953e. When geometry does not fit into memory, the GPU renders in
+  parts. The code for that could return too early, skip a cache flush, use descriptors that were not written yet, and it changed the command
+  buffer, so that one that is used again had the old scene behind the new one. Test: `../tools/resubmittest.c` with
+  `PANVK_KBASE_HEAP_CHUNKS=8,8`, 3 of 6 pictures wrong before, none now. A GPU loss is left, see `../KNOWN-ISSUES.md`.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -195,3 +199,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev21 | patches 0046 and 0047 | passes the gate with and without Kraid. Recording draws is cheaper, memory can be mapped twice. Not yet run in a game |
 | v0.1.0-dev22 | patch 0048 | passes the gate with and without Kraid. Destroyed textures and buffers no longer stay in memory. Not yet run in a game |
 | v0.1.0-dev23 | patches 0049 to 0051 | passes the gate with and without Kraid. Pixels hidden by nearer ones are no longer shaded, also below leaves, fences and hair. Not yet run in a game |
+| v0.1.0-dev24 | patches 0052 to 0056 | passes the gate with and without Kraid, as fast as v0.1.0-dev23 side by side. No more old pictures in command buffers that are used again after geometry memory ran out. Not yet run in a game |

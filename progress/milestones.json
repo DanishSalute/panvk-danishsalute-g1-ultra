@@ -1,5 +1,5 @@
 {
-  "version": "v0.1.0-dev23",
+  "version": "v0.1.0-dev24",
   "milestones": [
     {"id": "M1", "name": "Build our own driver", "goal": "Anyone can build the driver from source and undo any change.", "items": [
       {"t": "Builds from source with one command", "s": "done", "proof": "driver/all.sh"},
@@ -17,7 +17,7 @@
       {"t": "No frame waits more than 50 ms on a fence in a game (was up to 1311 ms on v0.1.0-dev4)", "s": "doing", "proof": ""},
       {"t": "30 minutes without a crash", "s": "todo", "proof": ""}
     ]},
-    {"id": "M3", "name": "Pass the driver tests", "goal": "Every vktest check the GPU supports passes.", "vktest": {"target": 107, "not_counted": "depth.bias_float", "why": "107 of 108 pass on g1fix2, the best result on this GPU"}},
+    {"id": "M3", "name": "Pass the driver tests", "goal": "Every vktest check the GPU supports passes.", "vktest": {"target": 115, "not_counted": "depth.bias_float", "why": "vktest 1.38 has 116 checks. With 1.36, 107 of 108 passed on g1fix2, the best result on this GPU"}},
     {"id": "M4", "name": "Keep the GPU busy", "goal": "The GPU always has work while a frame is drawn, as on the stock driver.", "items": [
       {"t": "Know where the GPU time goes, against stock", "s": "done", "proof": "hardware counters, tools/gpucount"},
       {"t": "Full benchmark run on our own build, as the new baseline", "s": "done", "proof": "v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame"},

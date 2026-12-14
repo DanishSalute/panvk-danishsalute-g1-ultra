@@ -1,23 +1,20 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev23, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev24, 2026-12-14. Remove an entry when its check passes.
 
-## 1. The GPU is lost when geometry memory runs out
+## 1. The GPU is still lost now and then when geometry memory runs out
 
-- **Seen:** `VK_ERROR_DEVICE_LOST` in about 1 of 10 runs with only 8 MB of geometry memory. 0 of 40 runs with 16 or 32 MB, 0 of 54 with the
-  normal 400 MB. v0.1.0-dev8 has it too. Not seen in a game yet, a very heavy scene could reach it.
-- **Reproduce** on the phone, in `/data/local/tmp/vkt`, about 12 times:
-  `PAN_USE_KRAID=none PANVK_KBASE_HEAP_CHUNKS=8,8 ./drawtest $PWD/check/libvulkan_panfrost.so 120 0.12 40` (also with `60 1 2`)
-- **Two symptoms in the log:** the vertex queue hangs (`timeout on subqueue 0`, `active 1`, no fault), or the GPU reads a garbage address
-  (`CSF group 0 fatal error`, exception 0xc0, sideband like 0x0000424242424200 or 0x000000cfaf424200).
-- **Parked on 2026-12-14**, because games get up to 400 MB. What is known now:
-  - Two copies of the test at once make it easier to hit: about 10 of 104 runs with 8 MB, 0 of 40 with 16 MB.
-  - Counting finished render passes (patch 0023) does not change it: 5 of 40 runs.
-  - Skipping the out-of-memory handler when the tiling of its pass is done left 1 of 36 runs. Too few to call it better, so it is not included.
-  - A maximum below 8 in `PANVK_KBASE_HEAP_CHUNKS` is ignored and the normal size is used. Such runs prove nothing.
-- **Where to look:** the out-of-memory handler in `src/panfrost/vulkan/csf/panvk_vX_exception_handler.c`, and the place that gives memory back
-  after a pass, `cs_finish_fragment` in `issue_fragment_jobs()` in `panvk_vX_cmd_draw.c`. The pictures of runs that finish are correct.
-- **Done when:** 50 runs of both scenes pass with 8 MB. Then make the 8 MB run in `driver/check.sh` block again instead of warn.
+- **Seen:** `VK_ERROR_DEVICE_LOST` with only 8 MB of geometry memory, in 8 of 100 runs of a scene with 40 small render passes and deferred vertex
+  shading turned off. v0.1.0-dev23 lost 10 of 20 runs. Patches 0052 to 0056 fixed most of it. Never seen with the normal 400 MB.
+- **Reproduce** on the phone, in `/data/local/tmp/vkt`, four copies at once:
+  `PAN_USE_KRAID=none PANVK_DVS=0 PANVK_KBASE_HEAP_CHUNKS=8,8 ./drawtest $PWD/check/libvulkan_panfrost.so 120 0.12 40`
+- **Probable cause:** the vertex queue works on several render passes ahead of the fragment queue since patch 0038. The passes ahead can take all
+  of the memory while the first one still needs some. The out-of-memory handler only gives back the memory of the first pass, so nobody can go on.
+  Supported by one test, not proven: v0.1.0-dev23 ran 16 of 16 times with `PANVK_LAZY_SYNC=0` and failed in the second round without it.
+- **Parked on 2026-12-14**, because passes ahead would have to fill 400 MB in a game. Holding the vertex queue back all the time would cost speed.
+- **If a game does hit it:** hold the vertex queue back only while the memory is nearly full.
+- Earlier runs with `drawtest ... 60 1 2` prove nothing any more. With deferred vertex shading that scene fits into 8 MB.
+- **Done when:** 100 runs pass with 8 MB. Then allow no failure in `driver/check.sh`, which accepts 1 of 8 now.
 
 ## 2. Slower than the stock driver
 

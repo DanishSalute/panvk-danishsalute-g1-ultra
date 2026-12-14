@@ -1,5 +1,5 @@
 {
-  "version": "v0.1.0-dev22",
+  "version": "v0.1.0-dev23",
   "milestones": [
     {"id": "M1", "name": "Build our own driver", "goal": "Anyone can build the driver from source and undo any change.", "items": [
       {"t": "Builds from source with one command", "s": "done", "proof": "driver/all.sh"},
@@ -43,7 +43,7 @@
       {"t": "Kraid's effect on speed measured", "s": "todo", "proof": ""},
       {"t": "Kraid compiles every shader by default", "s": "todo", "proof": ""},
       {"t": "At most 29 M arithmetic instructions per frame (46 M, stock 24 M)", "s": "todo", "proof": ""},
-      {"t": "Hidden pixels are skipped before shading, with correct pictures", "s": "todo", "proof": ""},
+      {"t": "Hidden pixels are skipped before shading, with correct pictures", "s": "done", "proof": "patches 0049 to 0051, tools/depthtest.c: 22 ms down to 4 to 6 ms"},
       {"t": "Pixel stage under 11 M cycles per frame (16.3 M, stock 10.5 M)", "s": "todo", "proof": ""}
     ]},
     {"id": "M8", "name": "Cut the CPU cost", "goal": "The driver leaves the processor to the game. It matters most for PC games.", "items": [

@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**36% overall** for v0.1.0-dev22: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**38% overall** for v0.1.0-dev23: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
@@ -17,7 +17,7 @@
 | M4 Keep the GPU busy | 40% (2 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
 | M5 Speed up the vertex stage | 20% (1 of 5) | Vertex work costs no more than on the stock driver. |
 | M6 Use less memory | 60% (3 of 5) | Games fit in memory, and each frame moves no more data than on the stock driver. |
-| M7 Speed up pixels and shaders | 0% (0 of 5) | Pixel work costs no more than on the stock driver. |
+| M7 Speed up pixels and shaders | 20% (1 of 5) | Pixel work costs no more than on the stock driver. |
 | M8 Cut the CPU cost | 33% (1 of 3) | The driver leaves the processor to the game. It matters most for PC games. |
 | M9 Smooth frames | 0% (0 of 3) | The benchmark game holds 60 fps, and the slow frames are hard to notice. |
 | M10 Run cool | 0% (0 of 4) | The same frame rate for no more power than the stock driver. |
@@ -101,7 +101,7 @@ Games fit in memory, and each frame moves no more data than on the stock driver.
 | Screen images are compressed, without artifacts | Done | patch 0003, tools/imagetest.c |
 | At most 330 MB moved per frame in the benchmark game (427 MB, stock 326 MB) | To do |  |
 
-## M7 Speed up pixels and shaders: 0%
+## M7 Speed up pixels and shaders: 20%
 
 Pixel work costs no more than on the stock driver.
 
@@ -110,7 +110,7 @@ Pixel work costs no more than on the stock driver.
 | Kraid's effect on speed measured | To do |  |
 | Kraid compiles every shader by default | To do |  |
 | At most 29 M arithmetic instructions per frame (46 M, stock 24 M) | To do |  |
-| Hidden pixels are skipped before shading, with correct pictures | To do |  |
+| Hidden pixels are skipped before shading, with correct pictures | Done | patches 0049 to 0051, tools/depthtest.c: 22 ms down to 4 to 6 ms |
 | Pixel stage under 11 M cycles per frame (16.3 M, stock 10.5 M) | To do |  |
 
 ## M8 Cut the CPU cost: 33%

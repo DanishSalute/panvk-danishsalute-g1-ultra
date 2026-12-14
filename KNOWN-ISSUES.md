@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev22, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev23, 2026-12-14. Remove an entry when its check passes.
 
 ## 1. The GPU is lost when geometry memory runs out
 
@@ -56,8 +56,11 @@ What still needs fixing, most important first. State of v0.1.0-dev22, 2026-12-14
 | one render pass per layer | 5.5 ms | 9 to 15 ms | 5.4 ms |
 | arithmetic | 6.8 ms | 8.3 ms | about 7.5 ms with v0.1.0-dev21 |
 
-- **Threads per pixel shader:** 486 of 1104 pixel shaders of a 3D game need more than 32 registers and run with half the threads (606 before patch
-  0032). Trying 1000 random instruction orders finds only about 20 more, so the rest needs changes before instruction ordering.
+- **Hidden pixels:** skipped since v0.1.0-dev23 (patches 0049 to 0051). Three kinds still get shaded, where the phone's own driver skips them: shaders
+  that write depth (22 ms against 5 in `TIME=60 KIND=3 tools/depthtest`), shaders that write the sample mask (`KIND=5`), and everything that Kraid
+  compiled. Games rarely do the first two. Next: count pixel cycles in a game, with `PANVK_HSR=0` for comparison.
+- **Threads per pixel shader:** 480 of 1104 pixel shaders of a 3D game need more than 32 registers and run with half the threads (606 before patch
+  0032). Patch 0050 made it worse for 18 shaders and better for 5. Trying 1000 random instruction orders finds only about 20 more, so the rest needs changes before instruction ordering.
 - **Render passes:** solved in the synthetic test with patches 0035 to 0038. A 3D game had 370 GPU interrupts and 93 cache flushes per frame with
   v0.1.0-dev12, stock 13 and 9. Next: count both again in a game.
 - **Clip distances:** pixel shaders get extra loads and a discard when the vertex shader writes clip distances. Stock does not offer the feature, so
@@ -96,6 +99,10 @@ Measured with small shaders on 2026-12-14, useful for the next compiler changes:
 - A wait between two GPU queues that really has to wait goes through the control processor and costs about 50 microseconds.
 - Memory in group 6 may use the system level cache, group 0 may not.
 - The GPU counts the last entry of a command ring as unread until the next one starts.
+- The kernel keeps the memory of unmapped buffers until request 81 (with value 0) tells it to let go.
+- To skip hidden pixels below a draw that discards, three things are needed at once: `ATEST` early in the shader, the bits "can cull" and "can be culled"
+  of the draw, and the prepass switched on for the render pass. Each one alone does nothing.
+- The phone's own driver changes the stencil of discarded pixels when the depth test is `NEVER`. Ours does not, which is right.
 
 ## Not bugs
 

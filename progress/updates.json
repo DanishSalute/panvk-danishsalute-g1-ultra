@@ -1,5 +1,6 @@
 [
-  {"v": "v0.1.0-dev22", "date": "2026-12-14", "what": "Textures and buffers that a game no longer needs really leave memory. Before, memory use only went up until the game closed", "state": "Newest build. Passes all our tests, not yet tried in a game"},
+  {"v": "v0.1.0-dev23", "date": "2026-12-14", "what": "The GPU no longer colours pixels that end up hidden, also behind leaves, fences and hair. Up to 5 times faster in our test, as fast as the phone's own driver", "state": "Newest build. Passes all our tests, not yet tried in a game"},
+  {"v": "v0.1.0-dev22", "date": "2026-12-14", "what": "Textures and buffers that a game no longer needs really leave memory. Before, memory use only went up until the game closed", "state": "Passes our tests"},
   {"v": "v0.1.0-dev21", "date": "2026-12-14", "what": "Preparing a frame takes 7 to 14% less processor time, and apps that map memory twice work", "state": "Passes our tests"},
   {"v": "v0.1.0-dev20", "date": "2026-12-14", "what": "Shaders are shorter: 3 to 5% less work for the same picture, and more for games that allow half precision", "state": "Passes our tests"},
   {"v": "v0.1.0-dev19", "date": "2026-12-14", "what": "Frames drawn in many steps are more than twice as fast in our test, as fast as on the phone's own driver. A crash with very many pieces of work at once is gone", "state": "Passes our tests"},

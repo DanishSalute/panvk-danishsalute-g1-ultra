@@ -139,6 +139,12 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0048: really give back freed memory. This phone's kernel keeps the pages of an unmapped buffer until the process ends, unless one more call follows.
   Up to v0.1.0-dev21 every texture and buffer that a game destroyed stayed in memory. `PANVK_KBASE_RELEASE=0` brings that back. Test:
   `../tools/leaktest.c` creates and destroys every kind of object: 200 rounds of one image left 576 MB behind, now nothing.
+- 0049: three wrong rules about which pixels may be skipped because a nearer one covers them. One read a value before it was set, one took every
+  shader with a discard for one with side effects, and one trusted Kraid, which does not report what the rules need.
+- 0050: decide at the start of a shader which pixels it discards. Before, the GPU only knew at the very end.
+- 0051: do not shade hidden pixels. 60 expensive layers on top of each other, with a shader that discards: 22 ms before, 4 to 6 ms now, the phone's own
+  driver 6 to 7. It needs all three patches. `PANVK_HSR=0` turns it off. Test: `../tools/depthtest.c` compares random pictures with depth, stencil,
+  blending, discards and counted pixels with the phone's own driver. All of them are the same.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -188,3 +194,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev20 | patches 0041 to 0045 | passes the gate with and without Kraid. Shaders are shorter. Not yet run in a game |
 | v0.1.0-dev21 | patches 0046 and 0047 | passes the gate with and without Kraid. Recording draws is cheaper, memory can be mapped twice. Not yet run in a game |
 | v0.1.0-dev22 | patch 0048 | passes the gate with and without Kraid. Destroyed textures and buffers no longer stay in memory. Not yet run in a game |
+| v0.1.0-dev23 | patches 0049 to 0051 | passes the gate with and without Kraid. Pixels hidden by nearer ones are no longer shaded, also below leaves, fences and hair. Not yet run in a game |

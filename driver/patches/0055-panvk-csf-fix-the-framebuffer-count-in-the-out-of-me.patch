@@ -1,0 +1,30 @@
+From 1cb6e07e2b6a3a2f18dab3957ee6ef0c619ef377 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 06:02:26 +0000
+Subject: [PATCH] panvk/csf: fix the framebuffer count in the out-of-memory
+ handler
+
+Backport of Mesa c1584b1b by Eric Guo. With multiview only the enabled
+views have framebuffer descriptors, but the handler went through all
+layers and read past the end.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 3b9777ac..55841df1 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -7329,7 +7329,8 @@ setup_tiler_oom_ctx(struct panvk_cmd_buffer *cmdbuf)
+    struct panvk_rendering_state *render = &cmdbuf->state.gfx.render;
+    struct cs_builder *b = panvk_get_cs_builder(cmdbuf, PANVK_SUBQUEUE_FRAGMENT);
+ 
+-   uint32_t layer_count = render->layer_count;
++   /* Multiview FBD arrays contain only the enabled views. */
++   uint32_t layer_count = calc_enabled_layer_count(cmdbuf);
+    uint32_t td_count = DIV_ROUND_UP(layer_count, MAX_LAYERS_PER_TILER_DESC);
+ 
+    struct cs_index counter = cs_scratch_reg32(b, 1);
+-- 
+2.53.0
+

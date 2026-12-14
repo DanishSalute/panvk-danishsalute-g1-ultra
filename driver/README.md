@@ -154,8 +154,8 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   `PANVK_KBASE_HEAP_CHUNKS=8,8`, 3 of 6 pictures wrong before, none now. A GPU loss is left, see `../KNOWN-ISSUES.md`.
 - 0057: a vertex shader comes out the same whichever pixel shader it is used with. 0044 removed the outputs nobody reads, and most surfaces of a 3D
   game were black around midday. 0044 still simplifies the pixel shader. No small test shows this yet, only a game.
-- 0058: vertex work waits for pixels that were drawn into a linear image, because that memory can also be read as a buffer. 0038 let it run ahead,
-  and an emulator showed spots of pure red, yellow and blue for a few frames. A new command buffer now also knows that pixel shaders wrote memory
+- 0058: vertex work waits for pixels that were drawn into a linear image, because that memory can also be read as a buffer. 0038 let it run ahead.
+  Found while looking for coloured flashes in an emulator, which it does not fix, see 0062. A new command buffer now also knows that pixel shaders wrote memory
   in the one before it. Test: `NOSTORE=1 PANVK_DVS=0 ../tools/synctest.c`, v0.2.0 had 3 of 200 rounds wrong, with the patch 0 of 400.
 - 0059: pixel shaders from pipeline libraries get a second version that does not look for clip distances. Without knowing the vertex shader, the
   first one has to read four more values and discard, which turns off the skipping of hidden pixels. The draw picks the right one. 60 hidden layers:
@@ -163,6 +163,12 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0060: after a secondary command buffer, compute is set up again. If a game bound the same compute pipeline as before, the GPU ran whatever the
   secondary had left there, and hung. An old mistake in the base. Test: `SECOND=1 ../tools/synctest.c`, 14 of 260 rounds lost the GPU.
 - 0061: vertex work also waits for render passes inside secondary command buffers. Found by reading the code, no test fails without it.
+- 0062: vertex work waits for render passes again where the application asks for it. 0038 let it start early when its shader reads no images, and an
+  emulator showed short flashes of pure colour. The exact cause is not known, see [KNOWN-ISSUES.md](../KNOWN-ISSUES.md). Waits are still bundled, and caches
+  are only emptied when an image is read. `PANVK_VERTEX_AHEAD=1` brings the early start back.
+
+With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
+screen on while testing.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 
@@ -215,4 +221,5 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev23 | patches 0049 to 0051 | passes the gate with and without Kraid. Pixels hidden by nearer ones are no longer shaded, also below leaves, fences and hair. Not yet run in a game |
 | v0.1.0-dev24 | patches 0052 to 0056 | **do not use**, like v0.1.0-dev20 to v0.1.0-dev23: most surfaces of a 3D game are black around midday (patch 0044). Passes the gate |
 | v0.1.0-dev25 | patch 0057 | passes the gate with and without Kraid. All scenes of a 3D game's benchmark look right, also on the real screen: 60, 45, 47 and 54 fps in passes 0 to 3, v0.1.0-dev13 had 59, 41, 42 and 49. The long pass 4 was not played to its end |
-| **v0.2.0** | none | the first release. The same driver as v0.1.0-dev25 under its new name |
+| **v0.2.0** | none | the first release. The same driver as v0.1.0-dev25 under its new name. An emulator shows short flashes of pure colour with it |
+| v0.3.0-beta1 | patches 0058 to 0061 | passes the gate with and without Kraid. Not released: the flashes in an emulator are still there |

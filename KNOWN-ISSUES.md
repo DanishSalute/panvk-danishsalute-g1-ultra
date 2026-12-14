@@ -1,8 +1,33 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev25, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.2.0 and the work on v0.3.0, 2026-12-14. Remove an entry when its check passes.
 
-## 1. The GPU is lost with 8 MB of geometry memory and early vertex shading
+## 1. Short flashes of pure colour in an emulator
+
+- **Seen:** with v0.2.0 and v0.3.0-beta1, triangles of terrain, walls or bushes turn pure red, yellow, blue or cyan for 1 to 3 frames. They are in the
+  right place, only the values at their corners are wrong. A 3D game's own Android version did not show it.
+- **Comes from** patch 0038, which lets vertex work start before earlier render passes are done if its shader reads no images. The phone's own driver
+  does not show the flashes.
+- **Measured** with a build that did one part of the postponed work every 12 seconds, two recordings of 170 seconds. Pictures with flashes:
+
+| Done right away | Recording 1 | Recording 2 |
+|---|---|---|
+| nothing | 7.4% | 3.7% |
+| waiting for earlier vertex work | 12.8% | 8.0% |
+| emptying the texture caches | 8.8% | 5.5% |
+| waiting for fragments | none | none |
+| everything | none | none |
+
+  The last two rows had a few hits, 0.3 to 3.4%. The worst picture of each section was looked at: a menu, a running character and dark grass.
+- **Worked around** by patch 0062 for v0.3.0: vertex work waits for fragments again. Still to be confirmed in the emulator.
+  With 120 render passes per picture, the worst case, that costs about a quarter: 39 ms instead of 32. Without any lazy waits it is 47.
+- **Cause not known.** Ruled out: deferred vertex shading (`PANVK_DVS=0` flashes too), linear images that are also buffers (patch 0058 fixed a real
+  mistake there, but not this), fragment shaders that write memory (there are none), command buffers that do not know about waits of the one before, and
+  geometry memory that is used again too early (`tools/aheadtest.c`, also with `MIX=1`, finds nothing).
+- **Next:** find out whether the vertex stages read something too early or overwrite something too early. `PANVK_VERTEX_AHEAD=1` brings the flashes back.
+- The speckled shadows in the same game are not ours, the phone's own driver shows them too.
+
+## 2. The GPU is lost with 8 MB of geometry memory and early vertex shading
 
 - **Seen:** `VK_ERROR_DEVICE_LOST`, only with both `PANVK_KBASE_HEAP_CHUNKS=8,8` and `PANVK_DVS=0`. How often depends on the state of the phone:
   the same build failed in 0 of 4, 8 of 100 and 16 of 16 runs within one day. Counting failures of one build alone proves nothing.
@@ -15,7 +40,7 @@ What still needs fixing, most important first. State of v0.1.0-dev25, 2026-12-14
   The notes for v0.1.0-dev24 called the loss much rarer and blamed passes that run ahead. Both were wrong.
 - **Parked on 2026-12-14.** `driver/check.sh` requires the way games run to pass and only reports the other one.
 
-## 2. Why a vertex shader must not depend on the fragment shader
+## 3. Why a vertex shader must not depend on the fragment shader
 
 - Patch 0044 removed vertex shader outputs that nobody reads. Most surfaces of a 3D game were black around midday, from v0.1.0-dev20 to
   v0.1.0-dev24. Patch 0057 keeps the outputs, and all scenes of its benchmark are right.
@@ -23,7 +48,7 @@ What still needs fixing, most important first. State of v0.1.0-dev25, 2026-12-14
   tests with random shader pairs do not show the problem, so nothing but a game catches it. Next: a test that draws the same geometry twice with
   two fragment shaders and an equal depth test.
 
-## 3. Slower than the stock driver
+## 4. Slower than the stock driver
 
 - **Solved in v0.1.0-dev11:** passes 1, 2 and 4 of a 3D game's benchmark were slower than on g1fix2, because vertex shaders ran out of registers
   and moved up to 1151 MB per frame through memory. Patch 0024 fixed it.
@@ -77,14 +102,14 @@ What still needs fixing, most important first. State of v0.1.0-dev25, 2026-12-14
   again too early.
 - **Cache flushes:** patch 0030 flushes once for up to 16 command buffers in a submission instead of after each one.
 
-## 4. The first draw with a geometry shader takes about 15 ms
+## 5. The first draw with a geometry shader takes about 15 ms
 
 - **Cause:** the shared work area of 64 MiB gets its memory piece by piece when the GPU first touches it, and each piece stops the GPU. It happens once
   per start of a game. `core.gs_side_effect_passthrough` measures exactly that, so it passes and fails around its limit. The gate keeps it as `fail`.
 - Getting the memory before it is needed would fix it, but costs 64 MiB in every game that uses one geometry shader.
 - `perf.tess_small_draw_cost` passed 6 of 6 times with v0.1.0-dev19, close to its limit. Small tessellated draws cost about 50 microseconds each.
 
-## 5. Screen images are not compressed
+## 6. Screen images are not compressed
 
 - The grey screen is solved in v0.1.0-dev12 (patch 0025), checked on the real screen in an emulator with "Disable HW overlays" turned off.
   It works around the cause by asking for uncompressed images.

@@ -18,12 +18,12 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**43% overall** with v0.2.0. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**42% overall** with v0.2.0. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
 | **M1** Build our own driver | `██████████` 100% | 5 of 5 | Complete |
-| **M2** Run a game cleanly | `███████░░░` 71% | 5 of 7 | No frame waits more than 50 ms on a fence in a game |
+| **M2** Run a game cleanly | `█████░░░░░` 57% | 4 of 7 | No artifacts on screen |
 | **M3** Pass the driver tests | `█████████░` 94% | 109 of 115 | 6 checks left |
 | **M4** Keep the GPU busy | `████████░░` 80% | 4 of 5 | No queue has work for under 8% of GPU time |
 | **M5** Speed up the vertex stage | `██░░░░░░░░` 20% | 1 of 5 | Vertex stage under 6 M cycles per frame |
@@ -44,7 +44,7 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.2.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.2.0) | 2026-12-14 | First release of our own driver. The same as v0.1.0-dev25: correct picture, about 10% faster than v0.1.0-dev13 in a 3D game | Newest version. One 3D game looks right, Windows games are not tested yet |
+| [v0.2.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.2.0) | 2026-12-14 | First release of our own driver. The same as v0.1.0-dev25: correct picture, about 10% faster than v0.1.0-dev13 in a 3D game | Newest version. One 3D game looks right. An emulator shows short flashes of pure colour, a fix is being tested. Windows games are not tested yet |
 | [v0.1.0-dev25](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev25) | 2026-12-14 | Surfaces in a 3D game are no longer black in daylight. This was broken from v0.1.0-dev20 to v0.1.0-dev24 | A 3D game looks right on the screen and runs about 10% faster than with v0.1.0-dev13 |
 | [v0.1.0-dev24](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev24) | 2026-12-14 | Very heavy scenes that run out of geometry memory no longer leave old pictures behind | Do not use: surfaces in a 3D game are black, like in v0.1.0-dev20 to dev23 |
 | [v0.1.0-dev23](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev23) | 2026-12-14 | The GPU no longer colours pixels that end up hidden, also behind leaves, fences and hair. Up to 5 times faster in our test, as fast as the phone's own driver | Passes our tests |
@@ -129,6 +129,7 @@ To undo it, select another driver. Your system driver is not changed. If the scr
 
 ## Known problems
 
+- **Some emulated games show short flashes of pure colour with v0.2.0.** A fix is being tested for v0.3.0.
 - PC (BC) textures are converted to another compressed format. Colours can be off very slightly.
 - Open bugs are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - The driver is not conformant, and other games may crash or show glitches.

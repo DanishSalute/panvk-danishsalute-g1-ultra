@@ -1,0 +1,31 @@
+From 520474d189ac30d9850e379bffad0bc3ba18c5b2 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 05:56:47 +0000
+Subject: [PATCH] panvk: always flush the texture caches after incremental
+ rendering
+
+Backport of Mesa 75217eab by Erik Faye-Lund. The out-of-memory handler
+asks for a flush with ID 0, which means now. copy_fbd() overwrote the
+register before, so the flush could be skipped and the next part of the
+render pass loaded old tiles.
+---
+ src/panfrost/vulkan/csf/panvk_vX_exception_handler.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c b/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
+index 35f4be1d..ad1d8255 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
+@@ -346,7 +346,8 @@ generate_tiler_oom_handler(struct panvk_device *dev,
+       cs_wait_slot(&b, SB_ID(LS));
+ 
+       /* We need to flush the texture caches so future preloads see the new
+-       * content. */
++       * content. copy_fbd() may have used this register. */
++      cs_move32_to(&b, flush_id, 0);
+       cs_flush_caches(&b, MALI_CS_FLUSH_MODE_NONE, MALI_CS_FLUSH_MODE_NONE,
+                       MALI_CS_OTHER_FLUSH_MODE_INVALIDATE, flush_id,
+                       cs_defer(SB_IMM_MASK, SB_ID(IMM_FLUSH)));
+-- 
+2.53.0
+

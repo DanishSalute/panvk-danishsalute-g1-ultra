@@ -157,6 +157,12 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0058: vertex work waits for pixels that were drawn into a linear image, because that memory can also be read as a buffer. 0038 let it run ahead,
   and an emulator showed spots of pure red, yellow and blue for a few frames. A new command buffer now also knows that pixel shaders wrote memory
   in the one before it. Test: `NOSTORE=1 PANVK_DVS=0 ../tools/synctest.c`, v0.2.0 had 3 of 200 rounds wrong, with the patch 0 of 400.
+- 0059: pixel shaders from pipeline libraries get a second version that does not look for clip distances. Without knowing the vertex shader, the
+  first one has to read four more values and discard, which turns off the skipping of hidden pixels. The draw picks the right one. 60 hidden layers:
+  13.3 ms before, 1.1 to 2.4 ms now, the same as whole pipelines. `PANVK_CLIP_ALT=0` turns it off. Test: `../tools/cliptest.c`.
+- 0060: after a secondary command buffer, compute is set up again. If a game bound the same compute pipeline as before, the GPU ran whatever the
+  secondary had left there, and hung. An old mistake in the base. Test: `SECOND=1 ../tools/synctest.c`, 14 of 260 rounds lost the GPU.
+- 0061: vertex work also waits for render passes inside secondary command buffers. Found by reading the code, no test fails without it.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 

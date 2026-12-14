@@ -7,14 +7,14 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**38% overall** for v0.1.0-dev25: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**42% overall** for v0.1.0-dev25: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
 | M1 Build our own driver | 100% (5 of 5) | Anyone can build the driver from source and undo any change. |
 | M2 Run a game cleanly | 71% (5 of 7) | A 3D game starts, looks right, and keeps running. |
 | M3 Pass the driver tests | 94% (109 of 115) | Every vktest check the GPU supports passes. |
-| M4 Keep the GPU busy | 40% (2 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
+| M4 Keep the GPU busy | 80% (4 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
 | M5 Speed up the vertex stage | 20% (1 of 5) | Vertex work costs no more than on the stock driver. |
 | M6 Use less memory | 60% (3 of 5) | Games fit in memory, and each frame moves no more data than on the stock driver. |
 | M7 Speed up pixels and shaders | 20% (1 of 5) | Pixel work costs no more than on the stock driver. |
@@ -65,7 +65,7 @@ Every vktest check the GPU supports passes.
 | `compat.texel_buffer_type_punning` | To do | result: warn |
 | `core.gs_side_effect_passthrough` | To do | result: fail |
 
-## M4 Keep the GPU busy: 40%
+## M4 Keep the GPU busy: 80%
 
 The GPU always has work while a frame is drawn, as on the stock driver.
 
@@ -73,8 +73,8 @@ The GPU always has work while a frame is drawn, as on the stock driver.
 |---|---|---|
 | Know where the GPU time goes, against stock | Done | hardware counters, tools/gpucount |
 | Full benchmark run on our own build, as the new baseline | Done | v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame |
-| Queues wait for each other on the GPU, without the CPU (7 interrupts per frame with v0.1.0-dev24, 331 on g1fix2, stock 13) | In progress |  |
-| At most 15 cache flushes per frame (16 with v0.1.0-dev24, 104 on g1fix2, stock 9) | To do |  |
+| Queues wait for each other on the GPU, without the CPU (6 interrupts per frame, 331 on g1fix2, stock 13) | Done | v0.1.0-dev25, measured in a 3D game |
+| At most 15 cache flushes per frame (15, 104 on g1fix2, stock 9) | Done | v0.1.0-dev25, measured in a 3D game |
 | No queue has work for under 8% of GPU time (20%, stock 8%) | To do |  |
 
 ## M5 Speed up the vertex stage: 20%

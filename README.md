@@ -20,14 +20,14 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**38% overall** with v0.1.0-dev25. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**42% overall** with v0.1.0-dev25. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
 | **M1** Build our own driver | `██████████` 100% | 5 of 5 | Complete |
 | **M2** Run a game cleanly | `███████░░░` 71% | 5 of 7 | No frame waits more than 50 ms on a fence in a game |
 | **M3** Pass the driver tests | `█████████░` 94% | 109 of 115 | 6 checks left |
-| **M4** Keep the GPU busy | `████░░░░░░` 40% | 2 of 5 | Queues wait for each other on the GPU, without the CPU |
+| **M4** Keep the GPU busy | `████████░░` 80% | 4 of 5 | No queue has work for under 8% of GPU time |
 | **M5** Speed up the vertex stage | `██░░░░░░░░` 20% | 1 of 5 | Vertex stage under 6 M cycles per frame |
 | **M6** Use less memory | `██████░░░░` 60% | 3 of 5 | The tiler recovers when its memory runs out, instead of crashing the GPU |
 | **M7** Speed up pixels and shaders | `██░░░░░░░░` 20% | 1 of 5 | Kraid's effect on speed measured |
@@ -46,7 +46,7 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev25](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev25) | 2026-12-14 | Surfaces in a 3D game are no longer black in daylight. This was broken from v0.1.0-dev20 to v0.1.0-dev24 | Newest build. All scenes of a 3D game's benchmark look right |
+| [v0.1.0-dev25](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev25) | 2026-12-14 | Surfaces in a 3D game are no longer black in daylight. This was broken from v0.1.0-dev20 to v0.1.0-dev24 | Newest build. A 3D game looks right on the screen and runs about 10% faster than with v0.1.0-dev13 |
 | [v0.1.0-dev24](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev24) | 2026-12-14 | Very heavy scenes that run out of geometry memory no longer leave old pictures behind | Do not use: surfaces in a 3D game are black, like in v0.1.0-dev20 to dev23 |
 | [v0.1.0-dev23](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev23) | 2026-12-14 | The GPU no longer colours pixels that end up hidden, also behind leaves, fences and hair. Up to 5 times faster in our test, as fast as the phone's own driver | Passes our tests |
 | [v0.1.0-dev22](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev22) | 2026-12-14 | Textures and buffers that a game no longer needs really leave memory. Before, memory use only went up until the game closed | Passes our tests |

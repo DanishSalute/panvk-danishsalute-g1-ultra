@@ -66,7 +66,7 @@ What still needs fixing, most important first. State of v0.1.0-dev25, 2026-12-14
 - **Threads per pixel shader:** 480 of 1104 pixel shaders of a 3D game need more than 32 registers and run with half the threads (606 before patch
   0032). Patch 0050 made it worse for 18 shaders and better for 5. Trying 1000 random instruction orders finds only about 20 more, so the rest needs changes before instruction ordering.
 - **Render passes:** solved in the synthetic test with patches 0035 to 0038. A 3D game had 370 GPU interrupts and 93 cache flushes per frame with
-  v0.1.0-dev12, stock 13 and 9. v0.1.0-dev24 has 7 and 16 in the same game.
+  v0.1.0-dev12, stock 13 and 9. v0.1.0-dev25 has 6 and 15 in the same game.
 - **Clip distances:** pixel shaders get extra loads and a discard when the vertex shader writes clip distances. Stock does not offer the feature, so
   some games never use it there. Next: measure a game with it hidden.
 - `PAN_USE_KRAID` does not change a game's saved shaders, so a game keeps using the old ones. Runs compared that way prove nothing.

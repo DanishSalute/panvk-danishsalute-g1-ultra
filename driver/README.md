@@ -202,4 +202,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev22 | patch 0048 | passes the gate with and without Kraid. Destroyed textures and buffers no longer stay in memory. Not yet run in a game |
 | v0.1.0-dev23 | patches 0049 to 0051 | passes the gate with and without Kraid. Pixels hidden by nearer ones are no longer shaded, also below leaves, fences and hair. Not yet run in a game |
 | v0.1.0-dev24 | patches 0052 to 0056 | **do not use**, like v0.1.0-dev20 to v0.1.0-dev23: most surfaces of a 3D game are black around midday (patch 0044). Passes the gate |
-| v0.1.0-dev25 | patch 0057 | passes the gate with and without Kraid. All scenes of a 3D game's benchmark look right |
+| v0.1.0-dev25 | patch 0057 | passes the gate with and without Kraid. All scenes of a 3D game's benchmark look right, also on the real screen: 60, 45, 47 and 54 fps in passes 0 to 3, v0.1.0-dev13 had 59, 41, 42 and 49. The long pass 4 was not played to its end |

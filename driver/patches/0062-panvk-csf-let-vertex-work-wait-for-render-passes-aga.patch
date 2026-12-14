@@ -1,0 +1,134 @@
+From ba436fe10471c9b8bace197a799987695ac11252 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 12:07:07 +0000
+Subject: [PATCH] panvk/csf: let vertex work wait for render passes again
+
+Vertex work that reads no images could start before render passes the
+application told it to wait for. An emulator then showed spots of pure
+colour: triangles in the right place with wrong values at their corners.
+A build that added one part of the postponed work every 12 seconds showed
+none while vertex work waited for fragments, and 4 to 13% bad frames with
+nothing, with only cache flushes and with only waits for vertex work.
+
+What the vertex stages need from the fragments is not known. The shaders
+in question read no images, no fragment shader writes memory, and tests
+with many render passes are right. So wait, and keep the rest of the lazy
+waits. PANVK_VERTEX_AHEAD=1 brings the old behaviour back.
+---
+ src/panfrost/vulkan/csf/panvk_cmd_buffer.h    | 42 +++++++++++++++++--
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c | 11 +++--
+ 2 files changed, 45 insertions(+), 8 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+index 05158831..8062fcd9 100644
+--- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+@@ -13,6 +13,10 @@
+ 
+ #include <stdint.h>
+ 
++#include "util/u_debug.h"
++
++#include "util/u_atomic.h"
++
+ #include "panvk_physical_device.h"
+ #include "panvk_device.h"
+ #include "genxml/cs_builder.h"
+@@ -782,6 +786,23 @@ panvk_peek_cs_builder(struct panvk_cmd_buffer *cmdbuf, uint32_t subqueue)
+ void panvk_per_arch(cmd_flush_lazy_sync)(struct panvk_cmd_buffer *cmdbuf,
+                                          uint32_t subqueue);
+ 
++/* Whether vertex work that reads no images may start before render passes it
++ * should wait for are done. Faster, but an emulator then shows spots of pure
++ * colour for a few frames. Waiting for fragments alone stops that. What the
++ * vertex stages need from them is not known, so this is off. */
++static inline bool
++panvk_vertex_ahead(void)
++{
++   static int cached = -1;
++   int v = p_atomic_read(&cached);
++
++   if (v < 0) {
++      v = debug_get_bool_option("PANVK_VERTEX_AHEAD", false);
++      p_atomic_set(&cached, v);
++   }
++   return v;
++}
++
+ static inline bool
+ panvk_lazy_sync_is_empty(const struct panvk_lazy_sync *lazy)
+ {
+@@ -808,10 +829,11 @@ panvk_get_cs_builder(struct panvk_cmd_buffer *cmdbuf, uint32_t subqueue)
+    return &cs->builder;
+ }
+ 
+-/* Vertex work that does not read images does not have to wait for render
+- * passes before it, unless fragment shaders wrote memory. Between these two
+- * calls such a wait stays pending, anything else pending is emitted first.
+- * Returns the state to restore. */
++/* Vertex work that does not read images does not need the texture caches to be
++ * invalidated, nor earlier vertex work to be finished. Between these two calls
++ * both stay pending, anything else pending is emitted first. With
++ * panvk_vertex_ahead() the wait for render passes stays pending too, unless
++ * fragment shaders wrote memory. Returns the state to restore. */
+ static inline bool
+ panvk_keep_vt_lazy_sync(struct panvk_cmd_buffer *cmdbuf)
+ {
+@@ -825,6 +847,18 @@ panvk_keep_vt_lazy_sync(struct panvk_cmd_buffer *cmdbuf)
+                 lazy->cache_flush.l2 != MALI_CS_FLUSH_MODE_NONE ||
+                 lazy->cache_flush.lsc != MALI_CS_FLUSH_MODE_NONE))
+       panvk_per_arch(cmd_flush_lazy_sync)(cmdbuf, PANVK_SUBQUEUE_VERTEX_TILER);
++   else if (!old && lazy->wait_subqueue_mask && !panvk_vertex_ahead()) {
++      struct panvk_cs_state *vt =
++         &cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER];
++      struct panvk_lazy_sync rest = vt->lazy;
++
++      rest.wait_subqueue_mask = 0;
++      vt->lazy.wait_sb_mask = 0;
++      memset(&vt->lazy.cache_flush, 0, sizeof(vt->lazy.cache_flush));
++      panvk_per_arch(cmd_flush_lazy_sync)(cmdbuf, PANVK_SUBQUEUE_VERTEX_TILER);
++      vt->lazy = rest;
++      vt->synced = false;
++   }
+ 
+    cmdbuf->state.keep_vt_lazy_sync = true;
+    return old;
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 8b3cbe51..61fa1263 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -1868,7 +1868,8 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+    /* An earlier command buffer may have ended with a wait for render passes
+     * that no vertex work of its own needed. Nobody knows here, so vertex work
+     * that reads images waits once, and all vertex work if render passes can
+-    * write something else than images. */
++    * write something else than images. Without panvk_vertex_ahead() every
++    * command buffer waits at its end, and only the caches are left. */
+    if (use_lazy_sync(cmdbuf)) {
+       struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+       const bool linear = p_atomic_read(&dev->linear_targets);
+@@ -1876,7 +1877,8 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+       cmdbuf->state.frag_wrote_linear = linear;
+       cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].lazy =
+          (struct panvk_lazy_sync){
+-            .wait_subqueue_mask = BITFIELD_BIT(PANVK_SUBQUEUE_FRAGMENT),
++            .wait_subqueue_mask =
++               panvk_vertex_ahead() ? BITFIELD_BIT(PANVK_SUBQUEUE_FRAGMENT) : 0,
+             .cache_flush.others = MALI_CS_OTHER_FLUSH_MODE_INVALIDATE,
+             .frag_wrote_memory =
+                linear || p_atomic_read(&dev->frag_writes_memory),
+@@ -2137,8 +2139,9 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+       for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++)
+          memset(cs[i].waited_point, 0, sizeof(cs[i].waited_point));
+ 
+-      add_lazy_wait(&cs[vt], frag,
+-                    cs[frag].sync_point_base + cs[frag].relative_sync_point);
++      if (panvk_vertex_ahead())
++         add_lazy_wait(&cs[vt], frag,
++                       cs[frag].sync_point_base + cs[frag].relative_sync_point);
+       cs[vt].lazy.cache_flush.others |= MALI_CS_OTHER_FLUSH_MODE_INVALIDATE;
+       if (primary->state.frag_writes_memory ||
+           primary->state.frag_wrote_linear ||
+-- 
+2.53.0
+

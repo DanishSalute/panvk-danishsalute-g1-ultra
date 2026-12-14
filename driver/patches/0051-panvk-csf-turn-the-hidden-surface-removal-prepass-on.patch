@@ -1,0 +1,53 @@
+From 4c13fb6a0da239cfb8b8951099cef61ed01827d1 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 23:48:52 +0000
+Subject: [PATCH] panvk/csf: turn the hidden surface removal prepass on for v14
+
+It finds pixels that a nearer draw covers before they are shaded, also
+below draws that discard. 60 expensive full screen layers with discards
+took 22 ms, now 4 ms. The proprietary driver needs 6 ms.
+
+PANVK_HSR=0 turns it off.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 18 +++++++++++++++++-
+ 1 file changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 7ef5ae30..3b9777ac 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -687,6 +687,22 @@ fs_desc_dirty(struct panvk_cmd_buffer *cmdbuf)
+           gfx_sets_dirty(cmdbuf, fs ? fs->desc_info.used_set_mask : 0);
+ }
+ 
++/* Off by default on v13, where nobody has tested it. */
++static bool
++use_hsr_prepass(void)
++{
++   static int on = -1;
++   int v = p_atomic_read(&on);
++
++   if (v < 0) {
++      v = PANVK_DEBUG(HSR_PREPASS) ||
++          debug_get_bool_option("PANVK_HSR", PAN_ARCH >= 14);
++      p_atomic_set(&on, v);
++   }
++
++   return PAN_ARCH >= 13 && v;
++}
++
+ static VkResult
+ prepare_fs_desc(struct panvk_cmd_buffer *cmdbuf)
+ {
+@@ -2050,7 +2066,7 @@ get_fb_descs(struct panvk_cmd_buffer *cmdbuf)
+       .sample_pos_array_pointer = dev->sample_positions->addr.dev +
+          pan_sample_positions_offset(pan_sample_pattern(sample_count)),
+       .provoking_vertex_first = get_first_provoking_vertex(cmdbuf),
+-      .allow_hsr_prepass = PAN_ARCH >= 13 && PANVK_DEBUG(HSR_PREPASS),
++      .allow_hsr_prepass = use_hsr_prepass(),
+       .tiler_ctx = &tiler_ctx,
+    };
+ 
+-- 
+2.53.0
+

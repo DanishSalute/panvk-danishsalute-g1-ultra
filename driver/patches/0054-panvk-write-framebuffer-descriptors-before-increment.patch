@@ -1,0 +1,28 @@
+From 7cbabc0857dc48513c97897b3d8f00202a0f8d1a Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 05:56:51 +0000
+Subject: [PATCH] panvk: write framebuffer descriptors before incremental
+ rendering uses them
+
+Backport of Mesa 0a65740a by Erik Faye-Lund. Nothing waited for the
+descriptors that the out-of-memory handler copies, so the GPU could read
+old ones.
+---
+ src/panfrost/vulkan/csf/panvk_vX_exception_handler.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c b/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
+index ad1d8255..769bf0ef 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
+@@ -269,6 +269,7 @@ generate_tiler_oom_handler(struct panvk_device *dev,
+ 
+          copy_fbd(&b, has_zs_ext, rt_count, current_fbd_ptr_reg, ir_descs_ptr,
+                   scratch_fbd_ptr_reg);
++         cs_flush_stores(&b);
+ 
+ #if PAN_ARCH >= 14
+          /* Emit the scratch fbd layer state. */
+-- 
+2.53.0
+

@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**42% overall** for v0.1.0-dev25: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**43% overall** for v0.2.0: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
@@ -22,7 +22,7 @@
 | M9 Smooth frames | 0% (0 of 3) | The benchmark game holds 60 fps, and the slow frames are hard to notice. |
 | M10 Run cool | 0% (0 of 4) | The same frame rate for no more power than the stock driver. |
 | M11 Run PC games | 0% (0 of 4) | Windows games run through DXVK on our own build. |
-| M12 Release it for others | 20% (1 of 5) | Someone else can install it, and report problems usefully. |
+| M12 Release it for others | 40% (2 of 5) | Someone else can install it, and report problems usefully. |
 
 ## M1 Build our own driver: 100%
 
@@ -155,14 +155,14 @@ Windows games run through DXVK on our own build.
 | Monster Hunter: World gets in game (DirectX 11) | To do |  |
 | Works in GameNative and one more emulator | To do |  |
 
-## M12 Release it for others: 20%
+## M12 Release it for others: 40%
 
 Someone else can install it, and report problems usefully.
 
 | Goal | Status | Proof |
 |---|---|---|
 | Clear names and version numbers | Done | driver/README.md |
-| Install guide for our own builds | To do |  |
+| Install guide for our own builds | Done | README.md, Install |
 | Beta tested on 3 other phones | To do |  |
 | Problem report form | To do |  |
-| v0.1.0 released | To do |  |
+| v1.0.0 released | To do |  |

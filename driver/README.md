@@ -14,15 +14,18 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.1.0-dev2 (Mali-G1) |
-| File | `panvk_danishsalute_v0.1.0-dev2_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.1.0-dev2` |
+| In the app's driver list | PanVK DanishSalute v0.2.0 (Mali-G1) |
+| File | `panvk_danishsalute_v0.2.0_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.2.0` |
 
-- `-dev1`, `-dev2`: development builds for testing, not for everyday use
-- `-beta1`: ready for other people to try
-- no suffix: a normal release
+- **0.3.0**, the middle number: something new or clearly faster
+- **0.2.1**, the last number: only fixes
+- `-beta1` at the end: ready to try before a release
+- **1.0.0:** five games look right and run without crashes, three of them Windows games through DXVK, the gate passes, and someone has tested it
+  on a second phone
 
-Our own source builds start at 0.1.0. The v2.0.0-g1fix packages are faux123's driver with small fixes, not these builds.
+Every version passes `check.sh` in both modes and is looked at in a game before it is released. v0.1.0-dev1 to v0.1.0-dev25 were development
+builds, before this rule. The v2.0.0-g1fix packages are faux123's driver with small fixes, not these builds, even if their number is higher.
 
 ## vktest on the Find X9, 2026-12-13
 
@@ -203,3 +206,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev23 | patches 0049 to 0051 | passes the gate with and without Kraid. Pixels hidden by nearer ones are no longer shaded, also below leaves, fences and hair. Not yet run in a game |
 | v0.1.0-dev24 | patches 0052 to 0056 | **do not use**, like v0.1.0-dev20 to v0.1.0-dev23: most surfaces of a 3D game are black around midday (patch 0044). Passes the gate |
 | v0.1.0-dev25 | patch 0057 | passes the gate with and without Kraid. All scenes of a 3D game's benchmark look right, also on the real screen: 60, 45, 47 and 54 fps in passes 0 to 3, v0.1.0-dev13 had 59, 41, 42 and 49. The long pass 4 was not played to its end |
+| **v0.2.0** | none | the first release. The same driver as v0.1.0-dev25 under its new name |

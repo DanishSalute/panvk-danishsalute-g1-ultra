@@ -2,13 +2,11 @@
 
 A custom Vulkan driver for running PC games on Android phones with the **Mali-G1-Ultra** GPU, such as the Oppo Find X9. No root needed.
 
-This is a fork of [faux123's PanVK driver](https://github.com/faux123/panvk-faux123-driver-ace) v2.0.0 with two fixes for this GPU. **It is not made or supported by faux123.** Please do not report problems with this build to them.
+**v0.2.0 is the first release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested on one phone. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
 
-**This is an experimental test build.** It has been tested on one phone.
+Older releases here (v2.0.0-g1fix) are [faux123's driver](https://github.com/faux123/panvk-faux123-driver-ace) with two fixes. Their number is higher, but they are older.
 
-## Our own driver: progress
-
-The releases here are faux123's driver with two fixes. We also build our own driver from source. It is not ready for everyday use yet.
+## Progress
 
 Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driver-performs) | [Install](#install)
 
@@ -20,7 +18,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**42% overall** with v0.1.0-dev25. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**43% overall** with v0.2.0. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -35,7 +33,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 | **M9** Smooth frames | `░░░░░░░░░░` 0% | 0 of 3 | 60 fps in the benchmark game |
 | **M10** Run cool | `░░░░░░░░░░` 0% | 0 of 4 | Power and temperature measured off the charger, against stock |
 | **M11** Run PC games | `░░░░░░░░░░` 0% | 0 of 4 | Fallout: New Vegas plays |
-| **M12** Release it for others | `██░░░░░░░░` 20% | 1 of 5 | Install guide for our own builds |
+| **M12** Release it for others | `████░░░░░░` 40% | 2 of 5 | Beta tested on 3 other phones |
 <!-- end of milestones -->
 
 ### Updates
@@ -46,7 +44,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev25](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev25) | 2026-12-14 | Surfaces in a 3D game are no longer black in daylight. This was broken from v0.1.0-dev20 to v0.1.0-dev24 | Newest build. A 3D game looks right on the screen and runs about 10% faster than with v0.1.0-dev13 |
+| [v0.2.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.2.0) | 2026-12-14 | First release of our own driver. The same as v0.1.0-dev25: correct picture, about 10% faster than v0.1.0-dev13 in a 3D game | Newest version. One 3D game looks right, Windows games are not tested yet |
+| [v0.1.0-dev25](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev25) | 2026-12-14 | Surfaces in a 3D game are no longer black in daylight. This was broken from v0.1.0-dev20 to v0.1.0-dev24 | A 3D game looks right on the screen and runs about 10% faster than with v0.1.0-dev13 |
 | [v0.1.0-dev24](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev24) | 2026-12-14 | Very heavy scenes that run out of geometry memory no longer leave old pictures behind | Do not use: surfaces in a 3D game are black, like in v0.1.0-dev20 to dev23 |
 | [v0.1.0-dev23](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev23) | 2026-12-14 | The GPU no longer colours pixels that end up hidden, also behind leaves, fences and hair. Up to 5 times faster in our test, as fast as the phone's own driver | Passes our tests |
 | [v0.1.0-dev22](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev22) | 2026-12-14 | Textures and buffers that a game no longer needs really leave memory. Before, memory use only went up until the game closed | Passes our tests |
@@ -77,45 +76,37 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 
 Built-in benchmark of a 3D game, Oppo Find X9, same settings, one run per driver, 2026-12-13 and 2026-12-14. Average fps, higher is better.
 
-| Scene | Our v0.1.0-dev10 | Our v0.1.0-dev11 | **Our v0.1.0-dev13** | g1fix2 (faux123 with two fixes) | Phone's own driver |
+| Scene | v0.1.0-dev10 | v0.1.0-dev13 | **v0.2.0** | g1fix2 (faux123 with two fixes) | Phone's own driver |
 |---|---|---|---|---|---|
-| 0 | 51 | 58 | **60** | 44 | 62 |
-| 1 | 22 | 36 | **41** | 37 | 61 |
-| 2 | 26 | 40 | **44** | 37 | 61 |
-| 3 | 49 | 49 | **51** | 41 | 61 |
-| 4 | 23 | 42 | **46** | 40 | 61 |
-| Average | 34 | 45 | **48** | 40 | 61 |
-
-The slowest 1% of frames got shorter too: in scene 2 from 53 ms with v0.1.0-dev11 to 33 ms with v0.1.0-dev13.
+| 0 | 51 | 60 | **60** | 44 | 62 |
+| 1 | 22 | 41 | **45** | 37 | 61 |
+| 2 | 26 | 44 | **47** | 37 | 61 |
+| 3 | 49 | 51 | **54** | 41 | 61 |
+| 4 | 23 | 46 | not played to its end | 40 | 61 |
 
 The phone's own driver was probably held at 60 fps by the game, so the real gap can be larger.
 
-GPU work per frame in scene 1, lower is better:
+Per frame in scenes 0 to 3, lower is better:
 
-| | Our v0.1.0-dev10 | **Our v0.1.0-dev11** | g1fix2 | Phone's own driver |
-|---|---|---|---|---|
-| All GPU cycles | 69 M | **44 M** | 47 M | 19 M |
-| Vertex cycles | 40 M | **12 M** | 19 M | 7 M |
-| Pixel cycles | 23 M | **27 M** | 22 M | 13 M |
-| Shader writes to memory | 1151 MB | **195 MB** | 197 MB | 195 MB |
+| | v0.1.0-dev13 | **v0.2.0** | Phone's own driver |
+|---|---|---|---|
+| All GPU cycles | 31 M | **25 M** | 17 M |
+| Vertex cycles | 6.2 M | **5.9 M** | 3.9 M |
+| Pixel cycles | 17.8 M | **14.9 M** | 10.5 M |
+| GPU interrupts | 301 | **6** | 13 |
 
 ## Will it work on my phone?
 
 | GPU | Use this build? |
 |---|---|
 | Mali-G1-Ultra | Yes. This is what it is for |
-| Mali-G1-Premium, Mali-G1-Pro | Untested. They use the same GPU generation (v14), so the fixes should apply |
-| Other Mali | No. The fixes do nothing there. Use [faux123's release](https://github.com/faux123/panvk-faux123-driver-ace/releases) |
+| Mali-G1-Premium, Mali-G1-Pro | Untested. Same GPU generation (v14), but some settings are tuned for the G1-Ultra |
+| Other Mali | No. Use [zenithblue-oss](https://github.com/zenithblue-oss/panvk-kbase-android/releases) or [faux123](https://github.com/faux123/panvk-faux123-driver-ace/releases) |
 | Adreno (Snapdragon) | No. Use a Turnip driver |
 
-## What it fixes
-
-- GPU crashes (`DEVICE_LOST`) in tessellation and BC texture tests.
-- Dark and bright squares over lit scenes in Monster Hunter: World.
-
-Details and the patch: [patches/g1-sparse-tls-wls](patches/g1-sparse-tls-wls).
-
 ## Game results
+
+With v0.2.0, only a native Android 3D game and its benchmark are tested. The picture is right, with no crash. **The Windows games below ran on v2.0.0-g1fix2** and are still to be repeated. Results with v0.2.0 are very welcome.
 
 Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative 1.4.2, DXVK 2.6.1-gplasync, 1280x720. Short sessions, 2026-12-13.
 
@@ -131,14 +122,15 @@ No GPU errors were logged in these sessions. No DirectX 11 game has been played 
 
 1. Download the `.adpkg.zip` from [Releases](../../releases). Do not unzip it.
 2. In GameNative, open the driver manager and import the zip.
-3. In the game's graphics settings, select `PanVK faux123 v2.0.0 G1 fix 2 (unofficial)`.
+3. In the game's graphics settings, select `PanVK DanishSalute v0.2.0 (Mali-G1)`.
 4. Set BCn emulation to None.
 
 To undo it, select another driver. Your system driver is not changed. If the screen freezes, force-close the app, or hold the power button to restart.
 
 ## Known problems
 
-- **High memory use.** Compressed (BC) textures take several times more memory than on a PC. Large games can be closed by Android.
+- PC (BC) textures are converted to another compressed format. Colours can be off very slightly.
+- Open bugs are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - The driver is not conformant, and other games may crash or show glitches.
 
 ## Reporting results
@@ -154,9 +146,9 @@ Logs can contain account details, so check them before posting.
 
 ## Credits
 
-- **[faux123](https://github.com/faux123)** made the driver this build is based on. You can [sponsor their work](https://github.com/sponsors/faux123).
+- **[faux123](https://github.com/faux123)** made the driver the first releases here were based on. You can [sponsor their work](https://github.com/sponsors/faux123).
 - **[Mesa and the Panfrost team](https://gitlab.freedesktop.org/mesa/mesa)** wrote PanVK.
-- **[zenithblue-oss](https://github.com/zenithblue-oss/panvk-kbase-android)** wrote the patches that run PanVK on Android's Mali kernel driver.
+- **[zenithblue-oss](https://github.com/zenithblue-oss/panvk-kbase-android)** wrote the patches that run PanVK on Android's Mali kernel driver. Our driver is built on their work.
 - **[bylaws](https://github.com/bylaws/libadrenotools)** wrote AdrenoTools, which loads custom drivers without root.
 
 The fixes here were found and made with help from Claude (AI).

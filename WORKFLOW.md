@@ -18,7 +18,7 @@
 | 1. Pick | Take the goal, mark it `doing` in `progress/milestones.json` | one clear target |
 | 2. Reproduce | Write or extend a test in `tools/` | it fails on ours, passes on a good driver |
 | 3. Fix | Add one patch in `driver/patches/` with `driver/edit.sh` | the test passes |
-| 4. Check | `driver/check.sh kraid 0.1.0-dev4` | PASS, or back to step 3 |
+| 4. Check | `driver/check.sh kraid 0.3.0` | PASS, or back to step 3 |
 | 5. Save | Commit the patch, commit the test, tag the build, push | can be undone |
 | 6. Try it | Run the benchmark game, record the result | real numbers |
 | 7. Update | Mark the goal `done` with its proof, add the version to the top of `progress/updates.json`, run `python progress/build.py`, commit | the chart and the front page move |
@@ -39,4 +39,5 @@ Set `NDK` to your Android NDK folder first. `SWITCH=PAN_USE_KRAID=all` tests wit
 
 ## Versions
 
-Development builds (`-dev`) can break. A `-beta` needs M1 to M3 finished. v0.1.0 needs all milestones.
+Numbers follow [driver/README.md](driver/README.md#names-and-versions). A version passes the gate in both modes and looks right in a game before it is
+released, and has at most five new patches. 1.0.0 has its own list there.

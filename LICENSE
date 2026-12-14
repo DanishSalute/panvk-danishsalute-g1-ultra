@@ -1,6 +1,8 @@
 MIT License
 
 Copyright (c) 2026 faux123
+Copyright (c) 2026 panvk-kbase-android contributors (zenithblue-oss/panvk-kbase-android)
+Copyright (c) 2026 DanishSalute
 
 Mesa and PanVK are copyright their respective authors and are distributed under
 the MIT License. See https://gitlab.freedesktop.org/mesa/mesa for the upstream
@@ -24,3 +26,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+The driver also uses kernel interface headers by Arm (mali_kbase), which are
+licensed as GPL-2.0 WITH Linux-syscall-note. The source of every version is at
+https://github.com/DanishSalute/panvk-danishsalute-g1-ultra

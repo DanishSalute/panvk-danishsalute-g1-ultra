@@ -1,5 +1,5 @@
 {
-  "version": "v0.1.0-dev25",
+  "version": "v0.2.0",
   "milestones": [
     {"id": "M1", "name": "Build our own driver", "goal": "Anyone can build the driver from source and undo any change.", "items": [
       {"t": "Builds from source with one command", "s": "done", "proof": "driver/all.sh"},
@@ -70,10 +70,10 @@
     ]},
     {"id": "M12", "name": "Release it for others", "goal": "Someone else can install it, and report problems usefully.", "items": [
       {"t": "Clear names and version numbers", "s": "done", "proof": "driver/README.md"},
-      {"t": "Install guide for our own builds", "s": "todo", "proof": ""},
+      {"t": "Install guide for our own builds", "s": "done", "proof": "README.md, Install"},
       {"t": "Beta tested on 3 other phones", "s": "todo", "proof": ""},
       {"t": "Problem report form", "s": "todo", "proof": ""},
-      {"t": "v0.1.0 released", "s": "todo", "proof": ""}
+      {"t": "v1.0.0 released", "s": "todo", "proof": ""}
     ]}
   ]
 }

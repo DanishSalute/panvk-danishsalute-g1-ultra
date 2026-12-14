@@ -1,6 +1,7 @@
 """Writes random pairs of vertex and pixel shaders, to test what the compiler does with the values passed between them.
 usage: python linktest.py <glslc> <output folder> [how many] [first seed]      Run them with linktest.c.
-Some values are constant, used twice, never read or spread over arrays and partial locations, which is what a compiler can simplify."""
+Some values are constant, used twice, never read or spread over arrays and partial locations, which is what a compiler can simplify.
+A pixel shader may also read what the vertex shader does not have. Vulkan does not define that, the phone's own driver gives 0 and games need it."""
 import os, random, subprocess, sys
 glslc, out, count, first = sys.argv[1], sys.argv[2], int((sys.argv + [0] * 5)[3] or 60), int((sys.argv + [0] * 5)[4] or 1)
 os.makedirs(out, exist_ok=True)
@@ -12,8 +13,9 @@ def pair(seed):
         flat = "flat " if base != "float" or r.random() < 0.3 else r.choice(["", "", "noperspective ", "centroid "])
         t = base if n == 1 else ("vec" if base == "float" else base[0] + "vec") + str(n)
         comp = r.randrange(0, 5 - n) if n < 4 and not array and r.random() < 0.4 else 0; where = f"location = {loc}" + (f", component = {comp}" if comp else "")
-        size = f"[{array}]" if array else ""; decl_v.append(f"layout({where}) {flat}out {t} v{i}{size};"); written = r.random() < 0.95; read = r.random() < 0.65
-        if read and written: decl_f.append(f"layout({where}) {flat}in {t} v{i}{size};")
+        size = f"[{array}]" if array else ""; written = r.random() < 0.9; read = r.random() < 0.65
+        if written: decl_v.append(f"layout({where}) {flat}out {t} v{i}{size};")
+        if read: decl_f.append(f"layout({where}) {flat}in {t} v{i}{size};")
         loc += array or 1
         for a in range(array or 1):
             name = f"v{i}" + (f"[{a}]" if array else "")
@@ -25,8 +27,8 @@ def pair(seed):
                 else: e = f"int(p.v[{r.randrange(4)}]) + {r.randrange(0, 50)}"
                 made.append(e); parts.append(f"{base}({e})")
             if written: body.append(f"  {name} = {parts[0] if n == 1 else t + '(' + ', '.join(parts) + ')'};")
-            if read and written:
-                for c in sorted(r.sample(range(n), r.randrange(1, n + 1))): reads.append(f"uint({'round(' if base == 'float' else '('}{name}{'.' + 'xyzw'[c] if n > 1 else ''}))")
+            if read:
+                for c in sorted(r.sample(range(n), r.randrange(1, n + 1))): x = name + ('.' + 'xyzw'[c] if n > 1 else ''); reads.append(f"uint(round({x}) * 2.0 + 3.0)" if base == "float" else f"uint({x})")
     push = "layout(push_constant) uniform P { uint v[4]; } p;\n"
     vs = "#version 450\n" + push + "\n".join(decl_v) + "\nvoid main() {\n  gl_Position = vec4(vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1) * 4.0 - 1.0, 0, 1 + gl_VertexIndex * 0.5); gl_Position.xy *= gl_Position.w;\n" + "\n".join(body) + "\n}\n"
     fs = "#version 450\n" + "\n".join(decl_f) + "\nlayout(location = 0) out uint o;\nvoid main() {\n  uint h = 7u;\n" + "".join(f"  h = h * 16777619u ^ {x};\n" for x in reads) + "  o = h;\n}\n"

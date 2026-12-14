@@ -1,0 +1,208 @@
+From 943e98c49c98949bc807788d290cd42d7629235e Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 10:30:24 +0000
+Subject: [PATCH] panvk/csf: make vertex work wait for linear render targets
+
+Vertex work runs ahead of earlier render passes if its shader reads no
+images and no fragment shader wrote memory. But a linear image shares its
+memory with buffers: a game can draw into it and then read it as vertex,
+uniform or storage buffer. The vertex shader then read data that was not
+there yet, and an emulator showed spots of pure colour for a few frames.
+
+Remember render passes that write an image the application asked to be
+linear, and make the next barrier for the vertex stages count them like
+fragment shaders that write memory.
+
+A new command buffer now also knows about both kinds. The wait that the
+command buffer before it left out was forgotten.
+
+tools/synctest.c with NOSTORE=1 and PANVK_DVS=0 shows the mistake.
+---
+ src/panfrost/vulkan/csf/panvk_cmd_buffer.h    |  3 +++
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c | 14 +++++++++-
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c   |  5 ++++
+ src/panfrost/vulkan/panvk_cmd_draw.h          |  1 +
+ src/panfrost/vulkan/panvk_device.h            |  4 +++
+ src/panfrost/vulkan/panvk_image.c             |  6 +++++
+ src/panfrost/vulkan/panvk_image.h             |  9 +++++++
+ src/panfrost/vulkan/panvk_vX_cmd_draw.c       | 26 +++++++++++++++++++
+ 8 files changed, 67 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+index b0bbb167..05158831 100644
+--- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+@@ -659,6 +659,9 @@ struct panvk_cmd_buffer {
+       bool keep_vt_lazy_sync;
+       /* Shaders that write memory were used in these stages */
+       bool frag_writes_memory;
++      /* A render pass wrote a linear image the application may also read as a
++       * buffer, and no barrier made the vertex stages wait for it yet */
++      bool frag_wrote_linear;
+       bool vertex_writes_memory;
+       /* CPU-side estimate used by the kbase queue to choose a conservative
+        * tiler-heap renewal cadence. */
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 4ec765fa..191b8daa 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -1436,8 +1436,12 @@ cmd_pipeline_barrier_lazy(struct panvk_cmd_buffer *cmdbuf,
+ 
+    if ((cs[vt].lazy.wait_subqueue_mask & BITFIELD_BIT(frag)) &&
+        (cmdbuf->state.frag_writes_memory ||
++        cmdbuf->state.frag_wrote_linear ||
+         p_atomic_read(&dev->frag_writes_memory)))
+       cs[vt].lazy.frag_wrote_memory = true;
++
++   if (wait_subqueue_mask[vt] & BITFIELD_BIT(frag))
++      cmdbuf->state.frag_wrote_linear = false;
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+@@ -1863,12 +1867,19 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+ 
+    /* An earlier command buffer may have ended with a wait for render passes
+     * that no vertex work of its own needed. Nobody knows here, so vertex work
+-    * that reads images waits once. */
++    * that reads images waits once, and all vertex work if render passes can
++    * write something else than images. */
+    if (use_lazy_sync(cmdbuf)) {
++      struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++      const bool linear = p_atomic_read(&dev->linear_targets);
++
++      cmdbuf->state.frag_wrote_linear = linear;
+       cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].lazy =
+          (struct panvk_lazy_sync){
+             .wait_subqueue_mask = BITFIELD_BIT(PANVK_SUBQUEUE_FRAGMENT),
+             .cache_flush.others = MALI_CS_OTHER_FLUSH_MODE_INVALIDATE,
++            .frag_wrote_memory =
++               linear || p_atomic_read(&dev->frag_writes_memory),
+          };
+    }
+ 
+@@ -1925,6 +1936,7 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+       primary->state.contains_timestamp_queries |=
+          secondary->state.contains_timestamp_queries;
+       primary->state.frag_writes_memory |= secondary->state.frag_writes_memory;
++      primary->state.frag_wrote_linear |= secondary->state.frag_wrote_linear;
+       primary->state.vertex_writes_memory |=
+          secondary->state.vertex_writes_memory;
+ 
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 55841df1..d3d7556a 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -7590,6 +7590,11 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+    if (inherits_render_ctx(cmdbuf))
+       cmdbuf->state.gfx.frag_written.overflow = true;
+ 
++   if (p_atomic_read(&dev->linear_targets) &&
++       (inherits_render_ctx(cmdbuf) ||
++        panvk_per_arch(cmd_renders_to_linear)(cmdbuf)))
++      cmdbuf->state.frag_wrote_linear = true;
++
+    /* Now initialize the fragment bits. */
+    cs_update_frag_ctx(b) {
+ #if PAN_ARCH >= 14
+diff --git a/src/panfrost/vulkan/panvk_cmd_draw.h b/src/panfrost/vulkan/panvk_cmd_draw.h
+index 2163d74d..2a4cd799 100644
+--- a/src/panfrost/vulkan/panvk_cmd_draw.h
++++ b/src/panfrost/vulkan/panvk_cmd_draw.h
+@@ -716,6 +716,7 @@ void panvk_per_arch(cmd_select_tile_size)(struct panvk_cmd_buffer *cmdbuf);
+ 
+ #if PAN_ARCH >= 10
+ void panvk_per_arch(cmd_track_frag_writes)(struct panvk_cmd_buffer *cmdbuf);
++bool panvk_per_arch(cmd_renders_to_linear)(const struct panvk_cmd_buffer *cmdbuf);
+ #endif
+ 
+ struct panvk_draw_info {
+diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
+index 08fad6de..c53f191c 100644
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -64,6 +64,10 @@ struct panvk_device {
+     * for CSF. */
+    uint32_t frag_writes_memory;
+ 
++   /* The application has an image that is linear and that render passes can
++    * write. Its memory can also be read as a buffer. */
++   uint32_t linear_targets;
++
+    struct {
+       simple_mtx_t lock;
+       struct util_vma_heap heap;
+diff --git a/src/panfrost/vulkan/panvk_image.c b/src/panfrost/vulkan/panvk_image.c
+index 305a11b9..bcf96bc9 100644
+--- a/src/panfrost/vulkan/panvk_image.c
++++ b/src/panfrost/vulkan/panvk_image.c
+@@ -1061,6 +1061,12 @@ panvk_image_init(struct panvk_image *image,
+     * modifier selection. */
+    image->vk.drm_format_mod = panvk_image_get_mod(image, pCreateInfo);
+ 
++   if (panvk_image_is_shared_linear(&image->vk) &&
++       (pCreateInfo->usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
++                              VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
++                              VK_IMAGE_USAGE_TRANSFER_DST_BIT)))
++      p_atomic_set(&to_panvk_device(image->vk.base.device)->linear_targets, 1);
++
+    /* Some modifiers like AFBC affect some decisions we make for vkmeta, but
+     * we don't want to outright prevent these modifiers. If those weren't used,
+     * we apply additional flags here. */
+diff --git a/src/panfrost/vulkan/panvk_image.h b/src/panfrost/vulkan/panvk_image.h
+index 00114e43..8ff461b9 100644
+--- a/src/panfrost/vulkan/panvk_image.h
++++ b/src/panfrost/vulkan/panvk_image.h
+@@ -394,4 +394,13 @@ panvk_image_plane_crc_header_addr(const struct panvk_image *image)
+           img_plane->plane.layout.slices[0].crc.header_offset_B;
+ }
+ 
++/* Only images the application asked to be linear have a layout that lets it
++ * read their memory as a buffer. Small images often are linear without that. */
++static inline bool
++panvk_image_is_shared_linear(const struct vk_image *image)
++{
++   return image->drm_format_mod == DRM_FORMAT_MOD_LINEAR &&
++          image->tiling != VK_IMAGE_TILING_OPTIMAL;
++}
++
+ #endif
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+index d0c097e9..dd3be78b 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+@@ -755,6 +755,32 @@ panvk_per_arch(cmd_track_frag_writes)(struct panvk_cmd_buffer *cmdbuf)
+    frag_written_add_store(fw, &render->fb.spill.store.s);
+ }
+ 
++static bool
++iview_is_shared_linear(const struct panvk_image_view *iview)
++{
++   return iview && panvk_image_is_shared_linear(iview->vk.image);
++}
++
++/* Whether the render pass writes an image whose memory the application can
++ * also read as a buffer. */
++bool
++panvk_per_arch(cmd_renders_to_linear)(const struct panvk_cmd_buffer *cmdbuf)
++{
++   const struct panvk_rendering_state *render = &cmdbuf->state.gfx.render;
++
++   for (unsigned i = 0; i < MAX_RTS; i++) {
++      if (iview_is_shared_linear(render->color_attachments.iviews[i]) ||
++          iview_is_shared_linear(
++             render->color_attachments.resolve[i].dst_iview))
++         return true;
++   }
++
++   return iview_is_shared_linear(render->z_attachment.iview) ||
++          iview_is_shared_linear(render->z_attachment.resolve.dst_iview) ||
++          iview_is_shared_linear(render->s_attachment.iview) ||
++          iview_is_shared_linear(render->s_attachment.resolve.dst_iview);
++}
++
+ static bool
+ load_target_reads_image(const struct pan_fb_load_target *target,
+                         bool include_border)
+-- 
+2.53.0
+

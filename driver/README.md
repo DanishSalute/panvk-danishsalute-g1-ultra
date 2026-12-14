@@ -154,6 +154,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   `PANVK_KBASE_HEAP_CHUNKS=8,8`, 3 of 6 pictures wrong before, none now. A GPU loss is left, see `../KNOWN-ISSUES.md`.
 - 0057: a vertex shader comes out the same whichever pixel shader it is used with. 0044 removed the outputs nobody reads, and most surfaces of a 3D
   game were black around midday. 0044 still simplifies the pixel shader. No small test shows this yet, only a game.
+- 0058: vertex work waits for pixels that were drawn into a linear image, because that memory can also be read as a buffer. 0038 let it run ahead,
+  and an emulator showed spots of pure red, yellow and blue for a few frames. A new command buffer now also knows that pixel shaders wrote memory
+  in the one before it. Test: `NOSTORE=1 PANVK_DVS=0 ../tools/synctest.c`, v0.2.0 had 3 of 200 rounds wrong, with the patch 0 of 400.
 
 Screenshots are not proof of a clean picture, they go through the GPU and the screen does not. Look at the screen.
 

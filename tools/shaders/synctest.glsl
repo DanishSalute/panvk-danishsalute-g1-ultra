@@ -15,7 +15,7 @@ layout(location = 0) flat out uint o;
 #ifdef VS_TEXTURE
 layout(set = 0, binding = 2) uniform usampler2D t;
 #else
-layout(location = 0) in uint number;
+layout(location = 0) in uint number; layout(location = 1) in uint first; // the first number of the buffer, for every vertex
 #endif
 void main() {
   ivec2 c = ivec2(gl_VertexIndex & 63, gl_VertexIndex >> 6); gl_Position = vec4((vec2(c) + 0.5) / 32.0 - 1.0, 0, 1); gl_PointSize = 1.0;
@@ -24,6 +24,7 @@ void main() {
   c.x ^= int(texelFetch(t, ivec2(0), 0).x & 63u); gl_Position.x = (float(c.x) + 0.5) / 32.0 - 1.0;
 #else
   o = result(number);
+  c.x ^= int(first & 63u); gl_Position.x = (float(c.x) + 0.5) / 32.0 - 1.0;
 #endif
 }
 #endif

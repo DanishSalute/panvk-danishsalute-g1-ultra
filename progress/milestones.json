@@ -12,7 +12,7 @@
       {"t": "Screen buffers can be imported", "s": "done", "proof": "patch 0001, tools/anbtest.c"},
       {"t": "Finished frames reach the screen", "s": "done", "proof": "patch 0002, tools/anbtest.c"},
       {"t": "A 3D game starts and draws its scene", "s": "done", "proof": "v0.1.0-dev3"},
-      {"t": "No artifacts on screen", "s": "doing", "proof": "A 3D game looks right since v0.1.0-dev25. An emulator shows short flashes of pure colour with v0.2.0, a fix is being tested"},
+      {"t": "No artifacts on screen", "s": "doing", "proof": "A 3D game looks right since v0.1.0-dev25. An emulator has no flashes of pure colour any more with v0.3.0-beta2. Windows games still to be looked at"},
       {"t": "All GPU queues run in one shared group", "s": "done", "proof": "patches 0005 and 0006, tools/stalltest.sh"},
       {"t": "No frame waits more than 50 ms on a fence in a game (was up to 1311 ms on v0.1.0-dev4)", "s": "doing", "proof": ""},
       {"t": "30 minutes without a crash", "s": "todo", "proof": ""}

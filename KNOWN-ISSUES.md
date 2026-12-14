@@ -2,7 +2,7 @@
 
 What still needs fixing, most important first. State of v0.2.0 and the work on v0.3.0, 2026-12-14. Remove an entry when its check passes.
 
-## 1. Short flashes of pure colour in an emulator
+## 1. Short flashes of pure colour in an emulator (worked around in v0.3.0-beta2)
 
 - **Seen:** with v0.2.0 and v0.3.0-beta1, triangles of terrain, walls or bushes turn pure red, yellow, blue or cyan for 1 to 3 frames. They are in the
   right place, only the values at their corners are wrong. A 3D game's own Android version did not show it.
@@ -19,8 +19,9 @@ What still needs fixing, most important first. State of v0.2.0 and the work on v
 | everything | none | none |
 
   The last two rows had a few hits, 0.3 to 3.4%. The worst picture of each section was looked at: a menu, a running character and dark grass.
-- **Worked around** by patch 0062 for v0.3.0: vertex work waits for fragments again. Still to be confirmed in the emulator.
-  With 120 render passes per picture, the worst case, that costs about a quarter: 39 ms instead of 32. Without any lazy waits it is 47.
+- **Worked around** by patch 0062 for v0.3.0: vertex work waits for fragments again. Confirmed in the emulator with
+  v0.3.0-beta2, on the screen and in a recording: 0 of 345 pictures with pure colour, 18 of 154 with v0.3.0-beta1.
+  With 120 render passes per picture, the worst case, that costs 11 to 25%, with millions of small triangles 13 to 22%.
 - **Cause not known.** Ruled out: deferred vertex shading (`PANVK_DVS=0` flashes too), linear images that are also buffers (patch 0058 fixed a real
   mistake there, but not this), fragment shaders that write memory (there are none), command buffers that do not know about waits of the one before, and
   geometry memory that is used again too early (`tools/aheadtest.c`, also with `MIX=1`, finds nothing).

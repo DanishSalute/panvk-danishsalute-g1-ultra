@@ -45,7 +45,7 @@ A 3D game starts, looks right, and keeps running.
 | Screen buffers can be imported | Done | patch 0001, tools/anbtest.c |
 | Finished frames reach the screen | Done | patch 0002, tools/anbtest.c |
 | A 3D game starts and draws its scene | Done | v0.1.0-dev3 |
-| No artifacts on screen | In progress | A 3D game looks right since v0.1.0-dev25. An emulator shows short flashes of pure colour with v0.2.0, a fix is being tested |
+| No artifacts on screen | In progress | A 3D game looks right since v0.1.0-dev25. An emulator has no flashes of pure colour any more with v0.3.0-beta2. Windows games still to be looked at |
 | All GPU queues run in one shared group | Done | patches 0005 and 0006, tools/stalltest.sh |
 | No frame waits more than 50 ms on a fence in a game (was up to 1311 ms on v0.1.0-dev4) | In progress |  |
 | 30 minutes without a crash | To do |  |

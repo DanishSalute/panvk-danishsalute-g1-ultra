@@ -1,0 +1,227 @@
+From fb7bb1e0135bed3d8986ec5cb824375429bb2b0d Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 06:02:29 +0000
+Subject: [PATCH] panvk/csf: keep the framebuffer descriptors when geometry
+ memory runs out
+
+Backport of Mesa 141f953e by Eric Guo. When a render pass ran out of
+geometry memory, the handler changed the descriptors of the command buffer
+so that the last part loads what the first parts drew. Submitted again, the
+command buffer then loaded the old picture instead of clearing it.
+
+Use separate descriptors for the last part. Test: tools/resubmittest.c, with
+PANVK_KBASE_HEAP_CHUNKS=8,8 a single triangle had the previous scene behind it.
+---
+ src/panfrost/genxml/cs_builder.h              | 20 +++++++++++---
+ src/panfrost/vulkan/csf/panvk_cmd_buffer.h    |  4 ++-
+ src/panfrost/vulkan/csf/panvk_queue.h         |  1 +
+ .../vulkan/csf/panvk_vX_exception_handler.c   | 26 +++++++++++++++----
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c  | 13 ++++++++++
+ 5 files changed, 54 insertions(+), 10 deletions(-)
+
+diff --git a/src/panfrost/genxml/cs_builder.h b/src/panfrost/genxml/cs_builder.h
+index ec0d30a0..d689a2d7 100644
+--- a/src/panfrost/genxml/cs_builder.h
++++ b/src/panfrost/genxml/cs_builder.h
+@@ -2631,12 +2631,21 @@ struct cs_function_ctx {
+ struct cs_function {
+    struct cs_block block;
+    struct cs_dirty_tracker dirty;
++   BITSET_DECLARE(dont_restore, 256);
+    struct cs_function_ctx ctx;
+    unsigned dump_size;
+    uint64_t address;
+    uint32_t length;
+ };
+ 
++/* The caller sees what the function leaves in these registers. */
++static inline void
++cs_function_dont_restore(struct cs_function *func, struct cs_index range)
++{
++   for (unsigned i = 0; i < range.size; i++)
++      BITSET_SET(func->dont_restore, range.reg + i);
++}
++
+ static inline struct cs_function *
+ cs_function_start(struct cs_builder *b,
+                   struct cs_function *function,
+@@ -2685,9 +2694,12 @@ cs_function_end(struct cs_builder *b,
+ 
+    /* Try to minimize number of load/store by grouping them */
+    unsigned nregs = b->conf.nr_registers - b->conf.nr_kernel_registers;
++   BITSET_DECLARE(save_regs, 256);
+    unsigned pos, last = 0;
+ 
+-   BITSET_FOREACH_SET(pos, function->dirty.regs, nregs) {
++   BITSET_ANDNOT(save_regs, function->dirty.regs, function->dont_restore);
++
++   BITSET_FOREACH_SET(pos, save_regs, nregs) {
+       unsigned range = MIN2(nregs - pos, 16);
+       unsigned word = BITSET_BITWORD(pos);
+       unsigned bit = pos % BITSET_WORDBITS;
+@@ -2696,9 +2708,9 @@ cs_function_end(struct cs_builder *b,
+       if (pos < last)
+          continue;
+ 
+-      masks[num_ranges] = function->dirty.regs[word] >> bit;
++      masks[num_ranges] = save_regs[word] >> bit;
+       if (remaining_bits < range)
+-         masks[num_ranges] |= function->dirty.regs[word + 1] << remaining_bits;
++         masks[num_ranges] |= save_regs[word + 1] << remaining_bits;
+       masks[num_ranges] &= BITFIELD_MASK(range);
+ 
+       ranges[num_ranges] =
+@@ -2707,7 +2719,7 @@ cs_function_end(struct cs_builder *b,
+       last = pos + range;
+    }
+ 
+-   function->dump_size = BITSET_COUNT(function->dirty.regs) * sizeof(uint32_t);
++   function->dump_size = BITSET_COUNT(save_regs) * sizeof(uint32_t);
+ 
+    /* (preamble + postamble) * (load_addr + wait + store_reg + wait) */
+    if (num_ranges)
+diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+index 9052c276..b0bbb167 100644
+--- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+@@ -224,8 +224,10 @@ struct panvk_cs_subqueue_context {
+       uint32_t counter;
+       /* Base pointer to regular FBD for layer 0 */
+       uint64_t layer_fbd_ptr;
+-      /* Pointer to scratch FBD used in the event of IR */
++      /* Pointer to scratch FBD used for the first and middle IR passes */
+       uint64_t ir_scratch_fbd_ptr;
++      /* FBD array for the last IR pass, one per layer */
++      uint64_t ir_final_fbds;
+       /* FBD+DBD+RTDs IR descs to be copied to the scratch FBD when
+        * IR is triggered.
+        */
+diff --git a/src/panfrost/vulkan/csf/panvk_queue.h b/src/panfrost/vulkan/csf/panvk_queue.h
+index e124795f..a20120ba 100644
+--- a/src/panfrost/vulkan/csf/panvk_queue.h
++++ b/src/panfrost/vulkan/csf/panvk_queue.h
+@@ -32,6 +32,7 @@ struct panvk_tiler_heap {
+    uint32_t chunk_size;
+    struct panvk_priv_mem desc;
+    struct panvk_priv_mem oom_fbd;
++   struct panvk_priv_mem oom_final_fbds;
+    struct {
+       uint32_t handle;
+       uint64_t dev_addr;
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c b/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
+index 769bf0ef..5f630247 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_exception_handler.c
+@@ -217,6 +217,8 @@ generate_tiler_oom_handler(struct panvk_device *dev,
+ 
+    cs_function_def(&b, &handler, handler_ctx) {
+       struct cs_index subqueue_ctx = cs_subqueue_ctx_reg(&b);
++      struct cs_index fbd_pointer = cs_sr_reg64(&b, FRAGMENT, FBD_POINTER);
++      cs_function_dont_restore(&handler, fbd_pointer);
+ 
+       struct cs_index zero = cs_scratch_reg64(&b, 0);
+       /* Have flush_id read part of the double zero register */
+@@ -279,8 +281,7 @@ generate_tiler_oom_handler(struct panvk_device *dev,
+                                 MALI_TILE_RENDER_ORDER_Z_ORDER);
+ #else
+          /* Set FBD pointer to the scratch fbd */
+-         cs_add_imm64(&b, cs_sr_reg64(&b, FRAGMENT, FBD_POINTER),
+-                      scratch_fbd_ptr_reg, fb_tag.opaque[0]);
++         cs_add_imm64(&b, fbd_pointer, scratch_fbd_ptr_reg, fb_tag.opaque[0]);
+          cs_trace_run_fragment(&b, &tracing_ctx, run_fragment_regs, false,
+                                MALI_TILE_RENDER_ORDER_Z_ORDER);
+ #endif
+@@ -312,12 +313,22 @@ generate_tiler_oom_handler(struct panvk_device *dev,
+          cs_add_imm32(&b, td_count, td_count, -1);
+       }
+ 
+-      /* If this is the first IR call, we need to patch the regular FBD
+-       * to use the last IR config.
++      /* The fragment job that ends the render pass uses these, not the
++       * regular FBDs. Those must stay as they are, because the command buffer
++       * may be submitted again. */
++      cs_load64_to(&b, fbd_pointer, subqueue_ctx,
++                   TILER_OOM_CTX_FIELD_OFFSET(ir_final_fbds));
++
++      /* On the first IR call, fill them in: the last IR config with the
++       * tiler pointer of the regular FBD.
+        */
+       cs_if(&b, MALI_CS_CONDITION_EQUAL, ir_count) {
++         struct cs_index final_fbd_ptr = cs_scratch_reg64(&b, 10);
++
+          invalidate_crc_addrs_from_oom_ctx(&b, subqueue_ctx);
+ 
++         cs_add_imm64(&b, final_fbd_ptr, fbd_pointer, 0);
++
+          cs_load64_to(&b, current_fbd_ptr_reg, subqueue_ctx,
+                       TILER_OOM_CTX_FIELD_OFFSET(layer_fbd_ptr));
+          cs_load64_to(&b, ir_descs_ptr, subqueue_ctx,
+@@ -332,14 +343,19 @@ generate_tiler_oom_handler(struct panvk_device *dev,
+              * last IR config.
+              */
+             copy_fbd(&b, has_zs_ext, rt_count, current_fbd_ptr_reg,
+-                     ir_descs_ptr, current_fbd_ptr_reg);
++                     ir_descs_ptr, final_fbd_ptr);
+ 
++            cs_add_imm64(&b, final_fbd_ptr, final_fbd_ptr, fbd_size);
+             cs_add_imm64(&b, current_fbd_ptr_reg, current_fbd_ptr_reg,
+                          fbd_size);
+             cs_add_imm64(&b, ir_descs_ptr, ir_descs_ptr, fbd_size);
+          }
+       }
+ 
++#if PAN_ARCH < 14
++      cs_add_imm64(&b, fbd_pointer, fbd_pointer, fb_tag.opaque[0]);
++#endif
++
+       /* Increment IR counter */
+       cs_add_imm32(&b, ir_count, ir_count, 1);
+       cs_store32(&b, ir_count, subqueue_ctx,
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 87261052..85809461 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -1959,6 +1959,8 @@ init_subqueue(struct panvk_gpu_queue *queue, enum panvk_subqueue_id subqueue)
+           */
+          cs_ctx->tiler_oom_ctx.ir_scratch_fbd_ptr =
+             panvk_priv_mem_dev_addr(queue->tiler_heap.oom_fbd);
++         cs_ctx->tiler_oom_ctx.ir_final_fbds =
++            panvk_priv_mem_dev_addr(queue->tiler_heap.oom_final_fbds);
+       }
+    }
+ #ifdef HAVE_PAN_KMOD_KBASE
+@@ -2643,6 +2645,15 @@ init_tiler(struct panvk_gpu_queue *queue)
+       goto err_free_desc;
+    }
+ 
++   alloc_info.size *= MAX_FRAMEBUFFER_LAYERS;
++   tiler_heap->oom_final_fbds =
++      panvk_pool_alloc_mem(&dev->mempools.rw, alloc_info);
++   if (!panvk_priv_mem_check_alloc(tiler_heap->oom_final_fbds)) {
++      result = panvk_errorf(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY,
++                            "Failed to allocate final IR pass FBDs");
++      goto err_free_desc;
++   }
++
+    uint64_t first_heap_chunk;
+ 
+ #ifdef HAVE_PAN_KMOD_KBASE
+@@ -2719,6 +2730,7 @@ init_tiler(struct panvk_gpu_queue *queue)
+ err_free_desc:
+    panvk_pool_free_mem(&tiler_heap->desc);
+    panvk_pool_free_mem(&tiler_heap->oom_fbd);
++   panvk_pool_free_mem(&tiler_heap->oom_final_fbds);
+    return result;
+ }
+ 
+@@ -2753,6 +2765,7 @@ cleanup_tiler(struct panvk_gpu_queue *queue)
+ 
+    panvk_pool_free_mem(&tiler_heap->desc);
+    panvk_pool_free_mem(&tiler_heap->oom_fbd);
++   panvk_pool_free_mem(&tiler_heap->oom_final_fbds);
+ }
+ 
+ #ifdef HAVE_PAN_KMOD_KBASE
+-- 
+2.53.0
+

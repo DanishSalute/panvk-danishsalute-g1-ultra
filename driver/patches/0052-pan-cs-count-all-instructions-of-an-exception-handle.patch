@@ -1,0 +1,54 @@
+From a0925d90f51e9460eff14c7d4a8a681344e058ac Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 05:56:44 +0000
+Subject: [PATCH] pan/cs: count all instructions of an exception handler
+
+Backport of Mesa e90d5089 by Eric Guo. The length of a handler was two
+instructions short. When that crossed a cache line, the GPU returned from
+the handler before it had restored the last registers.
+---
+ src/panfrost/genxml/cs_builder.h | 14 +++++++-------
+ 1 file changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/src/panfrost/genxml/cs_builder.h b/src/panfrost/genxml/cs_builder.h
+index d1af9bf2..ec0d30a0 100644
+--- a/src/panfrost/genxml/cs_builder.h
++++ b/src/panfrost/genxml/cs_builder.h
+@@ -2709,11 +2709,9 @@ cs_function_end(struct cs_builder *b,
+ 
+    function->dump_size = BITSET_COUNT(function->dirty.regs) * sizeof(uint32_t);
+ 
+-   /* Make sure the current chunk is able to accommodate the block
+-    * instructions as well as the preamble and postamble.
+-    * Adding 4 instructions (2x wait_slot and the move for the address) as
+-    * the move might actually be translated to two MOVE32 instructions. */
+-   num_instrs += (num_ranges * 2) + 4;
++   /* (preamble + postamble) * (load_addr + wait + store_reg + wait) */
++   if (num_ranges)
++      num_instrs += 2 * (num_ranges + 3);
+ 
+    /* Align things on a cache-line in case the buffer contains more than one
+     * function (64 bytes = 8 instructions). */
+@@ -2722,8 +2720,8 @@ cs_function_end(struct cs_builder *b,
+    if (!cs_reserve_instrs(b, padded_num_instrs))
+       return;
+ 
+-   function->address =
+-      b->cur_chunk.buffer.gpu + (b->cur_chunk.pos * sizeof(uint64_t));
++   const uint32_t start_pos = b->cur_chunk.pos;
++   function->address = b->cur_chunk.buffer.gpu + start_pos * sizeof(uint64_t);
+ 
+    /* Preamble: backup modified registers */
+    if (num_ranges > 0) {
+@@ -2763,6 +2761,8 @@ cs_function_end(struct cs_builder *b,
+       cs_flush_loads(b);
+    }
+ 
++   assert(b->cur_chunk.pos - start_pos == num_instrs);
++
+    /* Fill the rest of the buffer with NOPs. */
+    for (; num_instrs < padded_num_instrs; num_instrs++)
+       cs_nop(b, CS_NOP_TYPE_NOP, 0);
+-- 
+2.53.0
+

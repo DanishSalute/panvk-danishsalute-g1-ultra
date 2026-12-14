@@ -1,0 +1,394 @@
+From 471af30d67a92926ba5115d6e2b7055b83159eb7 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 10:33:43 +0000
+Subject: [PATCH] panvk: do not check for clip distances that nobody writes
+
+A fragment shader compiled without the vertex shader, as with pipeline
+libraries, cannot know whether clip and cull distances will be written. So
+it always read four more varyings and discarded pixels. That costs FPK,
+early ZS and the hidden surface removal prepass: 60 layers that end up
+hidden took 13.3 ms instead of 1.1 ms.
+
+Compile such a shader a second time without all that, and use it for draws
+whose last stage before rasterization writes no distances.
+
+PANVK_CLIP_ALT=0 goes back to one compile.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c |  7 +-
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c  |  2 +-
+ src/panfrost/vulkan/panvk_cmd_draw.h        |  3 +-
+ src/panfrost/vulkan/panvk_instance.c        |  1 +
+ src/panfrost/vulkan/panvk_perf_knobs.h      |  4 ++
+ src/panfrost/vulkan/panvk_shader.h          | 10 ++-
+ src/panfrost/vulkan/panvk_vX_cmd_draw.c     | 39 ++++++++--
+ src/panfrost/vulkan/panvk_vX_shader.c       | 80 +++++++++++++++++++--
+ 8 files changed, 131 insertions(+), 15 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index d3d7556a..48ca1939 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -6309,11 +6309,12 @@ static void
+ panvk_cmd_draw_inner(struct panvk_cmd_buffer *cmdbuf,
+                      struct panvk_draw_info draw)
+ {
+-   /* C1: lowered or unlowered FS, before anything looks at it. */
+-   panvk_per_arch(cmd_select_db_alt_fs)(cmdbuf);
+-
+    const struct panvk_shader_variant *vs =
+       raster_vs_variant(cmdbuf, draw.gpu_prerast_generated);
++
++   /* C1: which compile of the FS, before anything looks at it. */
++   panvk_per_arch(cmd_select_fs)(cmdbuf, vs);
++
+    VkResult result;
+ 
+    /* If there's no vertex shader, we can skip the draw. With tessellation,
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index b9d56a2c..1206581a 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -6728,7 +6728,7 @@ static void
+ v9_cmd_draw_layer(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_info *info)
+ {
+    /* C1 (115): lowered or unlowered FS for this draw. */
+-   panvk_per_arch(cmd_select_db_alt_fs)(cmdbuf);
++   panvk_per_arch(cmd_select_fs)(cmdbuf, NULL);
+ 
+    /* The tess and gpu_prerast paths call get_fs() too. */
+    cmdbuf->state.gfx.fs.required =
+diff --git a/src/panfrost/vulkan/panvk_cmd_draw.h b/src/panfrost/vulkan/panvk_cmd_draw.h
+index 2a4cd799..84a4e659 100644
+--- a/src/panfrost/vulkan/panvk_cmd_draw.h
++++ b/src/panfrost/vulkan/panvk_cmd_draw.h
+@@ -709,7 +709,8 @@ panvk_per_arch(cmd_init_render_state)(struct panvk_cmd_buffer *cmdbuf,
+                                       const VkRenderingInfo *pRenderingInfo);
+ 
+ #if PAN_ARCH >= 9
+-void panvk_per_arch(cmd_select_db_alt_fs)(struct panvk_cmd_buffer *cmdbuf);
++void panvk_per_arch(cmd_select_fs)(struct panvk_cmd_buffer *cmdbuf,
++                                   const struct panvk_shader_variant *vs);
+ #endif
+ 
+ void panvk_per_arch(cmd_select_tile_size)(struct panvk_cmd_buffer *cmdbuf);
+diff --git a/src/panfrost/vulkan/panvk_instance.c b/src/panfrost/vulkan/panvk_instance.c
+index 698d3438..d2514335 100644
+--- a/src/panfrost/vulkan/panvk_instance.c
++++ b/src/panfrost/vulkan/panvk_instance.c
+@@ -85,6 +85,7 @@ static const struct {
+ } panvk_perf_knob_names[] = {
+    {"PANVK_CSF_FS_IDLE_CLEAN", PANVK_PERF_FS_IDLE_CLEAN},
+    {"PANVK_DB_ALT", PANVK_PERF_DB_ALT},
++   {"PANVK_CLIP_ALT", PANVK_PERF_CLIP_ALT},
+    {"PANVK_DEPTH_BOUNDS", PANVK_PERF_DEPTH_BOUNDS},
+    {"PANVK_CSF_INDIRECT_REEMIT", PANVK_PERF_CSF_INDIRECT_REEMIT},
+    {"PANVK_CSF_DESC_DIRTY", PANVK_PERF_CSF_DESC_DIRTY},
+diff --git a/src/panfrost/vulkan/panvk_perf_knobs.h b/src/panfrost/vulkan/panvk_perf_knobs.h
+index a309358a..86ed4442 100644
+--- a/src/panfrost/vulkan/panvk_perf_knobs.h
++++ b/src/panfrost/vulkan/panvk_perf_knobs.h
+@@ -73,6 +73,10 @@ enum panvk_perf_knob {
+     * polygon), one invocation per workgroup, are compiled for and
+     * dispatched with "Allow merging workgroups". */
+    PANVK_PERF_PRERAST_MERGE_WG = 1 << 15,
++   /* PANVK_CLIP_ALT: v9+ fragment shaders compiled without the vertex shader
++    * get a second compile without clip and cull distances, drawn while the
++    * vertex shader writes none. */
++   PANVK_PERF_CLIP_ALT = 1 << 16,
+ };
+ 
+ extern uint32_t panvk_perf_knobs;
+diff --git a/src/panfrost/vulkan/panvk_shader.h b/src/panfrost/vulkan/panvk_shader.h
+index 2664a93f..fc3223e7 100644
+--- a/src/panfrost/vulkan/panvk_shader.h
++++ b/src/panfrost/vulkan/panvk_shader.h
+@@ -642,7 +642,7 @@ struct panvk_shader {
+ 
+    /* jm-v7 076: another compile of the same shader, which the draw picks
+     * instead while its state allows (panvk_v7_select_alt_shaders(), and
+-    * cmd_select_db_alt_fs() on v9+ since 115). A fragment shader with the
++    * cmd_select_fs() on v9+ since 115). A fragment shader with the
+     * depth bounds lowering has the unlowered one, used while the test is
+     * off (it keeps FPK and early ZS). On v6/v7, a vertex shader with xfb
+     * has a screen-space one without xfb, used while xfb is inactive and no
+@@ -652,6 +652,14 @@ struct panvk_shader {
+    struct panvk_shader *alt;
+    const struct panvk_shader *alt_parent;
+ 
++   /* v9+: a fragment shader compiled without knowing the vertex shader has to
++    * expect clip and cull distances. It reads four more varyings and discards,
++    * which costs FPK and early ZS. This compile does neither, and has no
++    * depth bounds lowering if alt has none. cmd_select_fs() picks it while
++    * the vertex shader writes no distances. Owned like alt.
++    */
++   struct panvk_shader *no_clip;
++
+    struct panvk_shader_variant variants[];
+ };
+ 
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+index dd3be78b..37da1d36 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_draw.c
+@@ -10,6 +10,7 @@
+ #include "panvk_device_memory.h"
+ #include "panvk_entrypoints.h"
+ #include "panvk_perf_knobs.h"
++#include "panvk_vX_clip_vp.h"
+ 
+ #include "pan_desc.h"
+ #include "pan_util.h"
+@@ -1409,24 +1410,54 @@ panvk_per_arch(cmd_prepare_draw_sysvals)(struct panvk_cmd_buffer *cmdbuf,
+  * otherwise. The state keeps whichever compile was last used, alt_parent
+  * leads back to the main one, and a change marks FS dirty as a bind would.
+  * Called once per draw, before fs.required is computed.
++ *
++ * The compile without clip and cull distances is used if @vs, the last stage
++ * before rasterization, writes none. NULL if that is not known.
+  */
++static bool
++writes_clip_cull(const struct panvk_shader_variant *vs)
++{
++   const uint64_t distances = VARYING_BIT_CLIP_DIST0 |
++                              VARYING_BIT_CLIP_DIST1 | PANVK_FS_CULL_BITS;
++
++   if (!vs)
++      return true;
++
++   const struct pan_varying_layout *layout = &vs->info.varyings.formats;
++   for (unsigned i = 0; i < layout->count; i++) {
++      const struct pan_varying_slot *slot =
++         pan_varying_layout_slot_at(layout, i);
++      if (slot && (BITFIELD64_BIT(slot->location) & distances))
++         return true;
++   }
++
++   return false;
++}
++
+ void
+-panvk_per_arch(cmd_select_db_alt_fs)(struct panvk_cmd_buffer *cmdbuf)
++panvk_per_arch(cmd_select_fs)(struct panvk_cmd_buffer *cmdbuf,
++                              const struct panvk_shader_variant *vs)
+ {
+    const struct panvk_shader *fs = cmdbuf->state.gfx.fs.shader;
+ 
+-   if (!fs || !PANVK_PERF(DB_ALT))
++   if (!fs)
+       return;
+ 
+    const struct panvk_shader *main_fs = fs->alt_parent ? fs->alt_parent : fs;
+-   if (!main_fs->alt)
++   if (!main_fs->alt && !main_fs->no_clip)
+       return;
+ 
+    const bool db_on =
+       cmdbuf->vk.dynamic_graphics_state.ds.depth.bounds_test.enable &&
+       (cmdbuf->state.gfx.render.bound_attachments &
+        MESA_VK_RP_ATTACHMENT_DEPTH_BIT);
+-   const struct panvk_shader *want = db_on ? main_fs : main_fs->alt;
++   const struct panvk_shader *want = main_fs;
++   if (!main_fs->alt || !db_on) {
++      if (main_fs->no_clip && !writes_clip_cull(vs))
++         want = main_fs->no_clip;
++      else if (main_fs->alt)
++         want = main_fs->alt;
++   }
+ 
+    if (want != fs) {
+       cmdbuf->state.gfx.fs.shader = want;
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index d2de78b3..bc93f991 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -2674,6 +2674,9 @@ panvk_hash_state(struct vk_physical_device *device,
+    const bool db_alt = (stages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
+                        panvk_db_alt_wanted(enabled_features, state);
+    _mesa_blake3_update(&blake3_ctx, &db_alt, sizeof(db_alt));
++   const bool clip_alt = (stages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
++                         PANVK_PERF(CLIP_ALT);
++   _mesa_blake3_update(&blake3_ctx, &clip_alt, sizeof(clip_alt));
+ #endif
+ #if PAN_ARCH >= 13
+    const bool a2c = (stages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
+@@ -4030,6 +4033,8 @@ panvk_shader_destroy(struct vk_device *vk_dev, struct vk_shader *vk_shader,
+ #endif
+    if (shader->alt)
+       panvk_shader_destroy(vk_dev, &shader->alt->vk, pAllocator);
++   if (shader->no_clip)
++      panvk_shader_destroy(vk_dev, &shader->no_clip->vk, pAllocator);
+ 
+    vk_shader_free(vk_dev, pAllocator, &shader->vk);
+ }
+@@ -4694,7 +4699,7 @@ panvk_compile_shader(struct panvk_device *dev,
+                      const struct pan_varying_layout *vs_varying_layout,
+                      const uint32_t *noperspective_varyings,
+                      uint8_t scissor_loc, const uint64_t *prev_gs_outputs,
+-                     bool alt,
++                     bool alt, bool no_clip,
+                      const VkAllocationCallbacks *pAllocator,
+                      struct vk_shader **shader_out)
+ {
+@@ -5472,6 +5477,8 @@ panvk_compile_shader(struct panvk_device *dev,
+           */
+          prev_dist_outputs = *prev_gs_outputs;
+       }
++      if (no_clip)
++         prev_dist_outputs = 0;
+       NIR_PASS(_, nir, panvk_lower_clip_cull_fs, prev_dist_outputs,
+                scissor_loc);
+ 
+@@ -6006,6 +6013,14 @@ compile_shaders(struct vk_device *vk_dev, uint32_t shader_count,
+ #endif
+       nir_shader *alt_nir =
+          want_alt ? nir_shader_clone(NULL, infos[i].nir) : NULL;
++#if PAN_ARCH >= 9
++      /* Without the vertex shader, see panvk_shader::no_clip. */
++      const bool want_no_clip =
++         PANVK_PERF(CLIP_ALT) && infos[i].stage == MESA_SHADER_FRAGMENT &&
++         !infos[i].nir->info.internal && !vs_varying_layout;
++      nir_shader *no_clip_nir =
++         want_no_clip ? nir_shader_clone(NULL, infos[i].nir) : NULL;
++#endif
+ #if PAN_ARCH >= 9
+       const bool gs_pt = infos[i].stage == MESA_SHADER_GEOMETRY && i > 0 &&
+                          infos[i - 1].stage == MESA_SHADER_VERTEX &&
+@@ -6014,10 +6029,13 @@ compile_shaders(struct vk_device *vk_dev, uint32_t shader_count,
+ 
+       result = panvk_compile_shader(dev, &infos[i], state, vs_varying_layout,
+                                     noperspective_varyings_ptr, scissor_loc, prev_gs_outputs,
+-                                    false, pAllocator, &shaders_out[i]);
++                                    false, false, pAllocator, &shaders_out[i]);
+ 
+       if (result != VK_SUCCESS) {
+          ralloc_free(alt_nir);
++#if PAN_ARCH >= 9
++         ralloc_free(no_clip_nir);
++#endif
+          goto err_cleanup;
+       }
+ #if PAN_ARCH >= 9
+@@ -6046,7 +6064,7 @@ compile_shaders(struct vk_device *vk_dev, uint32_t shader_count,
+          /* Not fatal: without it the main compile is used for every draw. */
+          if (panvk_compile_shader(dev, &alt_info, state, vs_varying_layout,
+                                   noperspective_varyings_ptr, scissor_loc, prev_gs_outputs,
+-                                  true, pAllocator, &alt_vk) == VK_SUCCESS) {
++                                  true, false, pAllocator, &alt_vk) == VK_SUCCESS) {
+             struct panvk_shader *main_shader =
+                container_of(shaders_out[i], struct panvk_shader, vk);
+             struct panvk_shader *alt_shader =
+@@ -6057,6 +6075,29 @@ compile_shaders(struct vk_device *vk_dev, uint32_t shader_count,
+          ralloc_free(alt_nir);
+       }
+ 
++#if PAN_ARCH >= 9
++      if (no_clip_nir) {
++         struct panvk_shader *main_shader =
++            container_of(shaders_out[i], struct panvk_shader, vk);
++         struct vk_shader_compile_info no_clip_info = infos[i];
++         no_clip_info.nir = no_clip_nir;
++         struct vk_shader *no_clip_vk = NULL;
++
++         /* Not fatal either. If the alternate above is missing, the main
++          * compile has to do for depth bounds, on or off. */
++         if ((!want_alt || main_shader->alt) &&
++             panvk_compile_shader(dev, &no_clip_info, state, NULL,
++                                  noperspective_varyings_ptr, 0, NULL,
++                                  want_alt, true, pAllocator,
++                                  &no_clip_vk) == VK_SUCCESS) {
++            main_shader->no_clip =
++               container_of(no_clip_vk, struct panvk_shader, vk);
++            main_shader->no_clip->alt_parent = main_shader;
++         }
++         ralloc_free(no_clip_nir);
++      }
++#endif
++
+       /* Clean up NIR for the current shader */
+       ralloc_free(infos[i].nir);
+    }
+@@ -6338,6 +6379,19 @@ panvk_deserialize_shader(struct vk_device *vk_dev, struct blob_reader *blob,
+       shader->alt = container_of(alt_vk, struct panvk_shader, vk);
+       shader->alt->alt_parent = shader;
+    }
++   if (blob_read_uint8(blob)) {
++      struct vk_shader *no_clip_vk = NULL;
++      result = blob->overrun ? VK_ERROR_INCOMPATIBLE_SHADER_BINARY_EXT
++                             : panvk_deserialize_shader(vk_dev, blob,
++                                                        binary_version,
++                                                        pAllocator, &no_clip_vk);
++      if (result != VK_SUCCESS) {
++         panvk_shader_destroy(vk_dev, &shader->vk, pAllocator);
++         return result;
++      }
++      shader->no_clip = container_of(no_clip_vk, struct panvk_shader, vk);
++      shader->no_clip->alt_parent = shader;
++   }
+    if (blob->overrun) {
+       panvk_shader_destroy(vk_dev, &shader->vk, pAllocator);
+       return vk_error(device, VK_ERROR_INCOMPATIBLE_SHADER_BINARY_EXT);
+@@ -6468,6 +6522,10 @@ panvk_shader_serialize(struct vk_device *vk_dev,
+    blob_write_uint8(blob, shader->alt != NULL);
+    if (shader->alt && !panvk_shader_serialize(vk_dev, &shader->alt->vk, blob))
+       return false;
++   blob_write_uint8(blob, shader->no_clip != NULL);
++   if (shader->no_clip &&
++       !panvk_shader_serialize(vk_dev, &shader->no_clip->vk, blob))
++      return false;
+ 
+    return !blob->out_of_memory;
+ }
+@@ -6480,6 +6538,10 @@ panvk_shader_get_executable_properties(
+    struct panvk_shader *shader =
+       container_of(vk_shader, struct panvk_shader, vk);
+ 
++   /* Almost every draw uses this one */
++   if (shader->no_clip)
++      shader = shader->no_clip;
++
+    VK_OUTARRAY_MAKE_TYPED(VkPipelineExecutablePropertiesKHR, out, properties,
+                           executable_count);
+ 
+@@ -6576,6 +6638,10 @@ panvk_shader_get_executable_statistics(
+    struct panvk_shader *shader =
+       container_of(vk_shader, struct panvk_shader, vk);
+ 
++   /* Almost every draw uses this one */
++   if (shader->no_clip)
++      shader = shader->no_clip;
++
+    bool needs_vary = false;
+ 
+    const struct panvk_shader_variant *variant =
+@@ -6622,6 +6688,10 @@ panvk_shader_get_executable_internal_representations(
+    struct panvk_shader *shader =
+       container_of(vk_shader, struct panvk_shader, vk);
+ 
++   /* Almost every draw uses this one */
++   if (shader->no_clip)
++      shader = shader->no_clip;
++
+    VK_OUTARRAY_MAKE_TYPED(VkPipelineExecutableInternalRepresentationKHR, out,
+                           internal_representations,
+                           internal_representation_count);
+@@ -7014,7 +7084,7 @@ panvk_cmd_bind_shader(struct panvk_cmd_buffer *cmd, const mesa_shader_stage stag
+       if (!shader)
+          shader = to_panvk_device(cmd->vk.base.device)->depth_bounds_fs;
+       /* jm-v7 098: same for the jm-v7 076 unlowered FS (and its v9+ form,
+-       * cmd_select_db_alt_fs()).
++       * cmd_select_fs()).
+        */
+       if (panvk_v7_same_shader_rebind(cmd->state.gfx.fs.shader, shader))
+          break;
+@@ -7177,7 +7247,7 @@ VkResult panvk_per_arch(create_shader)(
+    panvk_preprocess_nir(dev->vk.physical, nir, &rs);
+ 
+    struct vk_shader *vk_shader;
+-   VkResult result = panvk_compile_shader(dev, &info, NULL, NULL, NULL, 0, NULL, false, NULL,
++   VkResult result = panvk_compile_shader(dev, &info, NULL, NULL, NULL, 0, NULL, false, false, NULL,
+                                           &vk_shader);
+    if (result != VK_SUCCESS)
+       return result;
+-- 
+2.53.0
+

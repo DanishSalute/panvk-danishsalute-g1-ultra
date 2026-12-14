@@ -2,7 +2,7 @@
 
 A custom Vulkan driver for running PC games on Android phones with the **Mali-G1-Ultra** GPU, such as the Oppo Find X9. No root needed.
 
-**v0.2.0 is the first release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested on one phone. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
+**v0.3.0 is the newest release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested on one phone. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
 
 Older releases here (v2.0.0-g1fix) are [faux123's driver](https://github.com/faux123/panvk-faux123-driver-ace) with two fixes. Their number is higher, but they are older.
 
@@ -18,7 +18,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**47% overall** with v0.2.0. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**47% overall** with v0.3.0. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -44,7 +44,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.2.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.2.0) | 2026-12-14 | First release of our own driver. The same as v0.1.0-dev25: correct picture, about 10% faster than v0.1.0-dev13 in a 3D game | Newest version. One 3D game looks right. An emulator shows short flashes of pure colour, a fix is being tested. Windows games are not tested yet |
+| [v0.3.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.3.0) | 2026-12-14 | DirectX 11 games run: Outlast 2 at 44 to 60 fps, 10 on the phone's own driver. No more flashes of pure colour in emulated games, and games with pipeline libraries skip hidden pixels again | Newest version. Three Windows games, an emulated game and an Android game look right |
+| [v0.2.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.2.0) | 2026-12-14 | First release of our own driver. The same as v0.1.0-dev25: correct picture, about 10% faster than v0.1.0-dev13 in a 3D game | Use v0.3.0 instead: emulated games can show flashes of pure colour, and some DirectX 11 games hang |
 | [v0.1.0-dev25](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev25) | 2026-12-14 | Surfaces in a 3D game are no longer black in daylight. This was broken from v0.1.0-dev20 to v0.1.0-dev24 | A 3D game looks right on the screen and runs about 10% faster than with v0.1.0-dev13 |
 | [v0.1.0-dev24](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev24) | 2026-12-14 | Very heavy scenes that run out of geometry memory no longer leave old pictures behind | Do not use: surfaces in a 3D game are black, like in v0.1.0-dev20 to dev23 |
 | [v0.1.0-dev23](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev23) | 2026-12-14 | The GPU no longer colours pixels that end up hidden, also behind leaves, fences and hair. Up to 5 times faster in our test, as fast as the phone's own driver | Passes our tests |
@@ -106,7 +107,7 @@ Per frame in scenes 0 to 3, lower is better:
 
 ## Game results
 
-Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720, 2026-12-14. Short sessions with builds for v0.3.0, which is not released yet.
+Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720, 2026-12-14. Short sessions with the betas of v0.3.0. Outlast 2 ran with exactly the released driver.
 
 | Game | API | Our driver | Phone's own driver |
 |---|---|---|---|
@@ -115,7 +116,7 @@ Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720,
 | Fallout: New Vegas | DirectX 9 | 58 fps, 25 to 33 with many characters, looks right | not tested |
 | Monster Hunter: World | DirectX 11 | not tested. With v2.0.0-g1fix2 it ran out of memory while loading | not tested |
 
-- **Outlast 2 hangs while loading with v0.2.0 and older**, wait for v0.3.0. DXVK uses very large empty surfaces there, and the phone's own driver walks over them too,
+- **Outlast 2 hangs while loading with v0.2.0 and older.** DXVK uses very large empty surfaces there, and the phone's own driver walks over them too,
   which is why it is so slow.
 - In Batman the GPU is not the limit, so a driver makes little difference.
 - A native Android 3D game also looks right and runs without crashes, see [Speed](#how-our-driver-performs).
@@ -124,14 +125,14 @@ Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720,
 
 1. Download the `.adpkg.zip` from [Releases](../../releases). Do not unzip it.
 2. In GameNative, open the driver manager and import the zip.
-3. In the game's graphics settings, select `PanVK DanishSalute v0.2.0 (Mali-G1)`.
+3. In the game's graphics settings, select `PanVK DanishSalute v0.3.0 (Mali-G1)`.
 4. Set BCn emulation to None.
 
 To undo it, select another driver. Your system driver is not changed. If the screen freezes, force-close the app, or hold the power button to restart.
 
 ## Known problems
 
-- **Some emulated games show short flashes of pure colour with v0.2.0.** A fix is being tested for v0.3.0.
+- v0.2.0 shows short flashes of pure colour in some emulated games, and some DirectX 11 games hang with it. Both are fixed in v0.3.0.
 - PC (BC) textures are converted to another compressed format. Colours can be off very slightly.
 - Open bugs are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - The driver is not conformant, and other games may crash or show glitches.

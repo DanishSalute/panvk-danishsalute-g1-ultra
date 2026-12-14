@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**47% overall** for v0.2.0: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**47% overall** for v0.3.0: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|

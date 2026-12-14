@@ -227,4 +227,5 @@ The stalls have not been measured in a game yet.
 | **v0.2.0** | none | the first release. The same driver as v0.1.0-dev25 under its new name. An emulator shows short flashes of pure colour with it |
 | v0.3.0-beta1 | patches 0058 to 0061 | passes the gate with and without Kraid. Not released: the flashes in an emulator are still there |
 | v0.3.0-beta2 | patch 0062 | passes the gate with and without Kraid. No flashes in the emulator any more. A 3D game's benchmark: 57, 38, 49 and 58 fps in passes 0 to 3, v0.1.0-dev25 had 60, 45, 47 and 54 on a phone that was 3 degrees cooler. One run each, no errors. A DirectX 11 game loses the GPU while loading, so not released |
-| v0.3.0-beta3 | patch 0063 | a DirectX 11 game loads and runs at 44 to 60 fps, 10 on the phone's own driver in the same scene, at 4.5 times the speed for the same GPU clock |
+| v0.3.0-beta3 | patch 0063 | a DirectX 11 game loads and runs at 44 to 60 fps, 10 on the phone's own driver in the same scene, at 4.5 times the speed for the same GPU clock. Passes the gate with and without Kraid |
+| **v0.3.0** | none | the same driver as v0.3.0-beta3 under its release name |

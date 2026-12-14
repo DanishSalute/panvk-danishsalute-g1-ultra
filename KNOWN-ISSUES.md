@@ -1,8 +1,8 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.2.0 and the work on v0.3.0, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.3.0, 2026-12-14. Remove an entry when its check passes.
 
-## 1. Short flashes of pure colour in an emulator (worked around in v0.3.0-beta2)
+## 1. Short flashes of pure colour in an emulator (worked around in v0.3.0)
 
 - **Seen:** with v0.2.0 and v0.3.0-beta1, triangles of terrain, walls or bushes turn pure red, yellow, blue or cyan for 1 to 3 frames. They are in the
   right place, only the values at their corners are wrong. A 3D game's own Android version did not show it.

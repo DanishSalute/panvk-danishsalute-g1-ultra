@@ -1,0 +1,50 @@
+From 712a4ae099d25ac09a553a8b31d3531799567857 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 10:47:56 +0000
+Subject: [PATCH] panvk/csf: keep the vertex wait after secondary command
+ buffers
+
+A command buffer starts with a pending wait for earlier render passes, for
+the first vertex work that reads what they drew. If the primary had used
+that up, render passes in a secondary were not waited for. Set it again
+after vkCmdExecuteCommands().
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c | 22 +++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 11f2f7ff..8b3cbe51 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -2124,6 +2124,28 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+     * GPU state if we don't invalidate all our internal tracking.
+     */
+    panvk_cmd_invalidate_state(primary);
++
++   /* The secondaries may have drawn what the vertex stages read next, and the
++    * primary may have used up its own pending wait before. Their sync points
++    * are only counted in the registers, so forget what was waited for. */
++   if (use_lazy_sync(primary)) {
++      struct panvk_device *dev = to_panvk_device(primary->vk.base.device);
++      struct panvk_cs_state *cs = primary->state.cs;
++      const uint32_t vt = PANVK_SUBQUEUE_VERTEX_TILER;
++      const uint32_t frag = PANVK_SUBQUEUE_FRAGMENT;
++
++      for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++)
++         memset(cs[i].waited_point, 0, sizeof(cs[i].waited_point));
++
++      add_lazy_wait(&cs[vt], frag,
++                    cs[frag].sync_point_base + cs[frag].relative_sync_point);
++      cs[vt].lazy.cache_flush.others |= MALI_CS_OTHER_FLUSH_MODE_INVALIDATE;
++      if (primary->state.frag_writes_memory ||
++          primary->state.frag_wrote_linear ||
++          p_atomic_read(&dev->frag_writes_memory))
++         cs[vt].lazy.frag_wrote_memory = true;
++   }
++
+    panvk_restore_vt_lazy_sync(primary, keep);
+ }
+ 
+-- 
+2.53.0
+

@@ -1,6 +1,7 @@
 // Random chains of compute, pixel, vertex and copy work on a few buffers and images, with only the barriers Vulkan asks for.
 // usage: synctest <driver .so | libvulkan.so> [rounds] [first seed] [steps per round]     Every round has its own seed, printed when it fails.
 // NOSTORE=1 leaves out pixel shaders that write buffers, because the driver may wait more from the first one on.
+// SECOND=1 records some of the work in secondary command buffers.
 // The processor calculates the same chain. A wait or cache flush the driver leaves out shows up as a wrong number.
 #define VK_NO_PROTOTYPES
 #include <dlfcn.h>
@@ -122,14 +123,15 @@ int main(int c, char **a) {
   VkCommandPool cp; VkCommandPoolCreateInfo po = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}; CHECK(vkCreateCommandPool(d, &po, 0, &cp));
   VkCommandBuffer cb[MAX_CMDS]; VkCommandBufferAllocateInfo ca = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = cp, .commandBufferCount = MAX_CMDS}; CHECK(vkAllocateCommandBuffers(d, &ca, cb));
 
+  VkCommandBuffer sec[256], inner = 0; int second = getenv("SECOND") != 0, inside = 0; F(vkCmdExecuteCommands); ca.level = VK_COMMAND_BUFFER_LEVEL_SECONDARY; ca.commandBufferCount = 256; if (second) CHECK(vkAllocateCommandBuffers(d, &ca, sec));
   static uint32_t model[RES][WORDS]; int failed = 0;
   // What the next use of a resource has to wait for
   struct { VkPipelineStageFlags2 wstage, rstages, seen; VkAccessFlags2 waccess; } st[RES];
   for (int round = 0; round < rounds; round++) {
-    seed = first + round; state = seed * 7919u; enum op log[4096]; int nlog = 0, next = -1;
+    seed = first + round; state = seed * 7919u; enum op log[4096]; int nlog = 0, next = -1, last = -1;
     for (int i = 0; i < RES; i++) for (int w = 0; w < WORDS; w++) model[i][w] = map[BUFS][i * WORDS + w] = w * 7u + i * 100000u + seed;
-    CHECK(vkResetCommandPool(d, cp, 0)); int used = 0, sent = 0; VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; CHECK(vkBeginCommandBuffer(cb[0], &bi));
-#define NOW cb[used]
+    CHECK(vkResetCommandPool(d, cp, 0)); int used = 0, sent = 0; inside = 0; VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; CHECK(vkBeginCommandBuffer(cb[0], &bi));
+#define NOW (inner ? inner : cb[used])
     const VkPipelineStageFlags2 copy = VK_PIPELINE_STAGE_2_COPY_BIT; const VkAccessFlags2 cw = VK_ACCESS_2_TRANSFER_WRITE_BIT, cr = VK_ACCESS_2_TRANSFER_READ_BIT;
     VkImageMemoryBarrier2 ib[IMGS]; for (int i = 0; i < IMGS; i++) ib[i] = (VkImageMemoryBarrier2){VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2, 0, 0, 0, copy, cw, 0, VK_IMAGE_LAYOUT_GENERAL, 0, 0, im[i], {1, 0, 1, 0, 1}};
     VkDependencyInfo dep = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = IMGS, .pImageMemoryBarriers = ib}; vkCmdPipelineBarrier2(NOW, &dep);
@@ -150,7 +152,8 @@ int main(int c, char **a) {
 #define WRITE(r_, s_, a_) (use[nu].r = r_, use[nu].stage = s_, use[nu].access = a_, use[nu++].write = 1)
       enum op op = rnd(OPS); if (op == DRAW_STORE && nostore) op = DRAW_BUFFER; int s = rnd(BUFS), t = (s + 1 + rnd(BUFS - 1)) % BUFS, i = rnd(IMGS), j = (i + 1 + rnd(IMGS - 1)) % IMGS; struct { uint32_t add, work; } pu = {rnd(1000), rnd(4) ? 0 : rnd(400)};
       // Vertices read what slow pixels just drew. By chance that is rare, and it is where a driver that starts vertex work early goes wrong.
-      if (next >= 0) { op = POINTS_ATTRIBUTE; s = next; t = (s + 1) % BUFS; next = -1; } else if (op == DRAW_LINEAR && rnd(4)) { next = t; pu.work = 20000 + rnd(40000); }
+      if (next >= 0) { op = POINTS_ATTRIBUTE; s = next; t = (s + 1) % BUFS; next = -1; } else if (second && op == POINTS_TEXTURE && last >= 0 && rnd(4)) i = last, j = (i + 1) % IMGS; else if (op == DRAW_LINEAR && rnd(4)) { next = t; pu.work = 20000 + rnd(40000); }
+      if (second && (op == DRAW_BUFFER || op == DRAW_TEXTURE)) { last = j; pu.work = 20000 + rnd(40000); } else if (op != DRAW_LINEAR) last = -1;
       const VkPipelineStageFlags2 cs = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, fs = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, vs = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT, co = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
       const VkAccessFlags2 sr = VK_ACCESS_2_SHADER_STORAGE_READ_BIT, sw = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, tr = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, at = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
       if (step == steps) for (int r = 0; r < RES; r++) READ(r, copy, cr);
@@ -181,6 +184,9 @@ int main(int c, char **a) {
       if (all.srcStageMask || nb || ni) vkCmdPipelineBarrier2(NOW, &de);
       if (step == steps) break;
       log[nlog++ & 4095] = op;
+      if (second && inside < 256 && rnd(2)) {
+        VkCommandBufferInheritanceInfo ih = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO}; VkCommandBufferBeginInfo sb = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .pInheritanceInfo = &ih}; inner = sec[inside++]; CHECK(vkBeginCommandBuffer(inner, &sb));
+      }
 
       uint32_t *from = model[s], *to = model[BUFS + j]; int pass = (op >= DRAW_STORE && op <= POINTS_ATTRIBUTE) || op == DRAW_LINEAR; int points = op == POINTS_TEXTURE || op == POINTS_ATTRIBUTE;
       if (op == COMPUTE || pass) {
@@ -204,6 +210,7 @@ int main(int c, char **a) {
       if (op == COPY_BUFFER) { vkCmdCopyBuffer(NOW, buf[s], buf[t], 1, &br); memcpy(model[t], model[s], WORDS * 4); }
       if (op == COPY_TO_IMAGE) { vkCmdCopyBufferToImage(NOW, buf[s], im[j], VK_IMAGE_LAYOUT_GENERAL, 1, &ir); memcpy(model[BUFS + j], model[s], WORDS * 4); }
       if (op == COPY_TO_BUFFER) { vkCmdCopyImageToBuffer(NOW, im[i], VK_IMAGE_LAYOUT_GENERAL, buf[t], 1, &ir); memcpy(model[t], model[BUFS + i], WORDS * 4); }
+      if (inner) { VkCommandBuffer done = inner; CHECK(vkEndCommandBuffer(inner)); inner = 0; vkCmdExecuteCommands(NOW, 1, &done); }
     }
     for (int i = 0; i < RES; i++) {
       if (i < BUFS) { VkBufferCopy r = {0, i * WORDS * 4, WORDS * 4}; vkCmdCopyBuffer(NOW, buf[i], buf[BUFS + 1], 1, &r); }

@@ -1,0 +1,36 @@
+From c12d85b8d2058ff40873fb902a8b9b9b585fc20c Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 10:47:52 +0000
+Subject: [PATCH] panvk/csf: set up compute again after secondary command
+ buffers
+
+Only the graphics state was invalidated. When the application bound the
+same compute pipeline as before, the next dispatch ran with the shader the
+secondary left in the registers, for example that of a copy. This hung the
+GPU every time.
+
+SECOND=1 tools/synctest.c shows it: 14 of 260 rounds lost the GPU.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 191b8daa..11f2f7ff 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -1904,6 +1904,12 @@ panvk_cmd_invalidate_state(struct panvk_cmd_buffer *cmdbuf)
+ 
+    vk_dynamic_graphics_state_dirty_all(&cmdbuf->vk.dynamic_graphics_state);
+    gfx_state_set_all_dirty(cmdbuf);
++
++   /* The secondary may have loaded another compute shader, also for copies. The
++    * application can bind the same pipeline again, which changes nothing. */
++   compute_state_set_dirty(cmdbuf, CS);
++   compute_state_set_dirty(cmdbuf, DESC_STATE);
++   compute_state_set_dirty(cmdbuf, PUSH_UNIFORMS);
+ }
+ 
+ VKAPI_ATTR void VKAPI_CALL
+-- 
+2.53.0
+

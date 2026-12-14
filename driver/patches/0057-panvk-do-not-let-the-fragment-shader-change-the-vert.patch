@@ -1,0 +1,55 @@
+From 92a03edfe4b5576fd4271c5e5962a0e89c423eeb Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 07:51:54 +0000
+Subject: [PATCH] panvk: do not let the fragment shader change the vertex
+ shader
+
+The link step removed vertex shader outputs that the fragment shader does
+not read, so the same vertex shader came out differently for each fragment
+shader. Most surfaces of a 3D game were black around midday. Keeping the
+outputs fixes it, keeping the fragment shader's inputs does not. Why a
+different vertex shader goes wrong is not known yet, probably passes that
+draw the same geometry again and need the same depth.
+---
+ src/panfrost/vulkan/panvk_vX_shader.c | 18 ++++++++++++++++--
+ 1 file changed, 16 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index 1dc8ac9d..d2de78b3 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -5852,7 +5852,8 @@ optimize_linked_shader(nir_shader *nir)
+ }
+ 
+ /* Simplifies what the last vertex stage passes to the fragment shader: drops
+- * outputs nobody reads, and values that are constant or passed twice.
++ * values that are constant or passed twice, and inputs that are never written.
++ * The vertex shader must come out the same for every fragment shader.
+  */
+ static void
+ link_varyings(nir_shader *producer, nir_shader *consumer)
+@@ -5873,7 +5874,20 @@ link_varyings(nir_shader *producer, nir_shader *consumer)
+ 
+    NIR_PASS(_, consumer, nir_remove_dead_variables, nir_var_shader_in, NULL);
+ 
+-   if (nir_remove_unused_varyings(producer, consumer)) {
++   /* Keep all outputs of the vertex shader, also those nobody reads. Games draw
++    * the same geometry several times with different fragment shaders, and a
++    * vertex shader that depends on the fragment shader broke that: most
++    * surfaces of a 3D game were black around midday.
++    */
++   nir_foreach_shader_out_variable(var, producer)
++      var->data.always_active_io = true;
++
++   const bool progress = nir_remove_unused_varyings(producer, consumer);
++
++   nir_foreach_shader_out_variable(var, producer)
++      var->data.always_active_io = false;
++
++   if (progress) {
+       NIR_PASS(_, producer, nir_lower_global_vars_to_local);
+       NIR_PASS(_, consumer, nir_lower_global_vars_to_local);
+       optimize_linked_shader(producer);
+-- 
+2.53.0
+

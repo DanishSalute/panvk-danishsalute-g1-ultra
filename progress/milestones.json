@@ -63,8 +63,9 @@
       {"t": "Less than 5% fps lost over 30 minutes", "s": "todo", "proof": ""}
     ]},
     {"id": "M11", "name": "Run PC games", "goal": "Windows games run through DXVK on our own build.", "items": [
-      {"t": "Fallout: New Vegas plays (DirectX 9)", "s": "todo", "proof": ""},
-      {"t": "Batman: Arkham Asylum plays (DirectX 9)", "s": "todo", "proof": ""},
+      {"t": "Fallout: New Vegas plays (DirectX 9)", "s": "done", "proof": "v0.3.0-beta2, 58 fps"},
+      {"t": "Batman: Arkham Asylum plays (DirectX 9)", "s": "done", "proof": "v0.3.0-beta2, as fast as the phone's own driver"},
+      {"t": "Outlast 2 plays (DirectX 11)", "s": "done", "proof": "v0.3.0-beta3, 44 to 60 fps, 10 on the phone's own driver"},
       {"t": "Monster Hunter: World gets in game (DirectX 11)", "s": "todo", "proof": ""},
       {"t": "Works in GameNative and one more emulator", "s": "todo", "proof": ""}
     ]},

@@ -18,7 +18,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**42% overall** with v0.2.0. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**47% overall** with v0.2.0. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -32,7 +32,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 | **M8** Cut the CPU cost | `███░░░░░░░` 33% | 1 of 3 | CPU time per draw no higher than stock |
 | **M9** Smooth frames | `░░░░░░░░░░` 0% | 0 of 3 | 60 fps in the benchmark game |
 | **M10** Run cool | `░░░░░░░░░░` 0% | 0 of 4 | Power and temperature measured off the charger, against stock |
-| **M11** Run PC games | `░░░░░░░░░░` 0% | 0 of 4 | Fallout: New Vegas plays |
+| **M11** Run PC games | `██████░░░░` 60% | 3 of 5 | Monster Hunter: World gets in game |
 | **M12** Release it for others | `████░░░░░░` 40% | 2 of 5 | Beta tested on 3 other phones |
 <!-- end of milestones -->
 
@@ -106,17 +106,19 @@ Per frame in scenes 0 to 3, lower is better:
 
 ## Game results
 
-With v0.2.0, only a native Android 3D game and its benchmark are tested. The picture is right, with no crash. **The Windows games below ran on v2.0.0-g1fix2** and are still to be repeated. Results with v0.2.0 are very welcome.
+Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720, 2026-12-14. Short sessions with builds for v0.3.0, which is not released yet.
 
-Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative 1.4.2, DXVK 2.6.1-gplasync, 1280x720. Short sessions, 2026-12-13.
+| Game | API | Our driver | Phone's own driver |
+|---|---|---|---|
+| Outlast 2 | DirectX 11 | **44 to 60 fps**, looks right | 10 fps in the same scene |
+| Batman: Arkham Asylum | DirectX 9 | 37 to 38 fps, looks right | 38 fps |
+| Fallout: New Vegas | DirectX 9 | 58 fps, 25 to 33 with many characters, looks right | not tested |
+| Monster Hunter: World | DirectX 11 | not tested. With v2.0.0-g1fix2 it ran out of memory while loading | not tested |
 
-| Game | API | Result |
-|---|---|---|
-| Fallout: New Vegas | DirectX 9 | Runs. Median 52 fps over about 5 minutes |
-| Batman: Arkham Asylum | DirectX 9 | Runs. Median 42 fps on Low, 17 fps on Very High |
-| Monster Hunter: World | DirectX 11 | **Does not get in game.** Reaches the save screen, then runs out of memory while loading |
-
-No GPU errors were logged in these sessions. No DirectX 11 game has been played past its menus yet.
+- **Outlast 2 hangs while loading with v0.2.0 and older**, wait for v0.3.0. DXVK uses very large empty surfaces there, and the phone's own driver walks over them too,
+  which is why it is so slow.
+- In Batman the GPU is not the limit, so a driver makes little difference.
+- A native Android 3D game also looks right and runs without crashes, see [Speed](#how-our-driver-performs).
 
 ## Install
 

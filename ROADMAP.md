@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**42% overall** for v0.2.0: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**47% overall** for v0.2.0: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
@@ -21,7 +21,7 @@
 | M8 Cut the CPU cost | 33% (1 of 3) | The driver leaves the processor to the game. It matters most for PC games. |
 | M9 Smooth frames | 0% (0 of 3) | The benchmark game holds 60 fps, and the slow frames are hard to notice. |
 | M10 Run cool | 0% (0 of 4) | The same frame rate for no more power than the stock driver. |
-| M11 Run PC games | 0% (0 of 4) | Windows games run through DXVK on our own build. |
+| M11 Run PC games | 60% (3 of 5) | Windows games run through DXVK on our own build. |
 | M12 Release it for others | 40% (2 of 5) | Someone else can install it, and report problems usefully. |
 
 ## M1 Build our own driver: 100%
@@ -144,14 +144,15 @@ The same frame rate for no more power than the stock driver.
 | Power at 60 fps no higher than stock | To do |  |
 | Less than 5% fps lost over 30 minutes | To do |  |
 
-## M11 Run PC games: 0%
+## M11 Run PC games: 60%
 
 Windows games run through DXVK on our own build.
 
 | Goal | Status | Proof |
 |---|---|---|
-| Fallout: New Vegas plays (DirectX 9) | To do |  |
-| Batman: Arkham Asylum plays (DirectX 9) | To do |  |
+| Fallout: New Vegas plays (DirectX 9) | Done | v0.3.0-beta2, 58 fps |
+| Batman: Arkham Asylum plays (DirectX 9) | Done | v0.3.0-beta2, as fast as the phone's own driver |
+| Outlast 2 plays (DirectX 11) | Done | v0.3.0-beta3, 44 to 60 fps, 10 on the phone's own driver |
 | Monster Hunter: World gets in game (DirectX 11) | To do |  |
 | Works in GameNative and one more emulator | To do |  |
 

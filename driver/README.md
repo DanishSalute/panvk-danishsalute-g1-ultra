@@ -166,6 +166,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0062: vertex work waits for render passes again where the application asks for it. 0038 let it start early when its shader reads no images, and an
   emulator showed short flashes of pure colour. The exact cause is not known, see [KNOWN-ISSUES.md](../KNOWN-ISSUES.md). Waits are still bundled, and caches
   are only emptied when an image is read. `PANVK_VERTEX_AHEAD=1` brings the early start back.
+- 0063: passes without attachments only cover what their draws can reach. DXVK uses the largest framebuffer the driver offers for shaders that only write
+  memory, 65536 by 65536 pixels with 256 layers. The GPU walked over a billion empty tiles for each, 3.9 seconds, and a DirectX 11 game lost the GPU
+  while loading. Now at most 7 ms, stock needs up to 88. An old mistake in the base, v0.2.0 has it too. Test: `../tools/emptytest.c`.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

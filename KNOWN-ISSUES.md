@@ -2,13 +2,11 @@
 
 What still needs fixing, most important first. State of v0.2.0 and the work on v0.3.0, 2026-12-14. Remove an entry when its check passes.
 
-## 1. The GPU hangs while a DirectX 11 game loads a level
+## 1. The GPU hangs while a DirectX 11 game loads a level (fix being tested)
 
-- **Seen** with v0.3.0-beta2 in the first DirectX 11 game tried past its menu: `VK_ERROR_DEVICE_LOST` about 10 seconds into loading, 2 of 2 times. The phone's
-  own driver loads the same level, with BCn emulation on.
-- All three parts of the queue stop inside the same job, without a GPU fault, and memory is not short. The game uses geometry or tessellation shaders, the
-  work area for them was set up shortly before.
-- **Next:** run it with `PANVK_LAZY_SYNC=0 PANVK_DVS=0 PANVK_HSR=0 PANVK_CLIP_ALT=0`. This blocks the release of v0.3.0.
+- **Seen** with v0.3.0-beta2, 2 of 2 times, v0.2.0 has the same mistake. Not a hang: render passes without attachments were as large as the driver allows, and
+  the GPU walked over a billion empty tiles for 4 seconds each, until the wait for it timed out.
+- **Fixed** by patch 0063 in our test (`tools/emptytest.c`). Remove this entry when the game loads.
 
 ## 2. Short flashes of pure colour in an emulator (worked around in v0.3.0-beta2)
 

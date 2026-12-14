@@ -1,0 +1,173 @@
+From 36dfaf2d979c2075676ac35355624cd33e74eaa8 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 14 Dec 2026 13:38:01 +0000
+Subject: [PATCH] panvk/csf: do not walk over empty tiles in passes without
+ attachments
+
+A pass without attachments that only writes memory has no size of its own.
+DXVK then asks for the largest framebuffer the driver offers, for us 65536
+by 65536 pixels with 256 layers. The GPU walked over a billion empty tiles
+for each such pass, 400 million per second. A DirectX 11 game took 3 to 4
+seconds per frame, and the wait for the GPU timed out.
+
+Remember the area the draws can cover and whether a shader selects the
+layer, and limit the fragment job to that.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 81 ++++++++++++++++++++-
+ src/panfrost/vulkan/panvk_cmd_draw.h        | 11 +++
+ 2 files changed, 90 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 48ca1939..3294365c 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -1278,6 +1278,59 @@ prepare_vp(struct panvk_cmd_buffer *cmdbuf)
+ }
+ #endif
+ 
++/* Grows panvk_rendering_state::drawn by what this draw can cover, the same box
++ * as prepare_vp() calculates, for all viewports. */
++static void
++track_drawn_area(struct panvk_cmd_buffer *cmdbuf,
++                 const struct panvk_shader_variant *vs)
++{
++   struct panvk_rendering_state *render = &cmdbuf->state.gfx.render;
++   const struct vk_viewport_state *vp = &cmdbuf->vk.dynamic_graphics_state.vp;
++
++   if (render->bound_attachments)
++      return;
++
++   if (render->view_mask || (vs->info.outputs_written & VARYING_BIT_LAYER))
++      render->drawn.layered = true;
++
++   const uint32_t count = MAX2(vp->viewport_count, 1);
++   for (uint32_t i = 0; i < count; i++) {
++      const VkViewport *v = &vp->viewports[i];
++      const VkRect2D *s = &vp->scissors[i];
++      const float limit = MAX_FRAMEBUFFER_DIMENSION;
++      const float y0 = MIN2(v->y, v->y + v->height);
++      const float y1 = MAX2(v->y, v->y + v->height);
++      const uint32_t min_x =
++         MAX2((uint32_t)s->offset.x, (uint32_t)CLAMP(v->x, 0.0f, limit));
++      const uint32_t min_y =
++         MAX2((uint32_t)s->offset.y, (uint32_t)CLAMP(y0, 0.0f, limit));
++      const uint64_t max_x =
++         MIN2((uint64_t)s->offset.x + s->extent.width,
++              (uint64_t)ceilf(CLAMP(v->x + v->width, 0.0f, limit)));
++      const uint64_t max_y =
++         MIN2((uint64_t)s->offset.y + s->extent.height,
++              (uint64_t)ceilf(CLAMP(y1, 0.0f, limit)));
++
++      if (max_x <= min_x || max_y <= min_y)
++         continue;
++
++      render->drawn.min_x = MIN2(render->drawn.min_x, min_x);
++      render->drawn.min_y = MIN2(render->drawn.min_y, min_y);
++      render->drawn.max_x = MAX2(render->drawn.max_x, max_x - 1);
++      render->drawn.max_y = MAX2(render->drawn.max_y, max_y - 1);
++   }
++}
++
++/* Whether the fragment job only has to cover panvk_rendering_state::drawn */
++static bool
++use_drawn_area(struct panvk_cmd_buffer *cmdbuf)
++{
++   const struct panvk_rendering_state *render = &cmdbuf->state.gfx.render;
++
++   return PAN_ARCH >= 14 && !render->bound_attachments &&
++          !render->drawn.unknown && !inherits_render_ctx(cmdbuf);
++}
++
+ static void
+ prepare_tiler_primitive_size(struct panvk_cmd_buffer *cmdbuf,
+                              const struct panvk_draw_info *draw)
+@@ -6328,6 +6381,8 @@ panvk_cmd_draw_inner(struct panvk_cmd_buffer *cmdbuf,
+         (!gpu_prerast_xfb_active(cmdbuf) && !gs_counts_prims)))
+       return;
+ 
++   track_drawn_area(cmdbuf, vs);
++
+    /* Count once per API draw, before gpu_prerast splits or lowers it. */
+    if (!draw.gpu_prerast_generated && !draw.pstats_counted) {
+       vmr_track_secondary(cmdbuf);
+@@ -6436,6 +6491,8 @@ panvk_per_arch(cmd_prepare_exec_cmd_for_draws)(
+    if (!(secondary->flags & VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT))
+       return VK_SUCCESS;
+ 
++   primary->state.gfx.render.drawn.unknown = true;
++
+    /* An attachment-less secondary (segment) runs in a context with its
+     * sample count. The primary gives it one, splitting the current context
+     * when it is known to have another count (see prepare_draw). Without that
+@@ -6879,6 +6936,8 @@ panvk_per_arch(CmdBeginRendering)(VkCommandBuffer commandBuffer,
+       resuming ? state->render.fb.layout.tile_rt_alloc_B : 0;
+ 
+    panvk_per_arch(cmd_init_render_state)(cmdbuf, pRenderingInfo);
++   memset(&state->render.drawn, 0, sizeof(state->render.drawn));
++   state->render.drawn.min_x = state->render.drawn.min_y = UINT32_MAX;
+    /* A resumed pass may have draws in another command buffer. */
+    state->render.rts_written = resuming ? BITFIELD_MASK(MAX_RTS) : 0;
+    state->render.rts_current = state->render.rts_written;
+@@ -7456,9 +7515,22 @@ cs_emit_static_fragment_state(struct cs_builder *b,
+ 
+    const struct pan_fb_bbox fb_area_px =
+       pan_fb_bbox_from_xywh(0, 0, fb->width_px, fb->height_px);
+-   const struct pan_fb_bbox bbox_px =
++   struct pan_fb_bbox bbox_px =
+       pan_fb_bbox_clamp(fb->tiling_area_px, fb_area_px);
+ 
++   if (use_drawn_area(cmdbuf)) {
++      const bool empty = render->drawn.max_x < render->drawn.min_x;
++      const uint32_t min_x = empty ? bbox_px.min_x : render->drawn.min_x;
++      const uint32_t min_y = empty ? bbox_px.min_y : render->drawn.min_y;
++      const uint32_t max_x = empty ? bbox_px.min_x : render->drawn.max_x;
++      const uint32_t max_y = empty ? bbox_px.min_y : render->drawn.max_y;
++
++      bbox_px.min_x = CLAMP(min_x, bbox_px.min_x, bbox_px.max_x);
++      bbox_px.min_y = CLAMP(min_y, bbox_px.min_y, bbox_px.max_y);
++      bbox_px.max_x = CLAMP(max_x, bbox_px.min_x, bbox_px.max_x);
++      bbox_px.max_y = CLAMP(max_y, bbox_px.min_y, bbox_px.max_y);
++   }
++
+    assert(pan_fb_bbox_is_valid(fb->tiling_area_px));
+ 
+    struct mali_fragment_bounding_box_packed bbox;
+@@ -7680,7 +7752,12 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+ 
+    struct cs_index fbd_pointer = cs_sr_reg64(b, FRAGMENT, FBD_POINTER);
+ 
+-   if (cmdbuf->state.gfx.render.layer_count <= 1) {
++   /* Without a shader that selects the layer everything goes to the first. */
++   const bool one_layer =
++      cmdbuf->state.gfx.render.layer_count <= 1 ||
++      (use_drawn_area(cmdbuf) && !cmdbuf->state.gfx.render.drawn.layered);
++
++   if (one_layer) {
+ #if PAN_ARCH >= 14
+       cs_update_frag_ctx(b)
+          cs_emit_layer_fragment_state(b, fbd_pointer);
+diff --git a/src/panfrost/vulkan/panvk_cmd_draw.h b/src/panfrost/vulkan/panvk_cmd_draw.h
+index 84a4e659..d0d460d5 100644
+--- a/src/panfrost/vulkan/panvk_cmd_draw.h
++++ b/src/panfrost/vulkan/panvk_cmd_draw.h
+@@ -108,6 +108,17 @@ struct panvk_rendering_state {
+    struct pan_ptr fbds;
+    uint64_t tiler;
+ 
++   /* What the draws of a pass without attachments cover, as max < min before
++    * the first one. The application may ask for the largest framebuffer there
++    * is, and walking over a billion empty tiles takes seconds. */
++   struct {
++      uint32_t min_x, min_y, max_x, max_y;
++      /* A shader selects the layer, or multiview */
++      bool layered;
++      /* Draws of a secondary command buffer are not tracked */
++      bool unknown;
++   } drawn;
++
+    /* When a secondary command buffer has to flush draws, it disturbs the
+     * inherited context, and the primary command buffer needs to know. */
+    bool invalidate_inherited_ctx;
+-- 
+2.53.0
+

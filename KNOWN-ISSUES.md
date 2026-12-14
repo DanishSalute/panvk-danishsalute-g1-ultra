@@ -1,22 +1,29 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.1.0-dev24, 2026-12-14. Remove an entry when its check passes.
+What still needs fixing, most important first. State of v0.1.0-dev25, 2026-12-14. Remove an entry when its check passes.
 
-## 1. The GPU is still lost now and then when geometry memory runs out
+## 1. The GPU is lost with 8 MB of geometry memory and early vertex shading
 
-- **Seen:** `VK_ERROR_DEVICE_LOST` with only 8 MB of geometry memory, in 8 of 100 runs of a scene with 40 small render passes and deferred vertex
-  shading turned off. v0.1.0-dev23 lost 10 of 20 runs. Patches 0052 to 0056 fixed most of it. Never seen with the normal 400 MB.
+- **Seen:** `VK_ERROR_DEVICE_LOST`, only with both `PANVK_KBASE_HEAP_CHUNKS=8,8` and `PANVK_DVS=0`. How often depends on the state of the phone:
+  the same build failed in 0 of 4, 8 of 100 and 16 of 16 runs within one day. Counting failures of one build alone proves nothing.
+- **Games do not run like that.** With deferred vertex shading, which is the default, 8 MB passed 20 of 20 runs, and 64 MB with early shading 16 of 16.
+  Draws made by tessellation and geometry shaders use early shading, but get up to 400 MB.
 - **Reproduce** on the phone, in `/data/local/tmp/vkt`, four copies at once:
   `PAN_USE_KRAID=none PANVK_DVS=0 PANVK_KBASE_HEAP_CHUNKS=8,8 ./drawtest $PWD/check/libvulkan_panfrost.so 120 0.12 40`
-- **Probable cause:** the vertex queue works on several render passes ahead of the fragment queue since patch 0038. The passes ahead can take all
-  of the memory while the first one still needs some. The out-of-memory handler only gives back the memory of the first pass, so nobody can go on.
-  Supported by one test, not proven: v0.1.0-dev23 ran 16 of 16 times with `PANVK_LAZY_SYNC=0` and failed in the second round without it.
-- **Parked on 2026-12-14**, because passes ahead would have to fill 400 MB in a game. Holding the vertex queue back all the time would cost speed.
-- **If a game does hit it:** hold the vertex queue back only while the memory is nearly full.
-- Earlier runs with `drawtest ... 60 1 2` prove nothing any more. With deferred vertex shading that scene fits into 8 MB.
-- **Done when:** 100 runs pass with 8 MB. Then allow no failure in `driver/check.sh`, which accepts 1 of 8 now.
+- **Looks like:** the vertex queue hangs in the middle of a pass, all passes before it are finished, no GPU fault.
+- **Ruled out:** waits that are too lazy (`PANVK_LAZY_SYNC=0` fails too), and the mistakes in the out-of-memory handler that 0052 to 0056 fixed.
+  The notes for v0.1.0-dev24 called the loss much rarer and blamed passes that run ahead. Both were wrong.
+- **Parked on 2026-12-14.** `driver/check.sh` requires the way games run to pass and only reports the other one.
 
-## 2. Slower than the stock driver
+## 2. Why a vertex shader must not depend on the fragment shader
+
+- Patch 0044 removed vertex shader outputs that nobody reads. Most surfaces of a 3D game were black around midday, from v0.1.0-dev20 to
+  v0.1.0-dev24. Patch 0057 keeps the outputs, and all scenes of its benchmark are right.
+- **Not understood yet.** Giving 0 for values that are never written does not help, and neither does calculating positions exactly as written. Our
+  tests with random shader pairs do not show the problem, so nothing but a game catches it. Next: a test that draws the same geometry twice with
+  two fragment shaders and an equal depth test.
+
+## 3. Slower than the stock driver
 
 - **Solved in v0.1.0-dev11:** passes 1, 2 and 4 of a 3D game's benchmark were slower than on g1fix2, because vertex shaders ran out of registers
   and moved up to 1151 MB per frame through memory. Patch 0024 fixed it.
@@ -59,7 +66,7 @@ What still needs fixing, most important first. State of v0.1.0-dev24, 2026-12-14
 - **Threads per pixel shader:** 480 of 1104 pixel shaders of a 3D game need more than 32 registers and run with half the threads (606 before patch
   0032). Patch 0050 made it worse for 18 shaders and better for 5. Trying 1000 random instruction orders finds only about 20 more, so the rest needs changes before instruction ordering.
 - **Render passes:** solved in the synthetic test with patches 0035 to 0038. A 3D game had 370 GPU interrupts and 93 cache flushes per frame with
-  v0.1.0-dev12, stock 13 and 9. Next: count both again in a game.
+  v0.1.0-dev12, stock 13 and 9. v0.1.0-dev24 has 7 and 16 in the same game.
 - **Clip distances:** pixel shaders get extra loads and a discard when the vertex shader writes clip distances. Stock does not offer the feature, so
   some games never use it there. Next: measure a game with it hidden.
 - `PAN_USE_KRAID` does not change a game's saved shaders, so a game keeps using the old ones. Runs compared that way prove nothing.
@@ -70,14 +77,14 @@ What still needs fixing, most important first. State of v0.1.0-dev24, 2026-12-14
   again too early.
 - **Cache flushes:** patch 0030 flushes once for up to 16 command buffers in a submission instead of after each one.
 
-## 3. The first draw with a geometry shader takes about 15 ms
+## 4. The first draw with a geometry shader takes about 15 ms
 
 - **Cause:** the shared work area of 64 MiB gets its memory piece by piece when the GPU first touches it, and each piece stops the GPU. It happens once
   per start of a game. `core.gs_side_effect_passthrough` measures exactly that, so it passes and fails around its limit. The gate keeps it as `fail`.
 - Getting the memory before it is needed would fix it, but costs 64 MiB in every game that uses one geometry shader.
 - `perf.tess_small_draw_cost` passed 6 of 6 times with v0.1.0-dev19, close to its limit. Small tessellated draws cost about 50 microseconds each.
 
-## 4. Screen images are not compressed
+## 5. Screen images are not compressed
 
 - The grey screen is solved in v0.1.0-dev12 (patch 0025), checked on the real screen in an emulator with "Disable HW overlays" turned off.
   It works around the cause by asking for uncompressed images.

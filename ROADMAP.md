@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**38% overall** for v0.1.0-dev24: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**38% overall** for v0.1.0-dev25: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
@@ -73,8 +73,8 @@ The GPU always has work while a frame is drawn, as on the stock driver.
 |---|---|---|
 | Know where the GPU time goes, against stock | Done | hardware counters, tools/gpucount |
 | Full benchmark run on our own build, as the new baseline | Done | v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame |
-| Queues wait for each other on the GPU, without the CPU (331 interrupts per frame, stock 13) | In progress |  |
-| At most 15 cache flushes per frame (104, stock 9) | To do |  |
+| Queues wait for each other on the GPU, without the CPU (7 interrupts per frame with v0.1.0-dev24, 331 on g1fix2, stock 13) | In progress |  |
+| At most 15 cache flushes per frame (16 with v0.1.0-dev24, 104 on g1fix2, stock 9) | To do |  |
 | No queue has work for under 8% of GPU time (20%, stock 8%) | To do |  |
 
 ## M5 Speed up the vertex stage: 20%

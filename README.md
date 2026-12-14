@@ -20,7 +20,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**38% overall** with v0.1.0-dev24. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**38% overall** with v0.1.0-dev25. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -46,7 +46,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.1.0-dev24](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev24) | 2026-12-14 | Very heavy scenes that run out of geometry memory no longer leave old pictures behind, and crash the GPU far less often | Newest build. Passes our tests, not yet tried in a game |
+| [v0.1.0-dev25](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev25) | 2026-12-14 | Surfaces in a 3D game are no longer black in daylight. This was broken from v0.1.0-dev20 to v0.1.0-dev24 | Newest build. All scenes of a 3D game's benchmark look right |
+| [v0.1.0-dev24](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev24) | 2026-12-14 | Very heavy scenes that run out of geometry memory no longer leave old pictures behind | Do not use: surfaces in a 3D game are black, like in v0.1.0-dev20 to dev23 |
 | [v0.1.0-dev23](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev23) | 2026-12-14 | The GPU no longer colours pixels that end up hidden, also behind leaves, fences and hair. Up to 5 times faster in our test, as fast as the phone's own driver | Passes our tests |
 | [v0.1.0-dev22](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev22) | 2026-12-14 | Textures and buffers that a game no longer needs really leave memory. Before, memory use only went up until the game closed | Passes our tests |
 | [v0.1.0-dev21](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev21) | 2026-12-14 | Preparing a frame takes 7 to 14% less processor time, and apps that map memory twice work | Passes our tests |

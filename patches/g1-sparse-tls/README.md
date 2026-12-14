@@ -1,6 +1,6 @@
 # Mali-G1 (v14) crash fix for v2.0.0
 
-**Unofficial.** Not made or supported by faux123. Please report problems with this build in this fork, not upstream.
+**Unofficial.** Not made or supported by faux123. Please report problems with this build here, not to faux123.
 
 **What:** turns off sparse device TLS (shader scratch memory) on v14 GPUs.
 

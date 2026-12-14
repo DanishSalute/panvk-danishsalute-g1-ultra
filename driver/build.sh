@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds our PanVK fork inside the panvk-build container. The source tree lives in the Docker volume at /work.
+# Builds our driver inside the panvk-build container: Mesa, the Android patches of zenithblue-oss, and then patches/. The source tree lives in the Docker volume at /work.
 # usage: build.sh <variant> [extra meson options]
 #   plain   Mesa's older Mali shader compiler only
 #   kraid   also builds Kraid, Mesa's Rust shader compiler

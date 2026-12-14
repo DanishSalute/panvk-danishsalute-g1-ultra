@@ -4,7 +4,9 @@ A custom Vulkan driver for running PC games on Android phones with the **Mali-G1
 
 **v0.3.0 is the newest release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested on one phone. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
 
-Older releases here (v2.0.0-g1fix) are [faux123's driver](https://github.com/faux123/panvk-faux123-driver-ace) with two fixes. Their number is higher, but they are older.
+**Where it comes from:** Mesa's open source PanVK driver, zenithblue-oss's patches that make it run on Android, and on top of those our own patches for this GPU in [driver/patches](driver/patches). Everything is built here from source with one command, see [driver](driver/README.md).
+
+This repository started as a fork of faux123's driver. Only the two oldest releases (v2.0.0-g1fix) still are that driver, with two small fixes by us. Their number is higher, but they are older. The releases since v0.2.0 do not use its code.
 
 ## Progress
 
@@ -150,13 +152,13 @@ Logs can contain account details, so check them before posting.
 
 ## Credits
 
-- **[faux123](https://github.com/faux123)** made the driver the first releases here were based on. You can [sponsor their work](https://github.com/sponsors/faux123).
 - **[Mesa and the Panfrost team](https://gitlab.freedesktop.org/mesa/mesa)** wrote PanVK.
 - **[zenithblue-oss](https://github.com/zenithblue-oss/panvk-kbase-android)** wrote the patches that run PanVK on Android's Mali kernel driver. Our driver is built on their work.
+- **[faux123](https://github.com/faux123)** made the driver the first releases here were based on. You can [sponsor their work](https://github.com/sponsors/faux123).
 - **[bylaws](https://github.com/bylaws/libadrenotools)** wrote AdrenoTools, which loads custom drivers without root.
 
 The fixes here were found and made with help from Claude (AI).
 
 ## License
 
-[MIT](LICENSE), the same as the original. Not affiliated with or endorsed by Arm, Oppo, MediaTek, faux123, or the Mesa project.
+[MIT](LICENSE), like Mesa and the Android patches it is built on. Not affiliated with or endorsed by Arm, Oppo, MediaTek, faux123, or the Mesa project.

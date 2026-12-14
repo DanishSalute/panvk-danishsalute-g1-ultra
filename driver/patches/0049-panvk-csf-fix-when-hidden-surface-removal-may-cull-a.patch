@@ -1,0 +1,96 @@
+From ba532fea92d12f6826ae2facab5b7bac054211f9 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 23:48:45 +0000
+Subject: [PATCH] panvk/csf: fix when hidden surface removal may cull a draw
+
+Whether a pixel may be removed because a nearer one covers it was wrong in
+three ways:
+
+- The rule for shaders that discard and write depth looked at
+  z_write_or_stencil before it was set, so it never applied.
+- fs.sidefx is also set for every shader that discards. Only memory writes
+  are side effects here, so such draws could never be culled.
+- Kraid does not collect the facts these rules need, so its shaders always
+  looked safe. Do not cull them.
+
+Draws that discard are not culled while an occlusion query counts them.
+---
+ .../bifrost/valhall/va_gather_hsr_info.c       |  1 +
+ src/panfrost/compiler/pan_compiler.h           |  2 ++
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c    | 18 +++++++++++-------
+ 3 files changed, 14 insertions(+), 7 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/valhall/va_gather_hsr_info.c b/src/panfrost/compiler/bifrost/valhall/va_gather_hsr_info.c
+index 2d5ca159..4ab790d3 100644
+--- a/src/panfrost/compiler/bifrost/valhall/va_gather_hsr_info.c
++++ b/src/panfrost/compiler/bifrost/valhall/va_gather_hsr_info.c
+@@ -123,4 +123,5 @@ va_gather_hsr_info(bi_context *ctx, struct pan_shader_info *info)
+ 
+    walk_nir_intrinsics(ctx, info);
+    walk_bir_shader(ctx, info);
++   info->fs.hsr.valid = true;
+ }
+diff --git a/src/panfrost/compiler/pan_compiler.h b/src/panfrost/compiler/pan_compiler.h
+index b71fac10..3a6deeb4 100644
+--- a/src/panfrost/compiler/pan_compiler.h
++++ b/src/panfrost/compiler/pan_compiler.h
+@@ -454,6 +454,8 @@ struct pan_shader_info {
+          bool can_early_z, can_fpk;
+          bool untyped_color_outputs;
+          struct {
++            /* The backend filled in the fields below. */
++            bool valid;
+             bool ld_tile;
+             bool wait_or_tile_access_before_atest_zsemit;
+             bool rasterizer_coverage_read;
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index d54312d4..7ef5ae30 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -2911,6 +2911,12 @@ build_dcd_flags(struct panvk_cmd_buffer *cmdbuf,
+ #endif
+ #if PAN_ARCH >= 13
+       if (fs) {
++         /* Whether depth is written or stencil is used */
++         const struct vk_depth_stencil_state *ds =
++            &cmdbuf->vk.dynamic_graphics_state.ds;
++         cfg.z_write_or_stencil =
++            writes_z || (has_stencil_att(cmdbuf) && ds->stencil.test_enable);
++
+          /* HSR can cull */
+          cfg.hsr_can_cull = !fs->info.fs.hsr.ld_tile && out->rt_written &&
+                               !(rt_mask & ~out->rt_written) &&
+@@ -2923,13 +2929,16 @@ build_dcd_flags(struct panvk_cmd_buffer *cmdbuf,
+             *   tex_lod operations. */
+          bool late_zs = out->earlyzs.update == MALI_PIXEL_KILL_FORCE_LATE;
+          cfg.hsr_can_be_culled =
+-            !fs->info.fs.sidefx &&
++            fs->info.fs.hsr.valid && !fs->info.writes_global &&
+             !fs->info.fs.hsr.wait_or_tile_access_before_atest_zsemit &&
+             !fs->info.fs.hsr.rasterizer_coverage_read &&
+             !fs->info.fs.hsr.ld_tile &&
+             !fs->info.fs.hsr.centroid_interpolation &&
+             (!shader_modifies_coverage || !cfg.z_write_or_stencil ||
+-               late_zs);
++               late_zs) &&
++            !(shader_modifies_coverage &&
++              cmdbuf->state.gfx.occlusion_query.mode !=
++                 MALI_OCCLUSION_MODE_DISABLED);
+ 
+          /* Late HSR update */
+          cfg.hsr_update_operation = shader_modifies_coverage || late_zs
+@@ -2949,11 +2958,6 @@ build_dcd_flags(struct panvk_cmd_buffer *cmdbuf,
+              out->earlyzs.update == MALI_PIXEL_KILL_FORCE_LATE ||
+              out->earlyzs.kill == MALI_PIXEL_KILL_FORCE_LATE);
+ 
+-         /* Whether depth is written or stencil is used */
+-         const struct vk_depth_stencil_state *ds =
+-            &cmdbuf->vk.dynamic_graphics_state.ds;
+-         cfg.z_write_or_stencil =
+-            writes_z || (has_stencil_att(cmdbuf) && ds->stencil.test_enable);
+       } else {
+          cfg.hsr_can_cull = false;
+          cfg.hsr_can_be_culled = false;
+-- 
+2.53.0
+

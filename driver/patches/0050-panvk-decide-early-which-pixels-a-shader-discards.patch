@@ -1,0 +1,254 @@
+From f72ae1de7de0319e43ebd059b5fbe5136065e998 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 13 Dec 2026 23:48:49 +0000
+Subject: [PATCH] panvk: decide early which pixels a shader discards
+
+Hidden surface removal runs a shader that can discard until ATEST, which
+says what is covered. We always had ATEST at the very end, so finding out
+what is hidden cost as much as drawing it.
+
+Move discards to the top, ATEST right behind them, and keep the scheduler
+from mixing them with the rest. ATEST needs the alpha value only for
+alpha-to-coverage. If that may be on, the calculation of alpha moves up too.
+---
+ .../compiler/bifrost/bi_pressure_schedule.c   |   8 ++
+ src/panfrost/compiler/pan_nir.h               |   2 +
+ .../compiler/pan_nir_lower_fs_outputs.c       | 129 ++++++++++++++++++
+ src/panfrost/vulkan/panvk_vX_shader.c         |  31 +++++
+ 4 files changed, 170 insertions(+)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+index 1510657b..3c1ffaeb 100644
+--- a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
++++ b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+@@ -59,6 +59,7 @@ create_dag(bi_context *ctx, bi_block *block, void *memctx)
+    struct sched_node **last_write =
+       calloc(ctx->ssa_alloc, sizeof(struct sched_node *));
+    struct sched_node *coverage = NULL;
++   struct sched_node *atest = NULL;
+    unsigned index = 0;
+    struct sched_node *preload = NULL;
+ 
+@@ -159,6 +160,13 @@ create_dag(bi_context *ctx, bi_block *block, void *memctx)
+          break;
+       }
+ 
++      /* What comes after ATEST is not needed to know the coverage. Keep it
++       * there, so that hidden surface removal does not have to wait for it.
++       */
++      add_dep(node, atest);
++      if (I->op == BI_OPCODE_ATEST)
++         atest = node;
++
+       if (I->op == BI_OPCODE_DISCARD_F32) {
+          /* Serialize against ATEST */
+          add_dep(node, coverage);
+diff --git a/src/panfrost/compiler/pan_nir.h b/src/panfrost/compiler/pan_nir.h
+index 7b53fc6f..b340447f 100644
+--- a/src/panfrost/compiler/pan_nir.h
++++ b/src/panfrost/compiler/pan_nir.h
+@@ -355,6 +355,8 @@ bool pan_nir_lower_framebuffer(nir_shader *shader,
+ bool pan_nir_lower_fs_outputs(nir_shader *shader, bool skip_atest,
+                               unsigned fragcolor_nr_cbufs);
+ 
++bool pan_nir_opt_early_atest(nir_shader *shader, bool alpha_to_coverage);
++
+ uint32_t pan_nir_collect_noperspective_varyings_fs(nir_shader *s);
+ 
+ bool pan_nir_resize_varying_io(nir_shader *nir,
+diff --git a/src/panfrost/compiler/pan_nir_lower_fs_outputs.c b/src/panfrost/compiler/pan_nir_lower_fs_outputs.c
+index 2acc691f..e2f923fc 100644
+--- a/src/panfrost/compiler/pan_nir_lower_fs_outputs.c
++++ b/src/panfrost/compiler/pan_nir_lower_fs_outputs.c
+@@ -217,3 +217,132 @@ pan_nir_lower_fs_outputs(nir_shader *shader, bool skip_atest,
+ 
+    return nir_progress(true, impl, nir_metadata_control_flow);
+ }
++
++/* Enough for an alpha value that is a texture times a few factors. */
++#define EARLY_ATEST_MAX_INSTRS 32
++
++struct early_atest_state {
++   nir_instr *instrs[EARLY_ATEST_MAX_INSTRS];
++   unsigned count;
++
++   /* The last instruction that can discard */
++   nir_instr *kill;
++};
++
++static bool
++gather_early_atest_src(nir_src *src, void *data)
++{
++   struct early_atest_state *state = data;
++   nir_instr *instr = nir_def_instr(src->ssa);
++
++   /* Everything above the last discard can stay where it is. */
++   if (instr->block->index < state->kill->block->index ||
++       (instr->block == state->kill->block &&
++        instr->index < state->kill->index))
++      return true;
++
++   for (unsigned i = 0; i < state->count; i++) {
++      if (state->instrs[i] == instr)
++         return true;
++   }
++
++   if (state->count == ARRAY_SIZE(state->instrs) ||
++       instr->type == nir_instr_type_phi ||
++       (instr->type == nir_instr_type_intrinsic &&
++        !nir_intrinsic_can_reorder(nir_instr_as_intrinsic(instr))))
++      return false;
++
++   /* Sources come first, so the list ends up in an order that works. */
++   if (!nir_foreach_src(instr, gather_early_atest_src, state) ||
++       state->count == ARRAY_SIZE(state->instrs))
++      return false;
++
++   state->instrs[state->count++] = instr;
++   return true;
++}
++
++/*
++ * Run ATEST right after the last discard instead of at the end of the shader.
++ *
++ * Hidden surface removal runs shaders that can discard in a prepass, until
++ * ATEST tells which samples are covered. Only then it knows which pixels below
++ * are hidden. With ATEST at the end, the prepass costs as much as it saves.
++ *
++ * ATEST also takes the alpha value for alpha-to-coverage. If that is certainly
++ * off, pass 1.0. Otherwise what calculates alpha moves up too.
++ */
++bool
++pan_nir_opt_early_atest(nir_shader *shader, bool alpha_to_coverage)
++{
++   nir_function_impl *impl = nir_shader_get_entrypoint(shader);
++   struct early_atest_state state = {0};
++   nir_intrinsic_instr *atest = NULL;
++
++   if (!shader->info.fs.uses_discard || shader->info.writes_memory)
++      return nir_no_progress(impl);
++
++   nir_metadata_require(impl, nir_metadata_block_index |
++                              nir_metadata_instr_index);
++
++   nir_foreach_block(block, impl) {
++      const bool top_level = block->cf_node.parent->type == nir_cf_node_function;
++
++      nir_foreach_instr(instr, block) {
++         if (instr->type != nir_instr_type_intrinsic)
++            continue;
++
++         nir_intrinsic_instr *intrin = nir_instr_as_intrinsic(instr);
++         switch (intrin->intrinsic) {
++         case nir_intrinsic_demote:
++         case nir_intrinsic_demote_if:
++            if (!top_level || atest)
++               return nir_no_progress(impl);
++            state.kill = instr;
++            break;
++
++         case nir_intrinsic_atest_pan:
++            if (!top_level || atest)
++               return nir_no_progress(impl);
++            atest = intrin;
++            break;
++
++         /* These change the coverage or depend on the order of pixels. */
++         case nir_intrinsic_zs_emit_pan:
++         case nir_intrinsic_load_tile_pan:
++         case nir_intrinsic_load_tile_res_pan:
++         case nir_intrinsic_load_output:
++            return nir_no_progress(impl);
++
++         default:
++            break;
++         }
++      }
++   }
++
++   if (!state.kill || !atest)
++      return nir_no_progress(impl);
++
++   /* A sample mask from the shader is only known later. */
++   nir_instr *coverage = nir_def_instr(atest->src[0].ssa);
++   if (coverage->type != nir_instr_type_intrinsic ||
++       nir_instr_as_intrinsic(coverage)->intrinsic !=
++          nir_intrinsic_load_cumulative_coverage_pan)
++      return nir_no_progress(impl);
++
++   if (alpha_to_coverage && !gather_early_atest_src(&atest->src[1], &state))
++      return nir_no_progress(impl);
++
++   nir_builder b = nir_builder_at(nir_after_instr(state.kill));
++   for (unsigned i = 0; i < state.count; i++) {
++      nir_instr_move(b.cursor, state.instrs[i]);
++      b.cursor = nir_after_instr(state.instrs[i]);
++   }
++
++   nir_def *alpha =
++      alpha_to_coverage ? atest->src[1].ssa : nir_imm_float(&b, 1.0f);
++   nir_def *early =
++      nir_atest_pan(&b, nir_load_cumulative_coverage_pan(&b), alpha);
++
++   nir_def_replace(&atest->def, early);
++   return nir_progress(true, impl, nir_metadata_control_flow);
++}
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index df53575c..1dc8ac9d 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -2639,6 +2639,15 @@ panvk_v7_vs_may_draw_nonfill(const struct vk_features *features,
+ }
+ #endif
+ 
++static bool
++panvk_may_use_alpha_to_coverage(const struct vk_graphics_pipeline_state *state)
++{
++   return !state || !state->ms ||
++          BITSET_TEST(state->dynamic,
++                      MESA_VK_DYNAMIC_MS_ALPHA_TO_COVERAGE_ENABLE) ||
++          state->ms->alpha_to_coverage_enable;
++}
++
+ static void
+ panvk_hash_state(struct vk_physical_device *device,
+                  const struct vk_graphics_pipeline_state *state,
+@@ -2666,6 +2675,11 @@ panvk_hash_state(struct vk_physical_device *device,
+                        panvk_db_alt_wanted(enabled_features, state);
+    _mesa_blake3_update(&blake3_ctx, &db_alt, sizeof(db_alt));
+ #endif
++#if PAN_ARCH >= 13
++   const bool a2c = (stages & VK_SHADER_STAGE_FRAGMENT_BIT) &&
++                    panvk_may_use_alpha_to_coverage(state);
++   _mesa_blake3_update(&blake3_ctx, &a2c, sizeof(a2c));
++#endif
+ #if PAN_ARCH < 9
+    /* jm-v7 091: the compile knobs (panvk_v7_knobs.h), resolved, so an A/B
+     * run with a knob toggled never reuses a cached binary of the other
+@@ -5497,6 +5511,23 @@ panvk_compile_shader(struct panvk_device *dev,
+       NIR_PASS(_, nir, pan_nir_lower_fs_outputs, false,
+                0 /* fragcolor_nr_cbufs */);
+ 
++#if PAN_ARCH >= 13
++      /* Hidden surface removal wants to know early what a shader discards. */
++      if (nir->info.fs.uses_discard) {
++         const nir_opt_peephole_select_options discard_options = {
++            .limit = 8,
++            .discard_ok = true,
++         };
++
++         NIR_PASS(_, nir, nir_lower_vars_to_ssa);
++         NIR_PASS(_, nir, nir_opt_copy_prop);
++         NIR_PASS(_, nir, nir_opt_peephole_select, &discard_options);
++         NIR_PASS(_, nir, nir_opt_move_discards_to_top);
++         NIR_PASS(_, nir, pan_nir_opt_early_atest,
++                  panvk_may_use_alpha_to_coverage(state));
++      }
++#endif
++
+       variant->own_bin = true;
+ 
+       result = panvk_compile_nir(dev, nir, info->flags, &inputs, state,
+-- 
+2.53.0
+

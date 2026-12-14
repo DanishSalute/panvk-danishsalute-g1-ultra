@@ -2,7 +2,15 @@
 
 What still needs fixing, most important first. State of v0.2.0 and the work on v0.3.0, 2026-12-14. Remove an entry when its check passes.
 
-## 1. Short flashes of pure colour in an emulator (worked around in v0.3.0-beta2)
+## 1. The GPU hangs while a DirectX 11 game loads a level
+
+- **Seen** with v0.3.0-beta2 in the first DirectX 11 game tried past its menu: `VK_ERROR_DEVICE_LOST` about 10 seconds into loading, 2 of 2 times. The phone's
+  own driver loads the same level, with BCn emulation on.
+- All three parts of the queue stop inside the same job, without a GPU fault, and memory is not short. The game uses geometry or tessellation shaders, the
+  work area for them was set up shortly before.
+- **Next:** run it with `PANVK_LAZY_SYNC=0 PANVK_DVS=0 PANVK_HSR=0 PANVK_CLIP_ALT=0`. This blocks the release of v0.3.0.
+
+## 2. Short flashes of pure colour in an emulator (worked around in v0.3.0-beta2)
 
 - **Seen:** with v0.2.0 and v0.3.0-beta1, triangles of terrain, walls or bushes turn pure red, yellow, blue or cyan for 1 to 3 frames. They are in the
   right place, only the values at their corners are wrong. A 3D game's own Android version did not show it.
@@ -28,7 +36,7 @@ What still needs fixing, most important first. State of v0.2.0 and the work on v
 - **Next:** find out whether the vertex stages read something too early or overwrite something too early. `PANVK_VERTEX_AHEAD=1` brings the flashes back.
 - The speckled shadows in the same game are not ours, the phone's own driver shows them too.
 
-## 2. The GPU is lost with 8 MB of geometry memory and early vertex shading
+## 3. The GPU is lost with 8 MB of geometry memory and early vertex shading
 
 - **Seen:** `VK_ERROR_DEVICE_LOST`, only with both `PANVK_KBASE_HEAP_CHUNKS=8,8` and `PANVK_DVS=0`. How often depends on the state of the phone:
   the same build failed in 0 of 4, 8 of 100 and 16 of 16 runs within one day. Counting failures of one build alone proves nothing.
@@ -41,7 +49,7 @@ What still needs fixing, most important first. State of v0.2.0 and the work on v
   The notes for v0.1.0-dev24 called the loss much rarer and blamed passes that run ahead. Both were wrong.
 - **Parked on 2026-12-14.** `driver/check.sh` requires the way games run to pass and only reports the other one.
 
-## 3. Why a vertex shader must not depend on the fragment shader
+## 4. Why a vertex shader must not depend on the fragment shader
 
 - Patch 0044 removed vertex shader outputs that nobody reads. Most surfaces of a 3D game were black around midday, from v0.1.0-dev20 to
   v0.1.0-dev24. Patch 0057 keeps the outputs, and all scenes of its benchmark are right.
@@ -49,7 +57,7 @@ What still needs fixing, most important first. State of v0.2.0 and the work on v
   tests with random shader pairs do not show the problem, so nothing but a game catches it. Next: a test that draws the same geometry twice with
   two fragment shaders and an equal depth test.
 
-## 4. Slower than the stock driver
+## 5. Slower than the stock driver
 
 - **Solved in v0.1.0-dev11:** passes 1, 2 and 4 of a 3D game's benchmark were slower than on g1fix2, because vertex shaders ran out of registers
   and moved up to 1151 MB per frame through memory. Patch 0024 fixed it.
@@ -103,14 +111,14 @@ What still needs fixing, most important first. State of v0.2.0 and the work on v
   again too early.
 - **Cache flushes:** patch 0030 flushes once for up to 16 command buffers in a submission instead of after each one.
 
-## 5. The first draw with a geometry shader takes about 15 ms
+## 6. The first draw with a geometry shader takes about 15 ms
 
 - **Cause:** the shared work area of 64 MiB gets its memory piece by piece when the GPU first touches it, and each piece stops the GPU. It happens once
   per start of a game. `core.gs_side_effect_passthrough` measures exactly that, so it passes and fails around its limit. The gate keeps it as `fail`.
 - Getting the memory before it is needed would fix it, but costs 64 MiB in every game that uses one geometry shader.
 - `perf.tess_small_draw_cost` passed 6 of 6 times with v0.1.0-dev19, close to its limit. Small tessellated draws cost about 50 microseconds each.
 
-## 6. Screen images are not compressed
+## 7. Screen images are not compressed
 
 - The grey screen is solved in v0.1.0-dev12 (patch 0025), checked on the real screen in an emulator with "Disable HW overlays" turned off.
   It works around the cause by asking for uncompressed images.

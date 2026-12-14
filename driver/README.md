@@ -223,4 +223,4 @@ The stalls have not been measured in a game yet.
 | v0.1.0-dev25 | patch 0057 | passes the gate with and without Kraid. All scenes of a 3D game's benchmark look right, also on the real screen: 60, 45, 47 and 54 fps in passes 0 to 3, v0.1.0-dev13 had 59, 41, 42 and 49. The long pass 4 was not played to its end |
 | **v0.2.0** | none | the first release. The same driver as v0.1.0-dev25 under its new name. An emulator shows short flashes of pure colour with it |
 | v0.3.0-beta1 | patches 0058 to 0061 | passes the gate with and without Kraid. Not released: the flashes in an emulator are still there |
-| v0.3.0-beta2 | patch 0062 | passes the gate with and without Kraid. No flashes in the emulator any more. Not released yet: all apps are benchmarked first |
+| v0.3.0-beta2 | patch 0062 | passes the gate with and without Kraid. No flashes in the emulator any more. A 3D game's benchmark: 57, 38, 49 and 58 fps in passes 0 to 3, v0.1.0-dev25 had 60, 45, 47 and 54 on a phone that was 3 degrees cooler. One run each, no errors. Not released yet: Windows games are tested first |

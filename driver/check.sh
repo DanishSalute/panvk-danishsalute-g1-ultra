@@ -37,7 +37,11 @@ echo "== memory of destroyed objects"; S=$(adb shell "cd $T; chmod 755 leaktest;
 echo "== one image attached twice"; S=$(adb shell "cd $T; $E timeout 60 ./aliastest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r'); echo "$S" | tail -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "drawing lost when an image is attached twice"
 # Every block of every mip level must come back right, and small textures must not take many times their size. v0.1.0-dev13 needed 27 times.
 echo "== textures"; S=$(adb shell "cd $T; $E timeout 100 ./miptest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r'); echo "$S" | tail -2; [ "$(echo "$S" | tail -1)" = OK ] || fail "wrong blocks in textures"
-S=$(adb shell "cd $T; $E timeout 60 ./memtest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r' | grep texture | sed 's/.* x//' | sort -n | tail -1); echo "largest texture overhead: $S times its size"; awk -v s="$S" 'BEGIN {exit !(s>0 && s<3)}' || fail "textures take too much memory"
+# BC textures are decoded since patch 0064, because the GPU cannot read them: the decoded copy plus the raw blocks is 9 times a BC1 texture's
+# size, 5 times BC2, BC3, BC6H and BC7, 3 times BC4 and BC5. They get their own limit, every other format must stay under 3 times.
+M=$(adb shell "cd $T; $E timeout 60 ./memtest $T/check/libvulkan_panfrost.so 2>/dev/null" | tr -d '\r' | grep texture)
+S=$(echo "$M" | grep -v '^BC' | sed 's/.* x//' | sort -n | tail -1); echo "largest texture overhead: $S times its size"; awk -v s="$S" 'BEGIN {exit !(s>0 && s<3)}' || fail "textures take too much memory"
+echo "$M" | awk '/^BC/ {f=$1; v=$NF; sub(/^x/, "", v); l=(f=="BC1") ? 10 : (f=="BC4" || f=="BC5") ? 4 : 6; if (v+0 >= l) {print f, v, "limit", l; bad=1}} END {exit bad}' || fail "BC textures take too much memory"
 # Old values mean that a cache flush is missing. 200 command buffers at once blocked vkQueueSubmit for 5 ms with v0.1.0-dev15.
 echo "== many command buffers"; for n in "300 30 1" "300 30 30" "100 200 1"; do S=$(adb shell "cd $T; $E timeout 60 ./submittest $T/check/libvulkan_panfrost.so $n 2>/dev/null" | tr -d '\r' | tail -2); echo "$S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "many command buffers"; done
 echo "$(echo "$S" | head -1)" | awk -F'vkQueueSubmit ' '{split($2, v, " "); exit !(v[1]<2)}' || fail "vkQueueSubmit waits for the GPU"

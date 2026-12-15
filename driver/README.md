@@ -169,6 +169,10 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0063: passes without attachments only cover what their draws can reach. DXVK uses the largest framebuffer the driver offers for shaders that only write
   memory, 65536 by 65536 pixels with 256 layers. The GPU walked over a billion empty tiles for each, 3.9 seconds, and a DirectX 11 game lost the GPU
   while loading. Now at most 7 ms, stock needs up to 88. An old mistake in the base, v0.2.0 has it too. Test: `../tools/emptytest.c`.
+- 0064: BC textures keep their exact colours. The GPU has no BC hardware (texture features `0xc7fe001e`), so they are converted. The base
+  transcoded them to ETC2 by default, which read (215,0,45) instead of (255,0,0) in vktest `bc.bc1_decode`, and compressed the exact copy with
+  AFRC, which is lossy too. Now they are decoded to RGBA8 (R8, RG8 for BC4 and BC5) without AFRC. Costs memory, about what BC emulation in the
+  app costs on the stock driver. `PANVK_BC_MODE=lowmem` and `PANVK_BC_AFRC=16`, `24` or `32` bring the old behaviour back.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -178,8 +182,8 @@ Screenshots are not proof of a clean picture, they go through the GPU and the sc
 `tools/drawtest.c`, 1.8 million triangles per frame in two passes: about 109 ms per frame with v0.1.0-dev5, 11 ms with v0.1.0-dev6 and
 with g1fix2.
 
-BC textures: the GPU cannot read them, so the base stores them as ETC2, which keeps them small but changes some colours slightly. That is why
-the checks `bc.bc1_decode` and `bc.bc3_decode` fail. `PANVK_BC_MODE=exact PANVK_BC_AFRC=0` gives exact BC1 colours and needs more memory.
+BC textures: the GPU cannot read them. Up to v0.3.0 the base stored them as ETC2, which keeps them small but changes colours by up to 40 of 255,
+and `bc.bc1_decode` and `bc.bc3_decode` failed. Since patch 0064 they are exact, see the patch list.
 
 ## Solved: stalls of up to 1.3 seconds
 

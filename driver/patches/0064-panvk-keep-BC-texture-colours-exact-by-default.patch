@@ -1,0 +1,64 @@
+From bbaa86557ed0f776d2ae1ddacca27dec4360877d Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 15 Dec 2026 11:50:27 +0000
+Subject: [PATCH] panvk: keep BC texture colours exact by default
+
+The GPU cannot read BC textures, so they are converted. By default they
+were transcoded to ETC2/EAC (lowmem), and in exact mode the decoded RGBA8
+copy was compressed with AFRC. Both lose colour: vktest bc.bc1_decode
+reads (215,0,45) for (255,0,0) with lowmem, and 253 for 255 with AFRC.
+
+Decode to the exact format by default and keep both as switches:
+PANVK_BC_MODE=lowmem and PANVK_BC_AFRC=16|24|32. Costs more memory for BC
+textures, about as much as BC emulation in the app on the stock driver.
+---
+ src/panfrost/vulkan/panvk_image.c           | 8 ++++++--
+ src/panfrost/vulkan/panvk_physical_device.c | 6 ++++--
+ 2 files changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_image.c b/src/panfrost/vulkan/panvk_image.c
+index bcf96bc9..31dc27dd 100644
+--- a/src/panfrost/vulkan/panvk_image.c
++++ b/src/panfrost/vulkan/panvk_image.c
+@@ -551,8 +551,12 @@ panvk_bc_shadow_info(const struct panvk_image *image, VkImageCreateInfo *info,
+                     image->vk.format == VK_FORMAT_BC1_RGB_SRGB_BLOCK ||
+                     image->vk.format == VK_FORMAT_BC7_UNORM_BLOCK ||
+                     image->vk.format == VK_FORMAT_BC7_SRGB_BLOCK;
+-   const unsigned cu =
+-      debug_get_num_option("PANVK_BC_AFRC", bc8 ? 16 : bc12 ? 24 : 32);
++   /* AFRC is lossy (BC1 at 16 is 2 LSB off on plain endpoints, which fails
++    * bc.bc1_decode), so it is off unless PANVK_BC_AFRC asks for it. The
++    * sizes above stay the suggested values for that switch. */
++   (void)bc8;
++   (void)bc12;
++   const unsigned cu = debug_get_num_option("PANVK_BC_AFRC", 0);
+ 
+    if ((cu == 16 || cu == 24 || cu == 32) &&
+        image->bc_format == VK_FORMAT_R8G8B8A8_UNORM &&
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+index 579c5792..b8deed49 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -2001,7 +2001,9 @@ panvk_bc_emul_enabled(const struct panvk_physical_device *physical_device)
+ 
+ /* BC lowmem: on v10+ (CSF) with BC emulation and the fragment decode path
+  * (no PANVK_DEBUG=bc_compute/no_gs), when every ETC2/EAC format is native.
+- * On by default; PANVK_BC_MODE=exact keeps the exact decoded shadows. */
++ * Off by default since it changes colours (up to 40 LSB on BC1 blocks
++ * with strong gradients, see bc.bc1_decode in vktest); PANVK_BC_MODE=lowmem
++ * turns it on. */
+ static int panvk_bc_mode_lowmem = -1;
+ 
+ bool
+@@ -2020,7 +2022,7 @@ panvk_bc_lowmem_enabled(const struct panvk_physical_device *device)
+ 
+       if (mode && strcmp(mode, "lowmem") && strcmp(mode, "exact"))
+          mesa_logw("panvk: unknown PANVK_BC_MODE=%s, using exact", mode);
+-      panvk_bc_mode_lowmem = !mode || !strcmp(mode, "lowmem");
++      panvk_bc_mode_lowmem = mode && !strcmp(mode, "lowmem");
+    }
+ 
+    if (!panvk_bc_mode_lowmem ||
+-- 
+2.53.0
+

@@ -180,6 +180,8 @@ with g1fix2.
 
 BC textures: the GPU cannot read them, so the base stores them as ETC2, which keeps them small but changes some colours slightly. That is why
 the checks `bc.bc1_decode` and `bc.bc3_decode` fail. `PANVK_BC_MODE=exact PANVK_BC_AFRC=0` gives exact BC1 colours and needs more memory.
+Tried as the default on 2026-12-15 (patch 0064, reverted): a DirectX 11 game went from about 650 MB to 5.1 GB of GPU memory, Android
+ran out of memory and the game dropped to a few frames per second. Exact colours need a format the GPU reads at 8 bits per pixel or less.
 
 ## Solved: stalls of up to 1.3 seconds
 

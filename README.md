@@ -135,7 +135,8 @@ To undo it, select another driver. Your system driver is not changed. If the scr
 ## Known problems
 
 - v0.2.0 shows short flashes of pure colour in some emulated games, and some DirectX 11 games hang with it. Both are fixed in v0.3.0.
-- PC (BC) textures are converted to another compressed format. Colours can be off very slightly.
+- PC (BC) textures are converted, because the GPU cannot read them. From the next version BC1 and BC3 colours are within a few levels;
+  BC3 alpha that varies inside a 4x4 block can be off by up to about 30 of 255. v0.3.0 and older are up to 40 off in colour.
 - Open bugs are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - The driver is not conformant, and other games may crash or show glitches.
 

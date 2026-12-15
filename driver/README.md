@@ -173,6 +173,10 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   the 3-colour mode stay lossy. `PANVK_BC_BC1=etc2` brings ETC2 back. Host test: `../tools/bc1astc/run.sh`.
 - 0066: switches for patch 0063, for finding faults: `PANVK_DRAWN_XY=0` covers the whole framebuffer area again, `PANVK_DRAWN_LAYERS=0`
   every layer (too slow for a game that asks for 256 layers). Defaults unchanged.
+- 0067: BC3 textures go to ASTC 4x4 instead of ETC2 RGBA8, at the same 8 bits per pixel. Colour comes out within 1.4 of 255 where alpha
+  is the same in the whole block, within about 4 otherwise; ETC2 was up to 75 off. Alpha that varies in a block gets 4 levels instead
+  of 8: on noisy alpha 9 dB worse than EAC, on smooth alpha a few levels. `PANVK_BC_BC3=etc2` brings ETC2 back. Host test:
+  `../tools/bc1astc/run.sh`, which compares both against the exact decode.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

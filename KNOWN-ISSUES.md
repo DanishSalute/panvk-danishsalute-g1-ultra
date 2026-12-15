@@ -119,6 +119,21 @@ What still needs fixing, most important first. State of v0.3.0, 2026-12-14. Remo
 - The better fix for later is to find why the display cannot read our compressed images. Compression saves memory traffic and power, and the
   phone's own driver uses it.
 
+## 7. Black rectangles in one scene of a DirectX 11 game (open, parked)
+
+- **What:** at the start of one outdoor night scene, large black rectangles cover parts of the picture, with straight, stepped edges that follow
+  the screen, not the scene. The same scene on the phone's own driver has none. v0.3.0 and v0.3.1-beta2/3 show it.
+- **Ruled out, each in a game run that confirmed the switch reached the game:** BC textures (`PANVK_BC_BC1=etc2`, and BC emulation in the
+  app so the driver gets no BC images), `PANVK_HSR=0`, `PANVK_LAZY_SYNC=0`, `PANVK_DVS=0`, `PANVK_LINK_VARYINGS=0` with a cleared shader cache,
+  `PANVK_TESS_FUSE=0`, `PANVK_KBASE_MEM_GROUP=0`, the area limit of patch 0063 (`PANVK_DRAWN_XY=0`, patch 0066),
+  `PANVK_DEBUG=noafbc`, and `PANVK_DEBUG=no_crc,implicit_others_inv,sync`. The last one also rules out timing between submissions: the
+  fault is the same every time.
+- **Not ruled out:** the layer limit of patch 0063 (`PANVK_DRAWN_LAYERS=0` makes passes without attachments too slow to load the game),
+  the patches without switches, and the base driver.
+- **Khronos CTS 1.4.7.2 found nothing related:** dynamic rendering (1738 pass, 0 fail of a 1931-case selection) and compute (612 pass, 0 fail).
+- **Next, when picked up again:** a bisect that removes only speed and picture patches and keeps every crash fix. Removing all of 0031 to
+  0062 at once makes the game crash before the scene, and many split points in 0007 to 0029 do not build without later patches.
+
 ## What we know about this GPU
 
 Measured with small shaders on 2026-12-14, useful for the next compiler changes:

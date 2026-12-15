@@ -30,7 +30,7 @@ stage.tessellation_mirror pass
 claim.texture_compression_bc pass
 claim.texture_compression_etc2 pass
 claim.texture_compression_astc_ldr pass
-bc.bc1_decode fail
+bc.bc1_decode pass
 bc.bc3_decode fail
 astc.astc8x8_unorm_decode pass
 astc.astc8x8_srgb_decode pass
@@ -81,6 +81,7 @@ core.point_size pass
 core.depth_clamp_static pass
 core.mrt_partial_kill pass
 core.indirect_then_direct_state pass
+core.provoking_last_three_targets pass
 core.varying_subset pass
 core.blend_advertised_formats pass
 stage.geometry_point_size pass
@@ -94,9 +95,11 @@ perf.fb_local_barrier_overdraw pass
 stress.tess_mixed_levels pass
 perf.occlusion_query_in_pass_cost pass
 perf.tess_small_draw_cost warn
+stage.tess_levels_per_invocation fail
 stress.spill_helper_lanes pass
 stress.many_command_buffers_one_submit pass
 perf.bc_texture_stats pass
+sync.fence_wait_after_job_wrap pass
 wsi.present_wait pass
 compat.texel_buffer_type_punning warn
 core.int_mul_high_full_range pass

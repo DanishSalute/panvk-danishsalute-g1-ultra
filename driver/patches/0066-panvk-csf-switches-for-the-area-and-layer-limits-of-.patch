@@ -1,0 +1,64 @@
+From 8f27e553d37a65ee2a5cba200393a2df068293f9 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 15 Dec 2026 14:32:35 +0000
+Subject: [PATCH] panvk/csf: switches for the area and layer limits of patch
+ 0063
+
+PANVK_DRAWN_XY=0 lets a pass without attachments cover the whole
+framebuffer area again, PANVK_DRAWN_LAYERS=0 every layer. Each keeps the
+other limit, so a DirectX 11 game that asks for 65536 by 65536 pixels
+with 256 layers still loads. For finding which limit drops pixels.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 22 +++++++++++++++++++--
+ 1 file changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 3294365c..5094f5eb 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -1321,6 +1321,23 @@ track_drawn_area(struct panvk_cmd_buffer *cmdbuf,
+    }
+ }
+ 
++/* PANVK_DRAWN_XY=0 / PANVK_DRAWN_LAYERS=0: a pass without attachments covers
++ * the whole framebuffer area / every layer again (patch 0063 limits both). */
++static bool
++drawn_limit(int which)
++{
++   static int xy = -1, layers = -1;
++
++   if (which == 0) {
++      if (p_atomic_read(&xy) < 0)
++         p_atomic_set(&xy, debug_get_bool_option("PANVK_DRAWN_XY", true));
++      return p_atomic_read(&xy);
++   }
++   if (p_atomic_read(&layers) < 0)
++      p_atomic_set(&layers, debug_get_bool_option("PANVK_DRAWN_LAYERS", true));
++   return p_atomic_read(&layers);
++}
++
+ /* Whether the fragment job only has to cover panvk_rendering_state::drawn */
+ static bool
+ use_drawn_area(struct panvk_cmd_buffer *cmdbuf)
+@@ -7518,7 +7535,7 @@ cs_emit_static_fragment_state(struct cs_builder *b,
+    struct pan_fb_bbox bbox_px =
+       pan_fb_bbox_clamp(fb->tiling_area_px, fb_area_px);
+ 
+-   if (use_drawn_area(cmdbuf)) {
++   if (use_drawn_area(cmdbuf) && drawn_limit(0)) {
+       const bool empty = render->drawn.max_x < render->drawn.min_x;
+       const uint32_t min_x = empty ? bbox_px.min_x : render->drawn.min_x;
+       const uint32_t min_y = empty ? bbox_px.min_y : render->drawn.min_y;
+@@ -7755,7 +7772,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+    /* Without a shader that selects the layer everything goes to the first. */
+    const bool one_layer =
+       cmdbuf->state.gfx.render.layer_count <= 1 ||
+-      (use_drawn_area(cmdbuf) && !cmdbuf->state.gfx.render.drawn.layered);
++      (use_drawn_area(cmdbuf) && drawn_limit(1) &&
++       !cmdbuf->state.gfx.render.drawn.layered);
+ 
+    if (one_layer) {
+ #if PAN_ARCH >= 14
+-- 
+2.53.0
+

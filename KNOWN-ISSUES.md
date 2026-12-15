@@ -138,8 +138,7 @@ Measured with small shaders on 2026-12-14, useful for the next compiler changes:
 
 ## Not bugs
 
-- `bc.bc1_decode` and `bc.bc3_decode` fail because PC textures are stored as ETC2 to save memory, which shifts some colours slightly.
-  `PANVK_BC_MODE=exact PANVK_BC_AFRC=0` gives exact BC1 colours.
+- `eds3.polygon_mode` and `depth.bias_float` are `unsupported`: the driver does not offer these features, and vktest reports that correctly.
 - A warm phone halves its GPU speed. Compare versions side by side before blaming a change.
 
 ## Rules that saved time

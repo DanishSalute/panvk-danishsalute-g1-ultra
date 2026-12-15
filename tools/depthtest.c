@@ -68,7 +68,7 @@ int main(int c, char **a) {
   F(vkCmdSetStencilOp); F(vkCmdSetStencilReference); F(vkCmdSetStencilCompareMask); F(vkCmdSetStencilWriteMask); F(vkCmdSetCullMode);
   F(vkCreateQueryPool); F(vkCmdResetQueryPool); F(vkCmdBeginQuery); F(vkCmdEndQuery); F(vkGetQueryPoolResults);
   VkQueue q; vkGetDeviceQueue(d, 0, 0, &q); VkMemoryRequirements mr; VkDeviceMemory m;
-#define TYPE(bits, want) ({ int t_ = 0; while (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want)) t_++; t_; })
+#define TYPE(bits, want) ({ uint32_t t_ = 0; while (t_ < mp.memoryTypeCount && (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want))) t_++; if (t_ == mp.memoryTypeCount) { printf("no memory type with flags %#x\nFAIL\n", (unsigned)(want)); exit(1); } t_; })
   // Two colours and depth with stencil. With several samples per pixel also what they are averaged into.
   VkFormat fm[5] = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM}; VkImage im[5]; VkImageView iv[5]; int images = samples > 1 ? 5 : 3;
   VkMemoryAllocateInfo ma = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};

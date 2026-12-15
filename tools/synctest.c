@@ -64,7 +64,7 @@ int main(int c, char **a) {
   F(vkCmdPushConstants); F(vkCmdDraw); F(vkCmdDispatch); F(vkCmdBindVertexBuffers); F(vkCmdCopyBuffer); F(vkCmdCopyBufferToImage); F(vkCmdCopyImageToBuffer);
   F(vkCmdBindDescriptorSets); F(vkQueueSubmit); F(vkQueueWaitIdle); F(vkCreateDescriptorSetLayout); F(vkCreateDescriptorPool); F(vkAllocateDescriptorSets); F(vkUpdateDescriptorSets);
   VkQueue q; vkGetDeviceQueue(d, 0, 0, &q); VkMemoryRequirements mr; VkDeviceMemory m;
-#define TYPE(bits, want) ({ int t_ = 0; while (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want)) t_++; t_; })
+#define TYPE(bits, want) ({ uint32_t t_ = 0; while (t_ < mp.memoryTypeCount && (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want))) t_++; if (t_ == mp.memoryTypeCount) { printf("no memory type with flags %#x\nFAIL\n", (unsigned)(want)); exit(1); } t_; })
   int nostore = getenv("NOSTORE") != 0; F(vkGetImageSubresourceLayout); VkImage lin[BUFS]; VkImageView lv[BUFS]; // linear images in the same memory as the buffers
   VkBuffer buf[BUFS + 2]; uint32_t *map[BUFS + 2]; // the last two: start values and results for all resources
   for (int i = 0; i < BUFS + 2; i++) {

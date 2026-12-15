@@ -16,7 +16,7 @@ static const uint32_t fs[] =
 ;
 #define CHECK(x) do { int r_ = (x); if (r_) { printf("%s = %d\nFAIL\n", #x, r_); _exit(1); } } while (0)
 #define F(n) PFN_##n n = (PFN_##n)gd(d, #n)
-#define TYPE(bits, want) ({ int t_ = 0; while (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want)) t_++; t_; })
+#define TYPE(bits, want) ({ uint32_t t_ = 0; while (t_ < mp.memoryTypeCount && (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want))) t_++; if (t_ == mp.memoryTypeCount) { printf("no memory type with flags %#x\nFAIL\n", (unsigned)(want)); exit(1); } t_; })
 int main(int c, char **a) {
   setvbuf(stdout, 0, _IONBF, 0); void *h = dlopen(a[1], RTLD_NOW); if (!h) { puts(dlerror()); return 1; } PFN_vkGetInstanceProcAddr gi = (void *)dlsym(h, "vk_icdGetInstanceProcAddr"); if (!gi) gi = (void *)dlsym(h, "vkGetInstanceProcAddr");
   VkApplicationInfo ai = {VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = VK_API_VERSION_1_3}; VkInstanceCreateInfo ic = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &ai}; VkInstance in; CHECK(((PFN_vkCreateInstance)gi(0, "vkCreateInstance"))(&ic, 0, &in));

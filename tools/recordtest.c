@@ -24,7 +24,7 @@ static const struct { const char *name; int change; } scene[] = {{"nothing", 0},
 static const char *current = "start";
 #define CHECK(x) do { int r_ = (x); if (r_) { printf("%s = %d (%s)\nFAIL\n", #x, r_, current); _exit(1); } } while (0)
 #define F(n) PFN_##n n = (PFN_##n)gd(d, #n)
-#define TYPE(bits, want) ({ int t_ = 0; while (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want)) t_++; t_; })
+#define TYPE(bits, want) ({ uint32_t t_ = 0; while (t_ < mp.memoryTypeCount && (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want))) t_++; if (t_ == mp.memoryTypeCount) { printf("no memory type with flags %#x\nFAIL\n", (unsigned)(want)); exit(1); } t_; })
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e9 + t.tv_nsec; }
 
 int main(int c, char **a) {

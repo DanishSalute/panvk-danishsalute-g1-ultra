@@ -12,7 +12,7 @@ static const uint32_t cs[] =
 ;
 #define CHECK(x) do { int r_ = (x); if (r_) { printf("%s = %d\nFAIL\n", #x, r_); _exit(1); } } while (0)
 #define F(n) PFN_##n n = (PFN_##n)gd(d, #n)
-#define TYPE(bits, want) ({ int t_ = 0; while (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want)) t_++; t_; })
+#define TYPE(bits, want) ({ uint32_t t_ = 0; while (t_ < mp.memoryTypeCount && (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want))) t_++; if (t_ == mp.memoryTypeCount) { printf("no memory type with flags %#x\nFAIL\n", (unsigned)(want)); exit(1); } t_; })
 static const struct { const char *name; VkFormat f; int bw, bh, bytes; } fm[] = {{"ASTC 4x4", VK_FORMAT_ASTC_4x4_UNORM_BLOCK, 4, 4, 16}, {"ASTC 6x6", VK_FORMAT_ASTC_6x6_UNORM_BLOCK, 6, 6, 16}, {"ASTC 8x8", VK_FORMAT_ASTC_8x8_UNORM_BLOCK, 8, 8, 16}, {"RGBA8", VK_FORMAT_R8G8B8A8_UNORM, 1, 1, 4}};
 static const int size[][2] = {{256, 256}, {1024, 1024}, {2048, 512}, {100, 300}, {64, 1024}, {520, 520}, {1023, 37}};
 static uint32_t colour(int f, int l, int x, int y) { uint32_t h = (uint32_t)(f * 7919 + l * 104729 + x * 1299709 + y * 15485863); h ^= h >> 15; h *= 2654435761u; h ^= h >> 13; return h; }

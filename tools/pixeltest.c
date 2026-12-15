@@ -18,7 +18,7 @@ static const uint32_t fs[] =
 ;
 #define CHECK(x) do { int r_ = (x); if (r_) { printf("%s = %d\nFAIL\n", #x, r_); _exit(1); } } while (0)
 #define F(n) PFN_##n n = (PFN_##n)gd(d, #n)
-#define TYPE(bits, want) ({ int t_ = 0; while (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want)) t_++; t_; })
+#define TYPE(bits, want) ({ uint32_t t_ = 0; while (t_ < mp.memoryTypeCount && (!((bits) >> t_ & 1) || (mp.memoryTypes[t_].propertyFlags & (want)) != (want))) t_++; if (t_ == mp.memoryTypeCount) { printf("no memory type with flags %#x\nFAIL\n", (unsigned)(want)); exit(1); } t_; })
 static const struct { const char *name; int mode, mrt, blend, depth, hdr, passes; } scene[] = {{"plain"}, {"arithmetic", 1}, {"4 textures", 2}, {"4 textures in a chain", 3}, {"constants", 4}, {"alpha test", 5}, {"alpha test + depth", 5, .depth = 1}, {"4 images", 6, .mrt = 1}, {"blend", 0, .blend = 1}, {"blend, 16 bit float", 0, .blend = 1, .hdr = 1}, {"depth, back to front", 2, .depth = 1}, {"one pass per layer", 0, .passes = 1}, {"arithmetic, half precision", 7}};
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
 int main(int c, char **a) {

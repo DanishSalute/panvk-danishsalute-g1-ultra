@@ -169,6 +169,10 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0063: passes without attachments only cover what their draws can reach. DXVK uses the largest framebuffer the driver offers for shaders that only write
   memory, 65536 by 65536 pixels with 256 layers. The GPU walked over a billion empty tiles for each, 3.9 seconds, and a DirectX 11 game lost the GPU
   while loading. Now at most 7 ms, stock needs up to 88. An old mistake in the base, v0.2.0 has it too. Test: `../tools/emptytest.c`.
+- 0065: BC1 textures go to ASTC 4x4 instead of ETC2, within 1.4 of 255 at 8 bits per pixel. Only BC1 RGB blocks that use the black of
+  the 3-colour mode stay lossy. `PANVK_BC_BC1=etc2` brings ETC2 back. Host test: `../tools/bc1astc/run.sh`.
+- 0066: switches for patch 0063, for finding faults: `PANVK_DRAWN_XY=0` covers the whole framebuffer area again, `PANVK_DRAWN_LAYERS=0`
+  every layer (too slow for a game that asks for 256 layers). Defaults unchanged.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

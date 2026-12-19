@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.3.1, 2026-12-20. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.4.0-beta1, 2026-12-20. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Small tessellated draws are 2 to 3 times slower than on the phone's own driver
@@ -89,9 +89,10 @@ What still needs fixing, most important first. State of v0.3.1, 2026-12-20. Solv
 - **Ruled out:** waits that are too lazy (`PANVK_LAZY_SYNC=0` fails too), and the mistakes in the out-of-memory handler that 0052 to 0056 fixed.
 - **Parked on 2026-12-14.** `driver/check.sh` requires the way games run to pass and only reports the other one.
 
-## A geometry shader reads wrong data from a storage image
+## Geometry shaders and storage images do not work together reliably
 
-- **Seen:** the `read_image_geometry` synchronization tests of the Khronos CTS fail every time. Reading the same image in a vertex or pixel shader works, and so do
+- **Seen:** the `read_image_geometry` synchronization tests of the Khronos CTS fail every time. So do three tests where a geometry shader writes an image
+  or a buffer that is read afterwards. All 22 still fail with v0.4.0-beta1. Reading the same image in a vertex or pixel shader works, and so does reading
   buffers in a geometry shader. No game is known to be affected.
 - **Next:** look at how images are bound for geometry shaders, which run as compute work.
 
@@ -102,9 +103,8 @@ What still needs fixing, most important first. State of v0.3.1, 2026-12-20. Solv
 ## The first draw with a geometry shader takes about 15 ms
 
 - **Cause:** the shared work area of 64 MiB gets its memory piece by piece when the GPU first touches it, and each piece stops the GPU. It happens once
-  per start of a game. `core.gs_side_effect_passthrough` measures exactly that, so it passes and fails around its limit. The gate keeps it as `fail`.
+  per start of a game. `core.gs_side_effect_passthrough` measures exactly that, so it sits at its limit: it failed 10 of 10 times with v0.4.0-beta1, but passed in one of the two gate runs. The gate keeps it as `fail`.
 - Getting the memory before it is needed would fix it, but costs 64 MiB in every game that uses one geometry shader.
-- `perf.tess_small_draw_cost` passed 6 of 6 times with v0.1.0-dev19, close to its limit.
 
 ## Screen images are not compressed
 

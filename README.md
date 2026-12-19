@@ -26,7 +26,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 |---|---|---|---|
 | **M1** Build our own driver | `██████████` 100% | 5 of 5 | Complete |
 | **M2** Run a game cleanly | `█████░░░░░` 57% | 4 of 7 | No artifacts on screen |
-| **M3** Pass the driver tests | `█████████░` 94% | 112 of 118 | 6 checks left |
+| **M3** Pass the driver tests | `█████████░` 95% | 113 of 118 | 5 checks left |
 | **M4** Keep the GPU busy | `████████░░` 80% | 4 of 5 | No queue has work for under 8% of GPU time |
 | **M5** Speed up the vertex stage | `█░░░░░░░░░` 16% | 1 of 6 | Vertex stage under 6 M cycles per frame |
 | **M6** Use less memory | `██████░░░░` 60% | 3 of 5 | The tiler recovers when its memory runs out, instead of crashing the GPU |

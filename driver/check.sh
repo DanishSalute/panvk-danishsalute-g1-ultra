@@ -89,8 +89,8 @@ echo "$S" | awk -v l="$L" '/not valid/{bad=1} /average/{v=$4+0; if (!n++ || v<m)
 echo "== vktest"; adb shell "sh $T/check/vksuite.sh check check '$SWITCH' > /dev/null; cat $T/suite_check.txt" | tr -d '\r' | awk '{print $1, $2}' > "$O/check/vktest.txt"
 awk 'NR==FNR{old[$1]=$2; next} {now[$1]=$2; c[$2]++} END {for (r in c) printf "%s %d  ", r, c[r]; print ""; for (n in old) if (old[n]=="pass" && now[n]!="pass") {print "WORSE " n " " now[n]; bad=1} else if (old[n]!="pass" && now[n]=="pass") print "FIXED " n; exit bad}' progress/vktest.txt "$O/check/vktest.txt" || fail "checks that passed before fail now"
 adb shell "rm -rf $T/ref; cp -r $T/check $T/ref"
-# These two measure time and sit at their limit, so a pass can be luck. Remember the old result, or the next run calls it a step back.
-awk 'NR==FNR{old[$1]=$2; next} $1=="core.gs_side_effect_passthrough" || $1=="perf.tess_small_draw_cost" {$2=old[$1]} {print $1, $2}' progress/vktest.txt "$O/check/vktest.txt" > "$O/check/vktest2.txt" && mv "$O/check/vktest2.txt" "$O/check/vktest.txt"
+# This one measures time and sits at its limit, so a pass can be luck. Remember the old result, or the next run calls it a step back.
+awk 'NR==FNR{old[$1]=$2; next} $1=="core.gs_side_effect_passthrough" {$2=old[$1]} {print $1, $2}' progress/vktest.txt "$O/check/vktest.txt" > "$O/check/vktest2.txt" && mv "$O/check/vktest2.txt" "$O/check/vktest.txt"
 cp "$O/check/vktest.txt" progress/vktest.txt; python progress/build.py
 F=/storage/emulated/0/Download/$(basename "$Z"); adb push "$Z" "$F" > /dev/null; adb shell "content call --uri content://media --method scan_file --arg '$F'" > /dev/null
 echo "PASS v$VER, package is in the phone's Downloads"

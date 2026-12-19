@@ -181,7 +181,7 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0068: the compute steps of up to 24 small tessellated draws run side by side, each draw with its own part of one work area. Before, every draw ran 4 or 5
   steps that waited for each other, and the next draw waited for all of them. 300 draws of 32 patches: 41 ms before, 8 to 14 now, the phone's own driver
   5. Indirect draws, draws that do not fit into a work area, conditional rendering, geometry shaders and transform feedback keep the old way.
-  `PANVK_TESS_BATCH=0` turns it off. Tests: `../tools/tesstest.c` for the time, `../tools/tessrandom.c` compares random pictures with and without it.
+  `PANVK_TESS_BATCH=0` turns it off. Also fixes the check `perf.tess_small_draw_cost`. Tests: `../tools/tesstest.c` for the time, `../tools/tessrandom.c` compares random pictures with and without it.
 - 0069: waiting for the GPU gave up after 10 seconds and reported a lost device, even if work was still being finished. Now the 10 seconds count from the
   last progress. Test: `BURST=300 PANVK_TESS_BATCH=0 ../tools/tessrandom <driver> 1 41`, v0.3.1 failed 25 of 25 times.
 

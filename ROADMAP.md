@@ -13,7 +13,7 @@
 |---|---|---|
 | M1 Build our own driver | 100% (5 of 5) | Anyone can build the driver from source and undo any change. |
 | M2 Run a game cleanly | 57% (4 of 7) | A 3D game starts, looks right, and keeps running. |
-| M3 Pass the driver tests | 94% (112 of 118) | Every vktest check the GPU supports passes. |
+| M3 Pass the driver tests | 95% (113 of 118) | Every vktest check the GPU supports passes. |
 | M4 Keep the GPU busy | 80% (4 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
 | M5 Speed up the vertex stage | 16% (1 of 6) | Vertex work costs no more than on the stock driver. |
 | M6 Use less memory | 60% (3 of 5) | Games fit in memory, and each frame moves no more data than on the stock driver. |
@@ -50,17 +50,16 @@ A 3D game starts, looks right, and keeps running.
 | No frame waits more than 50 ms on a fence in a game (was up to 1311 ms on v0.1.0-dev4) | In progress |  |
 | 30 minutes without a crash | To do |  |
 
-## M3 Pass the driver tests: 94%
+## M3 Pass the driver tests: 95%
 
 Every vktest check the GPU supports passes.
 
-112 checks pass. The target is 118: vktest 1.39 has 119 checks, and the GPU has no hardware for one of them. With 1.36, 107 of 108 passed on g1fix2, the best result on this GPU. These don't pass yet:
+113 checks pass. The target is 118: vktest 1.39 has 119 checks, and the GPU has no hardware for one of them. With 1.36, 107 of 108 passed on g1fix2, the best result on this GPU. These don't pass yet:
 
 | Goal | Status | Proof |
 |---|---|---|
 | `eds3.polygon_mode` | To do | result: unsupported |
 | `bc.bc3_decode` | To do | result: fail |
-| `perf.tess_small_draw_cost` | To do | result: warn |
 | `stage.tess_levels_per_invocation` | To do | result: fail |
 | `compat.texel_buffer_type_punning` | To do | result: warn |
 | `core.gs_side_effect_passthrough` | To do | result: fail |

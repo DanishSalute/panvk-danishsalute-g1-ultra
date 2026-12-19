@@ -1,0 +1,30 @@
+From 405cb636440f23976671d2e9bc83ccc68c89f3bd Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sat, 19 Dec 2026 19:24:40 +0000
+Subject: [PATCH] panvk/kbase: a queue that still makes progress is not lost
+
+Waiting for a queue gave up after 10 seconds and reported a lost device, even
+if the GPU finished one piece of work after the other. 300 submissions of
+50 ms each were enough. Count the 10 seconds from the last progress.
+---
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 85809461..b7d1147f 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -960,6 +960,10 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+          (void)active;
+          prev_extract = extract;
+          prev_seqno = cell->seqno;
++
++         /* Much work can be queued, so only a queue that stopped is lost. */
++         watchdog = (uint64_t)os_time_get_nano() + KBASE_WAIT_TIMEOUT_NS;
++         deadline = MIN2(abs_timeout_ns, watchdog);
+       }
+       kbase_cache_invalidate_range((const void *)cell, kbase_seqno_stride());
+       if (cell->seqno >= target_seqno ||
+-- 
+2.53.0
+

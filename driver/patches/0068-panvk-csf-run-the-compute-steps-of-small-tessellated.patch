@@ -1,0 +1,663 @@
+From 09280d1c71b8f73339dae80b04c182e5a23f7356 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sat, 19 Dec 2026 18:51:39 +0000
+Subject: [PATCH] panvk/csf: run the compute steps of small tessellated draws
+ side by side
+
+Every tessellated draw ran four or five compute steps, each waiting for the
+one before, and the next draw could not start its own before that. 300 draws
+of 32 patches took 41 ms, the phone's own driver needs 4.8 ms.
+
+Up to 24 small direct draws now share one tessellation arena, each with its
+own part. The vertex step starts when the draw is recorded. The control,
+count and generate steps are kept until the batch ends, then each is started
+for all draws before anything waits. Anything else that needs the compute
+stream ends the batch first, otherwise the streams could wait for each other.
+
+Indirect draws, draws that do not fit into an arena, conditional rendering,
+geometry shaders and transform feedback keep the old loop.
+PANVK_TESS_BATCH=0 turns it off.
+---
+ src/panfrost/vulkan/csf/panvk_cmd_buffer.h    |  50 +++
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c |   8 +
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c   | 373 ++++++++++++++++--
+ src/panfrost/vulkan/panvk_device.h            |   3 +
+ src/panfrost/vulkan/panvk_gpu_prerast.h       |   3 +
+ src/panfrost/vulkan/panvk_vX_device.c         |   3 +
+ 6 files changed, 405 insertions(+), 35 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+index 8062fcd9..8d77ccb4 100644
+--- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+@@ -18,6 +18,7 @@
+ #include "util/u_atomic.h"
+ 
+ #include "panvk_physical_device.h"
++#include "panvk_gpu_prerast.h"
+ #include "panvk_device.h"
+ #include "genxml/cs_builder.h"
+ 
+@@ -627,6 +628,38 @@ struct panvk_cond_render_state {
+    enum mali_cs_condition exec_cond;
+ };
+ 
++/* Small tessellated draws whose compute steps run side by side. Each step of a
++ * draw needs the one before it, but not the other draws. So the vertex step of
++ * every draw starts when it is recorded, and the later steps are kept here until
++ * the batch ends: then each step is started for all draws before anything waits.
++ * Every draw has its own part of one tessellation arena.
++ *
++ * The vertex/tiler stream already waits for these draws, so nothing may get
++ * into the compute stream before the rest of the batch: panvk_get_cs_builder()
++ * ends the batch first.
++ */
++struct panvk_tess_batch_draw {
++   const struct panvk_shader_variant *tcs;
++   struct panvk_shader_desc_state desc;
++   uint64_t push, tsd, td;
++   uint64_t c_invs, c_prims, prims_generated;
++   uint32_t patches, instances, domain;
++   bool fuse_gen;
++};
++
++struct panvk_tess_batch {
++   uint32_t count;
++   /* Commands of the batch itself are being recorded. */
++   bool busy;
++   /* The next dispatch shares the scoreboard slot of the one before. There are
++    * only a few slots, and taking a new one waits for its old work. */
++   bool same_sb;
++   bool slot2;
++   uint64_t arena;
++   uint64_t used;
++   struct panvk_tess_batch_draw draws[PANVK_TESS_BATCH_MAX];
++};
++
+ /* A CS chunk of the recording, see panvk_cmd_buffer::cs_chunks. */
+ struct panvk_cs_chunk {
+    struct panvk_priv_bo *bo;
+@@ -679,6 +712,7 @@ struct panvk_cmd_buffer {
+       /* Tessellated draws recorded so far; with PANVK_TESS_ARENAS=2 the odd
+        * ones use the second tessellation arena (csf-v11 tess-arenas). */
+       uint32_t tess_draws;
++      struct panvk_tess_batch tess_batch;
+ 
+       struct panvk_cond_render_state cond_render;
+    } state;
+@@ -786,6 +820,16 @@ panvk_peek_cs_builder(struct panvk_cmd_buffer *cmdbuf, uint32_t subqueue)
+ void panvk_per_arch(cmd_flush_lazy_sync)(struct panvk_cmd_buffer *cmdbuf,
+                                          uint32_t subqueue);
+ 
++void panvk_per_arch(cmd_end_tess_batch)(struct panvk_cmd_buffer *cmdbuf);
++
++static inline void
++panvk_end_tess_batch(struct panvk_cmd_buffer *cmdbuf)
++{
++   if (unlikely(cmdbuf->state.tess_batch.count) &&
++       !cmdbuf->state.tess_batch.busy)
++      panvk_per_arch(cmd_end_tess_batch)(cmdbuf);
++}
++
+ /* Whether vertex work that reads no images may start before render passes it
+  * should wait for are done. Faster, but an emulator then shows spots of pure
+  * colour for a few frames. Waiting for fragments alone stops that. What the
+@@ -820,6 +864,9 @@ panvk_get_cs_builder(struct panvk_cmd_buffer *cmdbuf, uint32_t subqueue)
+ {
+    struct panvk_cs_state *cs = &cmdbuf->state.cs[subqueue];
+ 
++   if (subqueue == PANVK_SUBQUEUE_COMPUTE)
++      panvk_end_tess_batch(cmdbuf);
++
+    if (unlikely(!panvk_lazy_sync_is_empty(&cs->lazy)) &&
+        !(subqueue == PANVK_SUBQUEUE_VERTEX_TILER &&
+          cmdbuf->state.keep_vt_lazy_sync))
+@@ -1075,6 +1122,9 @@ cs_next_iter_sb(struct panvk_cmd_buffer *cmdbuf,
+     */
+    assert(subqueue != PANVK_SUBQUEUE_FRAGMENT);
+ 
++   if (subqueue == PANVK_SUBQUEUE_COMPUTE && cmdbuf->state.tess_batch.same_sb)
++      return;
++
+    cs_iter_sb_update(cmdbuf, subqueue, scratch_regs, _) {
+       /* We only want to move to the new scoreboard, so nothing to do here. */
+    }
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 61fa1263..35efb64a 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -740,6 +740,8 @@ panvk_per_arch(EndCommandBuffer)(VkCommandBuffer commandBuffer)
+ {
+    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+ 
++   panvk_end_tess_batch(cmdbuf);
++
+    /* Finishing queries requires a barrier. We don't want to do that more
+     * often than necessary. At the end of a primary is usually enough.
+     * Additionally, simultaneous use secondaries also need to flush if they
+@@ -1363,6 +1365,8 @@ cmd_pipeline_barrier_lazy(struct panvk_cmd_buffer *cmdbuf,
+    uint32_t wait_subqueue_mask[PANVK_SUBQUEUE_COUNT];
+    uint32_t signal_mask = 0;
+ 
++   panvk_end_tess_batch(cmdbuf);
++
+    for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
+       assert(!deps->dst[i].conditional);
+       before[i] = cs[i].lazy;
+@@ -1640,6 +1644,8 @@ init_cs_builders(struct panvk_cmd_buffer *cmdbuf)
+ void
+ panvk_per_arch(cmd_cut_vmr_segment)(struct panvk_cmd_buffer *cmdbuf)
+ {
++   panvk_end_tess_batch(cmdbuf);
++
+    struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+ 
+    /* The primary's context split between segments moves its sync points:
+@@ -1924,6 +1930,8 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+    if (commandBufferCount == 0)
+       return;
+ 
++   panvk_end_tess_batch(primary);
++
+    /* Secondaries start with the same pending wait as every command buffer. */
+    const bool keep = panvk_keep_vt_lazy_sync(primary);
+ 
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 5094f5eb..b95922de 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -4340,13 +4340,15 @@ gpu_prerast_xfb(struct panvk_cmd_buffer *cmdbuf,
+ /* Acquires the arena and runs the lowered VS, plus the polygon kernel when
+  * poly_mode asks for it. Returns false if nothing was queued. chunk_addr
+  * points to the {vertex, instance} start of a tessellation chunk, or is 0.
++ * own_records replaces the place of the records in the arena, if it is not 0.
+  */
+ static bool
+ gpu_prerast_vs(struct panvk_cmd_buffer *cmdbuf,
+                const struct panvk_draw_info *source,
+                const struct panvk_shader *shader, uint64_t arena,
+                enum panvk_gpu_prerast_poly_mode poly_mode, bool acquire,
+-               enum panvk_csf_barrier barrier, uint64_t chunk_addr)
++               enum panvk_csf_barrier barrier, uint64_t chunk_addr,
++               uint64_t own_records)
+ {
+    struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+ 
+@@ -4368,7 +4370,8 @@ gpu_prerast_vs(struct panvk_cmd_buffer *cmdbuf,
+       return false;
+ 
+    uint64_t params = arena + PANVK_GPU_PRERAST_PARAMS_OFFSET;
+-   uint64_t records = arena + PANVK_GPU_PRERAST_RECORD_OFFSET;
++   uint64_t records =
++      own_records ? own_records : arena + PANVK_GPU_PRERAST_RECORD_OFFSET;
+    uint64_t indices = arena + PANVK_GPU_PRERAST_INDEX_OFFSET;
+    uint64_t generated_draw = arena + PANVK_GPU_PRERAST_DRAW_OFFSET;
+    uint64_t poly_indices = arena + PANVK_GPU_PRERAST_POLY_INDEX_OFFSET;
+@@ -4531,6 +4534,7 @@ gpu_prerast_vs(struct panvk_cmd_buffer *cmdbuf,
+                  source->index.index_size == 2 ? UINT16_MAX : UINT32_MAX);
+    STORE_PARAM32(primitive_restart, source->index.restart_enable);
+    STORE_PARAM32(record_capacity,
++                 own_records ? vertex_count * instance_count :
+                  gpu_prerast_arena_record_capacity(
+                     dev, arena, shader->gpu_prerast.io.record_stride));
+    STORE_PARAM32(draw_id, source->indirect.draw_index);
+@@ -4667,7 +4671,7 @@ gpu_prerast_draw(struct panvk_cmd_buffer *cmdbuf,
+       patch_vs_attribs(cmdbuf, source, PANVK_SUBQUEUE_COMPUTE);
+ 
+    if (!gpu_prerast_vs(cmdbuf, source, shader, arena, poly_mode, true,
+-                       PANVK_CSF_BARRIER_SYNC, 0))
++                       PANVK_CSF_BARRIER_SYNC, 0, 0))
+       return true;
+ 
+    if (gs && !gpu_prerast_gs_run(cmdbuf, source, arena, records, indices, 0,
+@@ -5178,6 +5182,327 @@ gpu_prerast_vp_prepare(struct panvk_cmd_buffer *cmdbuf, uint64_t arena,
+    return true;
+ }
+ 
++/* ponytail: the TES invocation count is a 32-bit add from the
++ * tessellator, it wraps past 4G domain points per query.
++ */
++static struct poly_tess_params
++gpu_prerast_tess_params(const struct panvk_device *dev,
++                        const struct panvk_pstats_query_state *pstats,
++                        const struct panvk_gpu_prerast_tess_info *tc,
++                        const struct panvk_gpu_prerast_tess_layout *l,
++                        uint64_t heap, uint32_t ps, uint32_t domain,
++                        uint32_t spacing, bool points, bool ccw)
++{
++   return (struct poly_tess_params){
++      .heap = heap,
++      .patch_coord_buffer = l->heap,
++      .coord_allocs = l->coord_allocs,
++      .tcs_buffer = l->tcs,
++      .counts = l->counts,
++      .index_buffer = l->index,
++      .statistic = panvk_pstats_counter_addr(
++         pstats,
++         VK_QUERY_PIPELINE_STATISTIC_TESSELLATION_EVALUATION_SHADER_INVOCATIONS_BIT,
++         true),
++      .tcs_per_vertex_outputs = tc->per_vertex_outputs,
++      .input_patch_size = ps,
++      .output_patch_size = tc->out_patch_size,
++      .tcs_patch_constants = tc->patch_constants,
++      .tcs_stride_el = tc->stride_el,
++      .partitioning = spacing,
++      .points_mode = points,
++      .isolines = domain == 2,
++      /* csf-v11 tess-winding: swap in DefineTriangle() rather than in a
++       * second pass over the patch's indices (PANVK_TESS_WINDING_INLINE=0).
++       */
++      .ccw = !ccw                          ? 0
++             : dev->tess_opt.winding_inline ? POLY_TESS_CCW_INLINE
++                                           : 1,
++   };}
++
++/* Starts a small draw as part of a batch, see struct panvk_tess_batch. Returns
++ * false if it has to go through the loop of gpu_prerast_tess().
++ */
++static bool
++gpu_prerast_tess_batch(struct panvk_cmd_buffer *cmdbuf,
++                       const struct panvk_draw_info *draw,
++                       const struct panvk_draw_info *generated, uint32_t ps,
++                       uint32_t domain, uint32_t spacing, bool points, bool ccw)
++{
++   struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++   struct panvk_tess_batch *batch = &cmdbuf->state.tess_batch;
++   const struct panvk_shader *vs = cmdbuf->state.gfx.vs.shader;
++   const struct panvk_shader *tcs = cmdbuf->state.gfx.tcs.shader;
++   const struct panvk_shader *tes = cmdbuf->state.gfx.tes.shader;
++   const struct panvk_gpu_prerast_tess_info *tc = &tcs->gpu_prerast.tess;
++   const struct panvk_pstats_query_state *pstats =
++      &cmdbuf->state.gfx.pstats_query;
++   const uint32_t per_instance = draw->vertex.count / ps;
++   const uint64_t patches = (uint64_t)per_instance * draw->instance.count;
++
++   /* The GPU has to look at these before it knows what to draw, or counts. */
++   if (!dev->tess_opt.batch || !dev->tess_opt.fuse ||
++       draw->indirect.buffer_dev_addr || cmdbuf->state.cond_render.enabled ||
++       cmdbuf->state.cond_render.inherited ||
++       draw->instance.count > PANLIB_CHUNK_MAX_INSTANCES ||
++       panvk_pstats_counter_addr(
++          pstats,
++          VK_QUERY_PIPELINE_STATISTIC_TESSELLATION_CONTROL_SHADER_PATCHES_BIT,
++          true))
++      return false;
++
++   /* The header with the generated indices the VS writes, the VS records, then
++    * what panvk_gpu_prerast_tess_layout() places. */
++   const uint64_t arena_size =
++      panvk_gpu_prerast_tess_arena_size(dev->tess_opt.vs_region_end);
++   const uint64_t records_offset = ALIGN_POT(
++      PANVK_GPU_PRERAST_INDEX_OFFSET + (uint64_t)per_instance * ps * 4, 4096);
++   const uint64_t data_offset =
++      ALIGN_POT(records_offset + patches * ps * vs->gpu_prerast.io.record_stride,
++                4096);
++   const uint64_t size = ALIGN_POT(
++      data_offset + 4 * 16 + 16 +
++         patches * panvk_gpu_prerast_tess_patch_bytes(tc->stride_el * 4),
++      4096);
++
++   if (size > arena_size)
++      return false;
++
++   struct pan_ptr td =
++      panvk_cmd_alloc_dev_mem(cmdbuf, desc, sizeof(struct panlib_tess_draw), 16);
++   if (!td.gpu)
++      return true;
++
++   /* A barrier is waiting to be written in front of this draw. */
++   if (batch->count == dev->tess_opt.batch || batch->used + size > arena_size ||
++       !panvk_lazy_sync_is_empty(
++          &cmdbuf->state.cs[PANVK_SUBQUEUE_COMPUTE].lazy))
++      panvk_end_tess_batch(cmdbuf);
++
++   batch->busy = true;
++
++   if (!batch->count) {
++      batch->slot2 =
++         dev->tess_opt.arenas > 1 && (cmdbuf->state.tess_draws++ & 1) &&
++         panvk_priv_mem_check_alloc(
++            panvk_per_arch(device_gpu_prerast_tess_arena2)(dev));
++      batch->arena =
++         panvk_priv_mem_dev_addr(batch->slot2 ? dev->gpu_prerast_tess_arena2
++                                              : dev->gpu_prerast_tess_arena);
++      batch->used = 0;
++      gpu_prerast_acquire_arena(cmdbuf, batch->arena);
++   }
++
++   const uint64_t part = batch->arena + batch->used;
++   struct panvk_gpu_prerast_tess_layout l;
++   panvk_gpu_prerast_tess_layout(part, data_offset, patches, tc->stride_el * 4,
++                                 &l);
++   assert(l.index + l.index_size <= part + size);
++
++#define TD(f) (td.gpu + offsetof(struct panlib_tess_draw, f))
++   struct panlib_tess_draw *t = td.cpu;
++
++   /* What panlib_tess_setup_step() would find for the only chunk. */
++   memset(t, 0, sizeof(*t));
++   t->p = gpu_prerast_tess_params(dev, pstats, tc, &l, TD(heap), ps, domain,
++                                  spacing, points, ccw);
++   t->p.patches_per_instance = per_instance;
++   t->p.nr_patches = patches;
++   t->heap.base = l.heap;
++   t->heap.size = l.heap_size;
++   t->input_patch_size = ps;
++   t->max_patches = patches;
++   t->indexed = draw->index.index_size != 0;
++   t->verts_per_prim = mesa_vertices_per_prim(generated->prim);
++   t->patches_per_instance = per_instance;
++   t->instances = draw->instance.count;
++   t->new_chunk = 1;
++   t->chunk_patches = patches;
++   t->total_patches = patches;
++   t->next_patch = patches;
++
++   const struct panvk_shader_variant *tcs_v = panvk_shader_only_variant(tcs);
++   struct panvk_tess_batch_draw *entry = &batch->draws[batch->count];
++   struct pan_compute_dim dim = {per_instance, draw->instance.count, 1};
++   struct pan_ptr push;
++   bool ok = true;
++
++   cmdbuf->state.gfx.sysvals.gpu_prerast_tess = TD(p);
++   ok = prepare_prerast_desc(cmdbuf, tcs, &cmdbuf->state.gfx.tcs.desc) ==
++        VK_SUCCESS;
++   const uint64_t tsd =
++      ok ? panvk_per_arch(cmd_dispatch_prepare_tls)(cmdbuf, tcs_v, &dim, false)
++         : 0;
++   ok = tsd && panvk_per_arch(cmd_prepare_gfx_push_uniforms)(
++                  cmdbuf, tcs_v, &push, 1) == VK_SUCCESS;
++
++   if (ok) {
++      if (shader_uses_sysval(tcs_v, graphics, gpu_prerast_params)) {
++         *(uint64_t *)((uint8_t *)push.cpu +
++                       shader_remapped_sysval_offset(
++                          tcs_v, sysval_offset(graphics, gpu_prerast_params))) =
++            part + PANVK_GPU_PRERAST_PARAMS_OFFSET;
++      }
++      if (shader_uses_sysval(tcs_v, graphics, gpu_prerast_tess)) {
++         *(uint64_t *)((uint8_t *)push.cpu +
++                       shader_remapped_sysval_offset(
++                          tcs_v, sysval_offset(graphics, gpu_prerast_tess))) =
++            TD(p);
++      }
++
++      /* A command buffer can run more than once, and the tessellator takes its
++       * memory from here. */
++      struct cs_builder *b =
++         panvk_get_cs_builder(cmdbuf, PANVK_SUBQUEUE_COMPUTE);
++      struct cs_index addr = cs_scratch_reg64(b, 0);
++      struct cs_index zero = cs_scratch_reg32(b, 2);
++      cs_move64_to(b, addr, TD(heap) + offsetof(struct poly_heap, bottom));
++      cs_move32_to(b, zero, 0);
++      cs_store32(b, zero, addr, 0);
++      cs_flush_stores(b);
++
++      struct panvk_draw_info vs_src = *draw;
++      vs_src.vertex.count = per_instance * ps;
++      batch->same_sb = batch->count > 0;
++      ok = gpu_prerast_vs(cmdbuf, &vs_src, vs, part,
++                          PANVK_GPU_PRERAST_POLY_NONE, false,
++                          PANVK_CSF_BARRIER_WAIT, 0, part + records_offset);
++      batch->same_sb = false;
++   }
++
++   if (!ok) {
++      /* The recording failed, but the arena still has to be handed back. */
++      vk_command_buffer_set_error(&cmdbuf->vk, VK_ERROR_OUT_OF_DEVICE_MEMORY);
++      if (!batch->count)
++         gpu_prerast_release_arena(cmdbuf, batch->arena);
++      batch->busy = false;
++      return true;
++   }
++
++   const struct panvk_shader_variant *cd = panvk_per_arch(precomp_cache_get)(
++      dev->precomp_cache, PANLIB_TESS_COUNT_DRAW(1, domain));
++
++   *entry = (struct panvk_tess_batch_draw){
++      .tcs = tcs_v,
++      .desc = cmdbuf->state.gfx.tcs.desc,
++      .push = push.gpu,
++      .tsd = tsd,
++      .td = td.gpu,
++      .c_invs = panvk_pstats_counter_addr(
++         pstats, VK_QUERY_PIPELINE_STATISTIC_CLIPPING_INVOCATIONS_BIT, true),
++      .c_prims = panvk_pstats_counter_addr(
++         pstats, VK_QUERY_PIPELINE_STATISTIC_CLIPPING_PRIMITIVES_BIT, true),
++      .prims_generated = cmdbuf->state.gfx.prims_generated_query.ptr,
++      .patches = per_instance,
++      .instances = draw->instance.count,
++      .domain = domain,
++      /* See gpu_prerast_tess() */
++      .fuse_gen = patches <= dev->tess_opt.fuse_gen_max && cd &&
++                  cd->info.tls_size <= 4096,
++   };
++   batch->count++;
++   batch->used += size;
++
++   /* The draw itself. The compute stream says when its batch is ready. */
++   struct panvk_draw_info out = *generated;
++   out.index.buffer_dev_addr = l.index;
++   out.index.buffer_size = l.index_size;
++   out.indirect.buffer_dev_addr = TD(draw);
++   out.prims_generated_counted = true;
++
++   gpu_prerast_sync32_take(cmdbuf, PANVK_SUBQUEUE_VERTEX_TILER,
++                           batch->slot2 ? PANVK_QUEUE_TESS_READY2_SYNC_OFFSET
++                                        : PANVK_QUEUE_TESS_READY_SYNC_OFFSET);
++   cmdbuf->state.gfx.vs.shader = tes;
++   gfx_state_set_dirty(cmdbuf, VS);
++   gfx_state_set_dirty(cmdbuf, VS_PUSH_UNIFORMS);
++   panvk_cmd_draw(cmdbuf, out);
++   cmdbuf->state.gfx.vs.shader = vs;
++   gfx_state_set_dirty(cmdbuf, VS);
++   gfx_state_set_dirty(cmdbuf, VS_PUSH_UNIFORMS);
++#undef TD
++
++   batch->busy = false;
++   return true;
++}
++
++void
++panvk_per_arch(cmd_end_tess_batch)(struct panvk_cmd_buffer *cmdbuf)
++{
++   struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++   struct panvk_tess_batch *batch = &cmdbuf->state.tess_batch;
++   /* Conditional rendering may have started since, the batch is not part of
++    * it. */
++   const struct panvk_cond_render_state cond = cmdbuf->state.cond_render;
++   bool generate = false;
++
++   assert(batch->count && !batch->busy);
++   batch->busy = true;
++   cmdbuf->state.cond_render.enabled = false;
++   cmdbuf->state.cond_render.inherited = false;
++
++   struct cs_builder *b = panvk_get_cs_builder(cmdbuf, PANVK_SUBQUEUE_COMPUTE);
++   struct panvk_precomp_ctx ctx = panvk_per_arch(precomp_cs)(cmdbuf);
++
++   cs_wait_slots(b, dev->csf.sb.all_iters_mask);
++
++   for (uint32_t i = 0; i < batch->count; i++) {
++      const struct panvk_tess_batch_draw *e = &batch->draws[i];
++      const struct panvk_dispatch_info info = {
++         .direct.wg_count = {e->patches, e->instances, 1},
++         .barrier = PANVK_CSF_BARRIER_WAIT,
++      };
++
++      batch->same_sb = i > 0;
++      gpu_prerast_launch_cs_desc(cmdbuf, e->tcs, &e->desc, e->push, e->tsd,
++                                 &info);
++   }
++   cs_wait_slots(b, dev->csf.sb.all_iters_mask);
++
++   for (uint32_t i = 0; i < batch->count; i++) {
++      const struct panvk_tess_batch_draw *e = &batch->draws[i];
++
++      batch->same_sb = i > 0;
++      generate |= !e->fuse_gen;
++      panlib_tess_count_draw(&ctx, panlib_1d(1), PANLIB_BARRIER_NONE, e->td,
++                             e->td + offsetof(struct panlib_tess_draw, p),
++                             e->c_invs, e->c_prims, e->prims_generated,
++                             e->fuse_gen, e->domain);
++   }
++   cs_wait_slots(b, dev->csf.sb.all_iters_mask);
++
++   if (generate) {
++      batch->same_sb = false;
++      for (uint32_t i = 0; i < batch->count; i++) {
++         const struct panvk_tess_batch_draw *e = &batch->draws[i];
++
++         if (e->fuse_gen)
++            continue;
++         panlib_tess_gen(
++            &ctx, panlib_1d(DIV_ROUND_UP(e->patches * e->instances, 64)),
++            PANLIB_BARRIER_NONE, e->td + offsetof(struct panlib_tess_draw, p),
++            e->domain);
++         batch->same_sb = true;
++      }
++      cs_wait_slots(b, dev->csf.sb.all_iters_mask);
++   }
++   batch->same_sb = false;
++
++   /* One for every draw that waits. */
++   struct cs_index addr = gpu_prerast_tess_sync(
++      b, batch->slot2 ? PANVK_QUEUE_TESS_READY2_SYNC_OFFSET
++                      : PANVK_QUEUE_TESS_READY_SYNC_OFFSET);
++   struct cs_index value = cs_scratch_reg32(b, 2);
++   cs_move32_to(b, value, batch->count);
++   cs_sync32_add(b, true, panvk_cs_signal_scope(cmdbuf), value, addr, cs_now());
++
++   gpu_prerast_release_arena(cmdbuf, batch->arena);
++
++   cmdbuf->state.cond_render = cond;
++   batch->count = 0;
++   batch->busy = false;
++}
++
+ static void
+ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+                  const struct panvk_draw_info *draw)
+@@ -5273,6 +5598,10 @@ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+       }
+    }
+ 
++   if (!nested && gpu_prerast_tess_batch(cmdbuf, draw, &out, ps, domain, spacing,
++                                         points, ccw))
++      return;
++
+    /* csf-v11 tess-arenas: with one arena, the compute pre-pass of a tess
+     * draw cannot start before the vertex/tiler side of the previous one has
+     * drawn and released it, so the two queues take turns and never overlap.
+@@ -5323,36 +5652,10 @@ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+       &cmdbuf->state.gfx.pstats_query;
+    struct panlib_tess_draw *t = td.cpu;
+ 
+-   /* ponytail: the TES invocation count is a 32-bit add from the
+-    * tessellator, it wraps past 4G domain points per query.
+-    */
+    memset(t, 0, sizeof(*t));
+-   t->p = (struct poly_tess_params){
+-      .heap = TD(heap),
+-      .patch_coord_buffer = l.heap,
+-      .coord_allocs = l.coord_allocs,
+-      .tcs_buffer = l.tcs,
+-      .counts = l.counts,
+-      .index_buffer = l.index,
+-      .statistic = panvk_pstats_counter_addr(
+-         pstats,
+-         VK_QUERY_PIPELINE_STATISTIC_TESSELLATION_EVALUATION_SHADER_INVOCATIONS_BIT,
+-         true),
+-      .tcs_per_vertex_outputs = tc->per_vertex_outputs,
+-      .input_patch_size = ps,
+-      .output_patch_size = tc->out_patch_size,
+-      .tcs_patch_constants = tc->patch_constants,
+-      .tcs_stride_el = tc->stride_el,
+-      .partitioning = spacing,
+-      .points_mode = points,
+-      .isolines = domain == 2,
+-      /* csf-v11 tess-winding: swap in DefineTriangle() rather than in a
+-       * second pass over the patch's indices (PANVK_TESS_WINDING_INLINE=0).
+-       */
+-      .ccw = !ccw                          ? 0
+-             : dev->tess_opt.winding_inline ? POLY_TESS_CCW_INLINE
+-                                           : 1,
+-   };
++   t->p = gpu_prerast_tess_params(dev, pstats, tc, &l, TD(heap), ps, domain,
++                                  spacing, points, ccw);
++
+    t->heap.base = l.heap;
+    t->heap.size = l.heap_size;
+    t->input_patch_size = ps;
+@@ -5585,7 +5888,7 @@ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+ 
+       ok &= gpu_prerast_vs(cmdbuf, &vs_src, vs, arena,
+                            PANVK_GPU_PRERAST_POLY_NONE, false,
+-                           PANVK_CSF_BARRIER_WAIT, TD(chunk_vertex));
++                           PANVK_CSF_BARRIER_WAIT, TD(chunk_vertex), 0);
+       cs_wait_slots(b, dev->csf.sb.all_iters_mask);
+ 
+       if (shader_uses_sysval(tcs_v, graphics, gpu_prerast_params)) {
+@@ -5634,7 +5937,7 @@ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+          gfx_state_set_dirty(cmdbuf, VS_PUSH_UNIFORMS);
+          ok &= prepare_descs(cmdbuf, &out) == VK_SUCCESS &&
+                gpu_prerast_vs(cmdbuf, &out, tes, prerast_arena, poly_mode,
+-                              false, PANVK_CSF_BARRIER_WAIT, 0);
++                              false, PANVK_CSF_BARRIER_WAIT, 0, 0);
+          if (gs) {
+             cs_wait_slots(b, dev->csf.sb.all_iters_mask);
+             ok &= gpu_prerast_gs_run(
+@@ -6054,7 +6357,7 @@ gpu_prerast_chunk_loop(struct panvk_cmd_buffer *cmdbuf,
+       cs_wait_slots(b, dev->csf.sb.all_iters_mask);
+ 
+       ok &= gpu_prerast_vs(cmdbuf, &chunk, vs, arena, poly_mode, false,
+-                           PANVK_CSF_BARRIER_WAIT, CD(chunk_vertex));
++                           PANVK_CSF_BARRIER_WAIT, CD(chunk_vertex), 0);
+       cs_wait_slots(b, dev->csf.sb.all_iters_mask);
+ 
+       if (gs) {
+diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
+index a74a72ee..c1985890 100644
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -243,6 +243,9 @@ struct panvk_device {
+       /* PANVK_TESS_FUSE_GEN_MAX (default 64): patches of a direct draw the
+        * fused workgroup also tessellates. */
+       uint32_t fuse_gen_max;
++      /* Small tessellated draws whose compute steps run side by side, 0 for one
++       * draw at a time (PANVK_TESS_BATCH). */
++      uint32_t batch;
+       /* PANVK_TESS_SETUP_STEP (default 1): panlib_tess_setup_step(). */
+       bool setup_in_step;
+       /* PANVK_TESS_ARENAS (default 2): tessellation arenas a command
+diff --git a/src/panfrost/vulkan/panvk_gpu_prerast.h b/src/panfrost/vulkan/panvk_gpu_prerast.h
+index 1730bc95..d978c918 100644
+--- a/src/panfrost/vulkan/panvk_gpu_prerast.h
++++ b/src/panfrost/vulkan/panvk_gpu_prerast.h
+@@ -344,6 +344,9 @@ panvk_gpu_prerast_record_capacity(uint32_t record_stride)
+ #define PANVK_GPU_PRERAST_TESS_MAX_LEVEL 64
+ #define PANVK_GPU_PRERAST_TESS_MAX_PATCH_SIZE 32
+ #define PANVK_GPU_PRERAST_TESS_UNSET 0xff
++/* See struct panvk_tess_batch */
++#define PANVK_TESS_BATCH_MAX 32
++#define PANVK_TESS_BATCH_DEFAULT 24
+ #define PANVK_GPU_PRERAST_TESS_MAX_POINTS                                      \
+    ((PANVK_GPU_PRERAST_TESS_MAX_LEVEL + 1) *                                   \
+     (PANVK_GPU_PRERAST_TESS_MAX_LEVEL + 1))
+diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
+index 73e6d222..85597939 100644
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -971,6 +971,9 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+    device->tess_opt.fuse = debug_get_num_option("PANVK_TESS_FUSE", 1) != 0;
+    device->tess_opt.fuse_gen_max =
+       debug_get_num_option("PANVK_TESS_FUSE_GEN_MAX", 64);
++   device->tess_opt.batch =
++      CLAMP(debug_get_num_option("PANVK_TESS_BATCH", PANVK_TESS_BATCH_DEFAULT), 0,
++            PANVK_TESS_BATCH_MAX);
+    device->tess_opt.setup_in_step =
+       debug_get_num_option("PANVK_TESS_SETUP_STEP", 1) != 0;
+    device->tess_opt.arenas =
+-- 
+2.53.0
+

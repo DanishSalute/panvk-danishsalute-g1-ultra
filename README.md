@@ -2,7 +2,7 @@
 
 A custom Vulkan driver for running PC games on Android phones with the **Mali-G1-Ultra** GPU, such as the Oppo Find X9. No root needed.
 
-**v0.3.0 is the newest release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested on one phone. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
+**v0.3.1 is the newest release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested on one phone. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
 
 **Where it comes from:** Mesa's open source PanVK driver, zenithblue-oss's patches that make it run on Android, and on top of those our own patches for this GPU in [driver/patches](driver/patches). Everything is built here from source with one command, see [driver](driver/README.md).
 
@@ -20,7 +20,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**47% overall** with v0.3.0. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**49% overall** with v0.3.1. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -34,7 +34,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 | **M8** Cut the CPU cost | `███░░░░░░░` 33% | 1 of 3 | CPU time per draw no higher than stock |
 | **M9** Smooth frames | `░░░░░░░░░░` 0% | 0 of 3 | 60 fps in the benchmark game |
 | **M10** Run cool | `░░░░░░░░░░` 0% | 0 of 4 | Power and temperature measured off the charger, against stock |
-| **M11** Run PC games | `██████░░░░` 60% | 3 of 5 | Monster Hunter: World gets in game |
+| **M11** Run PC games | `████████░░` 80% | 4 of 5 | Monster Hunter: World gets in game |
 | **M12** Release it for others | `████░░░░░░` 40% | 2 of 5 | Beta tested on 3 other phones |
 <!-- end of milestones -->
 
@@ -46,7 +46,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.3.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.3.0) | 2026-12-14 | DirectX 11 games run: Outlast 2 at 44 to 60 fps, 10 on the phone's own driver. No more flashes of pure colour in emulated games, and games with pipeline libraries skip hidden pixels again | Newest version. Three Windows games, an emulated game and an Android game look right |
+| [v0.3.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.3.1) | 2026-12-20 | Better texture colours in PC games: the two most common kinds of PC textures (BC1 and BC3) keep their colours almost exactly | Newest version. Fallout 4 and Outlast 2 play. Smooth transparency is a little less exact than in v0.3.0 |
+| [v0.3.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.3.0) | 2026-12-14 | DirectX 11 games run: Outlast 2 at 44 to 60 fps, 10 on the phone's own driver. No more flashes of pure colour in emulated games, and games with pipeline libraries skip hidden pixels again | Use v0.3.1 for better texture colours. Three Windows games, an emulated game and an Android game look right |
 | [v0.2.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.2.0) | 2026-12-14 | First release of our own driver. The same as v0.1.0-dev25: correct picture, about 10% faster than v0.1.0-dev13 in a 3D game | Use v0.3.0 instead: emulated games can show flashes of pure colour, and some DirectX 11 games hang |
 | [v0.1.0-dev25](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev25) | 2026-12-14 | Surfaces in a 3D game are no longer black in daylight. This was broken from v0.1.0-dev20 to v0.1.0-dev24 | A 3D game looks right on the screen and runs about 10% faster than with v0.1.0-dev13 |
 | [v0.1.0-dev24](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.1.0-dev24) | 2026-12-14 | Very heavy scenes that run out of geometry memory no longer leave old pictures behind | Do not use: surfaces in a 3D game are black, like in v0.1.0-dev20 to dev23 |
@@ -109,11 +110,12 @@ Per frame in scenes 0 to 3, lower is better:
 
 ## Game results
 
-Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720, 2026-12-14. Short sessions with the betas of v0.3.0. Outlast 2 ran with exactly the released driver.
+Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720, 2026-12-14. Short sessions with the betas of v0.3.0. Fallout 4 ran with the driver released as v0.3.1, in Winlator Ludashi on 2026-12-20.
 
 | Game | API | Our driver | Phone's own driver |
 |---|---|---|---|
 | Outlast 2 | DirectX 11 | **44 to 60 fps**, looks right | 10 fps in the same scene |
+| Fallout 4 | DirectX 11 | about 25 fps on a hot phone, plays | not tested |
 | Batman: Arkham Asylum | DirectX 9 | 37 to 38 fps, looks right | 38 fps |
 | Fallout: New Vegas | DirectX 9 | 58 fps, 25 to 33 with many characters, looks right | not tested |
 | Monster Hunter: World | DirectX 11 | not tested. With v2.0.0-g1fix2 it ran out of memory while loading | not tested |
@@ -127,16 +129,16 @@ Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720,
 
 1. Download the `.adpkg.zip` from [Releases](../../releases). Do not unzip it.
 2. In GameNative, open the driver manager and import the zip.
-3. In the game's graphics settings, select `PanVK DanishSalute v0.3.0 (Mali-G1)`.
-4. Set BCn emulation to None.
+3. In the game's graphics settings, select `PanVK DanishSalute v0.3.1 (Mali-G1)`.
+4. Set BCn emulation to None, otherwise the app converts the textures itself.
 
 To undo it, select another driver. Your system driver is not changed. If the screen freezes, force-close the app, or hold the power button to restart.
 
 ## Known problems
 
-- v0.2.0 shows short flashes of pure colour in some emulated games, and some DirectX 11 games hang with it. Both are fixed in v0.3.0.
-- PC (BC) textures are converted, because the GPU cannot read them. From the next version BC1 and BC3 colours are within a few levels;
-  BC3 alpha that varies inside a 4x4 block can be off by up to about 30 of 255. v0.3.0 and older are up to 40 off in colour.
+- PC (BC) textures are converted, because the GPU cannot read them. BC1 and BC3 colours are within a few levels, but BC3 alpha that varies
+  inside a 4x4 block can be off by up to about 30 of 255.
+- One night scene in Outlast 2 shows black rectangles.
 - Open bugs are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - The driver is not conformant, and other games may crash or show glitches.
 

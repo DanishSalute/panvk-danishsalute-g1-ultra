@@ -1,5 +1,5 @@
 {
-  "version": "v0.3.0",
+  "version": "v0.3.1",
   "milestones": [
     {"id": "M1", "name": "Build our own driver", "goal": "Anyone can build the driver from source and undo any change.", "items": [
       {"t": "Builds from source with one command", "s": "done", "proof": "driver/all.sh"},
@@ -67,7 +67,7 @@
       {"t": "Batman: Arkham Asylum plays (DirectX 9)", "s": "done", "proof": "v0.3.0-beta2, as fast as the phone's own driver"},
       {"t": "Outlast 2 plays (DirectX 11)", "s": "done", "proof": "v0.3.0-beta3, 44 to 60 fps, 10 on the phone's own driver"},
       {"t": "Monster Hunter: World gets in game (DirectX 11)", "s": "todo", "proof": ""},
-      {"t": "Works in GameNative and one more emulator", "s": "todo", "proof": ""}
+      {"t": "Works in GameNative and one more emulator", "s": "done", "proof": "v0.3.1-beta4: Fallout 4 (DirectX 11) plays in Winlator Ludashi"}
     ]},
     {"id": "M12", "name": "Release it for others", "goal": "Someone else can install it, and report problems usefully.", "items": [
       {"t": "Clear names and version numbers", "s": "done", "proof": "driver/README.md"},

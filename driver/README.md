@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.2.0 (Mali-G1) |
-| File | `panvk_danishsalute_v0.2.0_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.2.0` |
+| In the app's driver list | PanVK DanishSalute v0.3.1 (Mali-G1) |
+| File | `panvk_danishsalute_v0.3.1_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.3.1` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -239,6 +239,7 @@ The stalls have not been measured in a game yet.
 | v0.3.0-beta1 | patches 0058 to 0061 | passes the gate with and without Kraid. Not released: the flashes in an emulator are still there |
 | v0.3.0-beta2 | patch 0062 | passes the gate with and without Kraid. No flashes in the emulator any more. A 3D game's benchmark: 57, 38, 49 and 58 fps in passes 0 to 3, v0.1.0-dev25 had 60, 45, 47 and 54 on a phone that was 3 degrees cooler. One run each, no errors. A DirectX 11 game loses the GPU while loading, so not released |
 | v0.3.0-beta3 | patch 0063 | a DirectX 11 game loads and runs at 44 to 60 fps, 10 on the phone's own driver in the same scene, at 4.5 times the speed for the same GPU clock. Passes the gate with and without Kraid |
+| **v0.3.0** | none | the same driver as v0.3.0-beta3 under its release name |
 | v0.3.1-beta2 | patch 0065 | BC1 to ASTC. Passes the gate with and without Kraid. In a DirectX 11 game GPU memory stays at 2.3 GB on average (exact BC decode, tried and reverted, needed 5.1 GB) |
 | v0.3.1-beta4 | patches 0066, 0067 | BC3 to ASTC, switches for 0063. Passes the gate with and without Kraid. A DirectX 11 game looks right to the user. 37 fps median in the second run on a warm phone (thermal status 2), against 47 for beta2 earlier on a cooler phone: not yet known whether BC3 to ASTC or the heat costs the difference. 2.3 GB GPU memory on average |
-| **v0.3.0** | none | the same driver as v0.3.0-beta3 under its release name |
+| **v0.3.1** | none | the same driver as v0.3.1-beta4 under its release name. A second DirectX 11 game plays in Winlator, and an emulated game runs without a lost GPU |

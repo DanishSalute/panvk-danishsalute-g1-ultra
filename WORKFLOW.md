@@ -30,12 +30,27 @@
 - screen buffers: frames are handed back, with solid colours
 - picture: a detailed image drawn by our driver and read back by the phone's own driver. Every pixel must match
 - frame pacing: a game-like loop of 200 frames. It reports the times, it does not judge them yet
-- vktest: all 108 checks. Any check that passed before and fails now stops the driver
+- vktest: every check. Any check that passed before and fails now stops the driver
 
 Known gap: the gate does not catch stalls that only show up in a real game.
 
 It takes about 2 minutes and shows nothing on the phone's screen.
 Set `NDK` to your Android NDK folder first. `SWITCH=PAN_USE_KRAID=all` tests with the new shader compiler.
+
+## Before a release
+
+Every time, when the work is finished and before anything is published:
+
+1. **Clean up [KNOWN-ISSUES.md](KNOWN-ISSUES.md).** Go through every entry. Remove what is solved, and what is outdated or no longer true. In an entry that is
+   partly solved, keep only the open part. A workaround is not a fix: keep what it costs and what is still unknown. If a solved entry holds a
+   lesson that is still useful, move it to the patch notes in [driver/README.md](driver/README.md). Never remove an open problem to make the list
+   shorter. Add problems that were found and not written down yet.
+2. **Do the same** with "Known problems" in [README.md](README.md), and update the version and date at the top of KNOWN-ISSUES.md.
+3. **Same library.** A release is the last beta under its release name, with the library that passed the gate in both modes and ran in a game. Compare the
+   checksums. Anything else goes through the gate again.
+4. **Update** the version in `progress/milestones.json`, `progress/updates.json` and the README files, and run `python progress/build.py`.
+5. **Commit, tag, push, publish.** The notes say what changed, what was tested and what is still wrong. Then download the published package and compare its
+   checksum.
 
 ## Versions
 

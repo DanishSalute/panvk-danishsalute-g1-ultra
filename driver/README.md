@@ -178,6 +178,12 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   is the same in the whole block, within about 4 otherwise; ETC2 was up to 75 off. Alpha that varies in a block gets 4 levels instead
   of 8: on noisy alpha 9 dB worse than EAC, on smooth alpha a few levels. `PANVK_BC_BC3=etc2` brings ETC2 back. Host test:
   `../tools/bc1astc/run.sh`, which compares both against the exact decode.
+- 0068: the compute steps of up to 24 small tessellated draws run side by side, each draw with its own part of one work area. Before, every draw ran 4 or 5
+  steps that waited for each other, and the next draw waited for all of them. 300 draws of 32 patches: 41 ms before, 8 to 14 now, the phone's own driver
+  5. Indirect draws, draws that do not fit into a work area, conditional rendering, geometry shaders and transform feedback keep the old way.
+  `PANVK_TESS_BATCH=0` turns it off. Tests: `../tools/tesstest.c` for the time, `../tools/tessrandom.c` compares random pictures with and without it.
+- 0069: waiting for the GPU gave up after 10 seconds and reported a lost device, even if work was still being finished. Now the 10 seconds count from the
+  last progress. Test: `BURST=300 PANVK_TESS_BATCH=0 ../tools/tessrandom <driver> 1 41`, v0.3.1 failed 25 of 25 times.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -243,3 +249,4 @@ The stalls have not been measured in a game yet.
 | v0.3.1-beta2 | patch 0065 | BC1 to ASTC. Passes the gate with and without Kraid. In a DirectX 11 game GPU memory stays at 2.3 GB on average (exact BC decode, tried and reverted, needed 5.1 GB) |
 | v0.3.1-beta4 | patches 0066, 0067 | BC3 to ASTC, switches for 0063. Passes the gate with and without Kraid. A DirectX 11 game looks right to the user. 37 fps median in the second run on a warm phone (thermal status 2), against 47 for beta2 earlier on a cooler phone: not yet known whether BC3 to ASTC or the heat costs the difference. 2.3 GB GPU memory on average |
 | **v0.3.1** | none | the same driver as v0.3.1-beta4 under its release name. A second DirectX 11 game plays in Winlator, and an emulated game runs without a lost GPU |
+| v0.4.0-beta1 | patches 0068 and 0069 | small tessellated draws are about 3 times faster. Passes the gate with and without Kraid, and the tessellation tests of the Khronos CTS ran without a failure with patch 0068 (847 pass, as with v0.3.1). Not yet run in a game |

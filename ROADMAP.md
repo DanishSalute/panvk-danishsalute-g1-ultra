@@ -87,7 +87,7 @@ Vertex work costs no more than on the stock driver.
 | Vertex stage under 6 M cycles per frame (7.0 M with v0.1.0-dev11, was 15.2 M on g1fix2, stock 4.0 M) | In progress |  |
 | Deferred vertex shading works | Done | patch 0027, tools/drawtest.c: 10.6 ms down to 5.1 ms |
 | Deferred vertex shading covers 90% of triangles (0%, stock 96%) | To do |  |
-| 300 small tessellated draws in at most 10 ms (41 ms, stock 4.8 ms) | In progress |  |
+| 300 small tessellated draws in at most 10 ms (8 to 14 ms with v0.4.0-beta1, was 41 ms, stock 5 ms) | In progress |  |
 | Vertex stage at 4 M cycles per frame | To do |  |
 
 ## M6 Use less memory: 60%

@@ -3,28 +3,23 @@
 What still needs fixing, most important first. State of v0.3.1, 2026-12-20. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
-## Small tessellated draws are about 9 times slower than on the phone's own driver
+## Small tessellated draws are 2 to 3 times slower than on the phone's own driver
 
-- **Measured** with `tools/tesstest` and v0.3.1 on a cool phone, 300 draws per frame with one control point per patch. The pictures have the same pixels.
+- **Measured** with `tools/tesstest`, 300 draws per frame with one control point per patch. Patch 0068 made them about 3 times faster.
 
-| Per frame | v0.3.1 | Phone's own driver |
-|---|---|---|
-| 300 draws of 32 patches, level 1 | 17 ms | 2 ms |
-| the same, level 8 | 41 ms | 4.8 ms |
-| the same, level 16 | 86 ms | 10 ms |
-| 300 draws of 1 patch, level 8 | 41 ms | 1.5 ms |
-| all 300 draws hidden (level 0) | 18 ms | 1.3 ms |
-| 1 draw of 9600 patches, level 8 | 8 to 9 ms | 3.2 ms |
+| Per frame | v0.3.1 | v0.4.0-beta1 | Phone's own driver |
+|---|---|---|---|
+| 300 draws of 32 patches, level 1 | 17 ms | 3.7 ms | 2 ms |
+| the same, level 8 | 41 ms | 8 to 14 ms | 5 ms |
+| 300 draws of 1 patch, level 8 | 41 ms | 5 ms | 1.5 ms |
+| 5 draws in each of 60 render passes | 45 ms | 18 ms | 9 to 12 ms |
+| 1 draw of 9600 patches, level 8 | 8 to 9 ms | 9 ms | 3.2 ms |
 
-- **Cause:** every draw runs 4 or 5 compute steps (setup, vertex, control, count, generate), and each waits for the one before. The next draw cannot
-  start its steps before they are done. That is about 50 microseconds per draw, and from level 8 on the steps that make the triangles take
-  longer than that, because one thread does a whole patch. One patch costs as much as 32, so the GPU mostly waits.
-- **Not the cause:** full barriers between render passes. 60 passes without tessellation take 6 ms against 5. `PANVK_TESS_ARENAS`, `PANVK_TESS_FUSE`,
-  `PANVK_TESS_SETUP_STEP`, `PANVK_LAZY_SYNC`, `PANVK_VERTEX_AHEAD`, `PANVK_DVS` and `PAN_USE_KRAID` do not help.
-- **May explain** [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1), a game that uses such draws and runs at 7 to 9 fps. Not proven, because its log
-  does not say how many of its draws are tessellated.
-- **Next:** let the steps of several draws run side by side, each in its own part of the work area, then make the triangles of patches with the same
-  level only once.
+- **What is left:** one thread makes all triangles of a patch, which takes longer the higher the level is, and a batch ends at every barrier. Indirect draws and
+  draws with more patches than fit into a work area (about 480) still use the old way.
+- **May explain** [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1), a game that uses such draws and ran at 7 to 9 fps with v0.3.0. Not
+  proven, because its log does not say how many of its draws are tessellated.
+- **Next:** make the triangles of patches with the same level only once.
 
 ## Black rectangles in one scene of a DirectX 11 game (parked)
 

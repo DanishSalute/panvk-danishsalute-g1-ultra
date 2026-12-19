@@ -30,7 +30,7 @@
       {"t": "Vertex stage under 6 M cycles per frame (7.0 M with v0.1.0-dev11, was 15.2 M on g1fix2, stock 4.0 M)", "s": "doing", "proof": ""},
       {"t": "Deferred vertex shading works", "s": "done", "proof": "patch 0027, tools/drawtest.c: 10.6 ms down to 5.1 ms"},
       {"t": "Deferred vertex shading covers 90% of triangles (0%, stock 96%)", "s": "todo", "proof": ""},
-      {"t": "300 small tessellated draws in at most 10 ms (41 ms, stock 4.8 ms)", "s": "doing", "proof": ""},
+      {"t": "300 small tessellated draws in at most 10 ms (8 to 14 ms with v0.4.0-beta1, was 41 ms, stock 5 ms)", "s": "doing", "proof": ""},
       {"t": "Vertex stage at 4 M cycles per frame", "s": "todo", "proof": ""}
     ]},
     {"id": "M6", "name": "Use less memory", "goal": "Games fit in memory, and each frame moves no more data than on the stock driver.", "items": [

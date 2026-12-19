@@ -20,7 +20,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**49% overall** with v0.3.1. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**48% overall** with v0.3.1. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -28,7 +28,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 | **M2** Run a game cleanly | `█████░░░░░` 57% | 4 of 7 | No artifacts on screen |
 | **M3** Pass the driver tests | `█████████░` 94% | 112 of 118 | 6 checks left |
 | **M4** Keep the GPU busy | `████████░░` 80% | 4 of 5 | No queue has work for under 8% of GPU time |
-| **M5** Speed up the vertex stage | `██░░░░░░░░` 20% | 1 of 5 | Vertex stage under 6 M cycles per frame |
+| **M5** Speed up the vertex stage | `█░░░░░░░░░` 16% | 1 of 6 | Vertex stage under 6 M cycles per frame |
 | **M6** Use less memory | `██████░░░░` 60% | 3 of 5 | The tiler recovers when its memory runs out, instead of crashing the GPU |
 | **M7** Speed up pixels and shaders | `██░░░░░░░░` 20% | 1 of 5 | Kraid's effect on speed measured |
 | **M8** Cut the CPU cost | `███░░░░░░░` 33% | 1 of 3 | CPU time per draw no higher than stock |

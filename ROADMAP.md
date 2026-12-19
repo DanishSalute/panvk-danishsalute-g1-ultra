@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**49% overall** for v0.3.1: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**48% overall** for v0.3.1: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
@@ -15,7 +15,7 @@
 | M2 Run a game cleanly | 57% (4 of 7) | A 3D game starts, looks right, and keeps running. |
 | M3 Pass the driver tests | 94% (112 of 118) | Every vktest check the GPU supports passes. |
 | M4 Keep the GPU busy | 80% (4 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
-| M5 Speed up the vertex stage | 20% (1 of 5) | Vertex work costs no more than on the stock driver. |
+| M5 Speed up the vertex stage | 16% (1 of 6) | Vertex work costs no more than on the stock driver. |
 | M6 Use less memory | 60% (3 of 5) | Games fit in memory, and each frame moves no more data than on the stock driver. |
 | M7 Speed up pixels and shaders | 20% (1 of 5) | Pixel work costs no more than on the stock driver. |
 | M8 Cut the CPU cost | 33% (1 of 3) | The driver leaves the processor to the game. It matters most for PC games. |
@@ -77,7 +77,7 @@ The GPU always has work while a frame is drawn, as on the stock driver.
 | At most 15 cache flushes per frame (15, 104 on g1fix2, stock 9) | Done | v0.1.0-dev25, measured in a 3D game |
 | No queue has work for under 8% of GPU time (20%, stock 8%) | To do |  |
 
-## M5 Speed up the vertex stage: 20%
+## M5 Speed up the vertex stage: 16%
 
 Vertex work costs no more than on the stock driver.
 
@@ -87,6 +87,7 @@ Vertex work costs no more than on the stock driver.
 | Vertex stage under 6 M cycles per frame (7.0 M with v0.1.0-dev11, was 15.2 M on g1fix2, stock 4.0 M) | In progress |  |
 | Deferred vertex shading works | Done | patch 0027, tools/drawtest.c: 10.6 ms down to 5.1 ms |
 | Deferred vertex shading covers 90% of triangles (0%, stock 96%) | To do |  |
+| 300 small tessellated draws in at most 10 ms (41 ms, stock 4.8 ms) | In progress |  |
 | Vertex stage at 4 M cycles per frame | To do |  |
 
 ## M6 Use less memory: 60%

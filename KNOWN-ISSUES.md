@@ -3,6 +3,29 @@
 What still needs fixing, most important first. State of v0.3.1, 2026-12-20. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
+## Small tessellated draws are about 9 times slower than on the phone's own driver
+
+- **Measured** with `tools/tesstest` and v0.3.1 on a cool phone, 300 draws per frame with one control point per patch. The pictures have the same pixels.
+
+| Per frame | v0.3.1 | Phone's own driver |
+|---|---|---|
+| 300 draws of 32 patches, level 1 | 17 ms | 2 ms |
+| the same, level 8 | 41 ms | 4.8 ms |
+| the same, level 16 | 86 ms | 10 ms |
+| 300 draws of 1 patch, level 8 | 41 ms | 1.5 ms |
+| all 300 draws hidden (level 0) | 18 ms | 1.3 ms |
+| 1 draw of 9600 patches, level 8 | 8 to 9 ms | 3.2 ms |
+
+- **Cause:** every draw runs 4 or 5 compute steps (setup, vertex, control, count, generate), and each waits for the one before. The next draw cannot
+  start its steps before they are done. That is about 50 microseconds per draw, and from level 8 on the steps that make the triangles take
+  longer than that, because one thread does a whole patch. One patch costs as much as 32, so the GPU mostly waits.
+- **Not the cause:** full barriers between render passes. 60 passes without tessellation take 6 ms against 5. `PANVK_TESS_ARENAS`, `PANVK_TESS_FUSE`,
+  `PANVK_TESS_SETUP_STEP`, `PANVK_LAZY_SYNC`, `PANVK_VERTEX_AHEAD`, `PANVK_DVS` and `PAN_USE_KRAID` do not help.
+- **May explain** [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1), a game that uses such draws and runs at 7 to 9 fps. Not proven, because its log
+  does not say how many of its draws are tessellated.
+- **Next:** let the steps of several draws run side by side, each in its own part of the work area, then make the triangles of patches with the same
+  level only once.
+
 ## Black rectangles in one scene of a DirectX 11 game (parked)
 
 - **What:** at the start of one outdoor night scene, large black rectangles cover parts of the picture, with straight, stepped edges that follow
@@ -86,7 +109,7 @@ What still needs fixing, most important first. State of v0.3.1, 2026-12-20. Solv
 - **Cause:** the shared work area of 64 MiB gets its memory piece by piece when the GPU first touches it, and each piece stops the GPU. It happens once
   per start of a game. `core.gs_side_effect_passthrough` measures exactly that, so it passes and fails around its limit. The gate keeps it as `fail`.
 - Getting the memory before it is needed would fix it, but costs 64 MiB in every game that uses one geometry shader.
-- `perf.tess_small_draw_cost` passed 6 of 6 times with v0.1.0-dev19, close to its limit. Small tessellated draws cost about 50 microseconds each.
+- `perf.tess_small_draw_cost` passed 6 of 6 times with v0.1.0-dev19, close to its limit.
 
 ## Screen images are not compressed
 

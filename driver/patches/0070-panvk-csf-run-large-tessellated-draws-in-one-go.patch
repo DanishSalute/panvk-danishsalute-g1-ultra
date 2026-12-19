@@ -1,0 +1,805 @@
+From 973a21873819ac721f7f7c5887bc560bd69af58b Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sat, 19 Dec 2026 21:10:05 +0000
+Subject: [PATCH] panvk/csf: run large tessellated draws in one go
+
+A chunk reserved room for the highest level in every patch, which limited
+it to about 480 patches. The compute queue waits for every step of a chunk,
+and each step for its slowest patch: one patch at level 64 among hundreds
+at level 1 keeps a single thread busy for more than a millisecond.
+
+Chunks of up to 8192 patches now share the memory. The counting step runs
+on all cores, and patches whose output does not fit go to the next chunk.
+High levels are shared by up to 64 threads: the sides of the rings are
+independent, and where each one goes is known in advance. The output is
+the same, in the same order.
+
+Shaders that write memory and pipeline statistics keep the old way, because
+the vertex and control shaders may run twice for patches that are handed
+back. PANVK_TESS_CHUNK=0 turns it off.
+
+One draw of 4096 patches with every 400th at level 64: 14.5 ms before,
+1.9 ms now, 0.5 ms on the phone's own driver. All at level 1: 1.4 and
+0.8 ms.
+---
+ src/panfrost/libpan/tess_draw.h             |  13 +-
+ src/panfrost/libpan/tess_fast.cl            | 128 +++++++++++++++++++-
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c |  71 ++++++++++-
+ src/panfrost/vulkan/panvk_device.h          |   2 +
+ src/panfrost/vulkan/panvk_gpu_prerast.h     |  47 +++++++
+ src/panfrost/vulkan/panvk_vX_device.c       |   3 +
+ src/poly/cl/tessellator.h                   | 118 ++++++++++++++----
+ 7 files changed, 343 insertions(+), 39 deletions(-)
+
+diff --git a/src/panfrost/libpan/tess_draw.h b/src/panfrost/libpan/tess_draw.h
+index a7db5098..c4061948 100644
+--- a/src/panfrost/libpan/tess_draw.h
++++ b/src/panfrost/libpan/tess_draw.h
+@@ -49,13 +49,22 @@ struct panlib_tess_draw {
+    /* Chunk start within the API draw, see panvk_gpu_prerast_params. */
+    uint32_t chunk_vertex;
+    uint32_t chunk_instance;
+-   /* v9 JM, unused (0) elsewhere: index budget of a chunk. panlib_tess_draw() keeps
+-    * the longest run of the chunk's patches whose indices fit it (at least
++   /* Index budget of a chunk, 0 for none. panlib_tess_draw() on v9 JM and
++    * panlib_tess_count_draw() elsewhere keep the longest run of the chunk's patches whose indices fit it (at least
+     * one patch) and hands the rest back to the next chunk. */
+    uint32_t idx_limit;
++   /* What max_patches starts with, when idx_limit is set. */
++   uint32_t most_patches;
++   /* Threads of panlib_tess_gen_shared() with work. */
++   uint32_t gen_threads;
+ 
+    uint64_t total_patches;
+    uint64_t next_patch;
++
++   /* Threads for the patches before and including each one. */
++   DEVICE(uint32_t) parts;
++   /* Workgroups of panlib_tess_count() and panlib_tess_gen_shared(). */
++   uint32_t count_groups, gen_groups;
+ #if defined(PAN_ARCH) && PAN_ARCH == 9
+    /* TCS patches statistic, counted by panlib_tess_draw() with idx_limit. */
+    uint64_t tcs_stat;
+diff --git a/src/panfrost/libpan/tess_fast.cl b/src/panfrost/libpan/tess_fast.cl
+index 4b258936..044b2e35 100644
+--- a/src/panfrost/libpan/tess_fast.cl
++++ b/src/panfrost/libpan/tess_fast.cl
+@@ -63,6 +63,50 @@ tess_fast_patch(constant struct poly_tess_params *p, uint32_t domain,
+    }
+ }
+ 
++/* Threads for a patch, about one for every 384 indices. */
++static inline uint32_t
++tess_parts(uint32_t indices, uint32_t domain)
++{
++   return domain == 2 ? 1 : clamp(indices / 384, 1u, 64u);
++}
++
++/* panlib_tess_gen() for chunks that share their memory: high levels are split
++ * over several threads, otherwise the GPU waits for the one thread that makes
++ * the 8192 triangles of a patch at level 64. */
++KERNEL(64)
++panlib_tess_gen_shared(global struct panlib_tess_draw *t,
++                       constant struct poly_tess_params *p, uint32_t domain__3)
++{
++   const uint32_t id = cl_global_id.x;
++
++   if (id >= t->gen_threads)
++      return;
++
++   /* The patch whose threads include this one: the first with parts > id. */
++   global uint32_t *parts = t->parts;
++   uint32_t lo = 0, hi = p->nr_patches - 1;
++   if (t->gen_threads == p->nr_patches)
++      lo = hi = id;
++   while (lo < hi) {
++      uint32_t mid = (lo + hi) / 2;
++      if (parts[mid] > id)
++         hi = mid;
++      else
++         lo = mid + 1;
++   }
++
++   const uint32_t first = lo ? parts[lo - 1] : 0;
++   const uint32_t part = id - first, count = parts[lo] - first;
++
++   if (domain__3 == 0)
++      poly_tess_tri_process_part(p, lo, POLY_TESS_MODE_WITH_COUNTS, part, count);
++   else if (domain__3 == 1)
++      poly_tess_quad_process_part(p, lo, POLY_TESS_MODE_WITH_COUNTS, part, count);
++   else
++      poly_tess_isoline_process_part(p, lo, POLY_TESS_MODE_WITH_COUNTS, part,
++                                     count);
++}
++
+ /* panlib_tessellate(WITH_COUNTS): one invocation per patch of the chunk. */
+ KERNEL(64)
+ panlib_tess_gen(constant struct poly_tess_params *p, uint32_t domain__3)
+@@ -73,12 +117,24 @@ panlib_tess_gen(constant struct poly_tess_params *p, uint32_t domain__3)
+       tess_fast_patch(p, domain__3, patch, POLY_TESS_MODE_WITH_COUNTS);
+ }
+ 
++/* The indices of every patch, for panlib_tess_count_draw() with gen = 2. */
++KERNEL(64)
++panlib_tess_count(constant struct poly_tess_params *p, uint32_t domain__3)
++{
++   uint32_t patch = cl_global_id.x;
++
++   if (patch < p->nr_patches)
++      tess_fast_patch(p, domain__3, patch, POLY_TESS_MODE_COUNT);
++}
++
+ /* csf-v11 tess-fused: panlib_tessellate(COUNT) and panlib_tess_draw() in one
+  * workgroup, with a parallel prefix sum instead of the serial loop. Each
+  * invocation counts a run of patches and sums it, a workgroup scan gives each
+  * run its start, then invocation 0 writes the draw as panlib_tess_draw()
+  * does. With gen set, the same workgroup also runs the WITH_COUNTS pass, so
+- * a small chunk takes one dispatch instead of three. p is &t->p.
++ * a small chunk takes one dispatch instead of three. p is &t->p. With gen = 2
++ * panlib_tess_count() has counted already: large chunks have more patches than
++ * one workgroup can count quickly.
+  *
+  * gen is a variant (csf-v11 tess-fuse-stack): the COUNT-only one inlines a
+  * single tessellator and keeps the stack of panlib_tessellate(COUNT). The
+@@ -92,7 +148,7 @@ KERNEL(TESS_FUSE_WG)
+ panlib_tess_count_draw(global struct panlib_tess_draw *t,
+                        constant struct poly_tess_params *p,
+                        global uint32_t *c_invs, global uint32_t *c_prims,
+-                       global uint32_t *prims_generated, uint32_t gen__2,
++                       global uint32_t *prims_generated, uint32_t gen__3,
+                        uint32_t domain__3)
+ {
+    local uint32_t scan[TESS_FUSE_WG];
+@@ -108,7 +164,8 @@ panlib_tess_count_draw(global struct panlib_tess_draw *t,
+       uint32_t own = 0;
+ 
+       for (uint32_t i = b; i < e; i++) {
+-         tess_fast_patch(p, domain__3, i, POLY_TESS_MODE_COUNT);
++         if (gen__3 != 2)
++            tess_fast_patch(p, domain__3, i, POLY_TESS_MODE_COUNT);
+          own += p->counts[i];
+          p->counts[i] = own;
+       }
+@@ -124,13 +181,65 @@ panlib_tess_count_draw(global struct panlib_tess_draw *t,
+       }
+ 
+       const uint32_t base = scan[tid] - own;
+-      for (uint32_t i = b; i < e; i++)
+-         p->counts[i] += base;
++      const uint32_t limit = t->idx_limit;
++      uint32_t kept = 0;
++      for (uint32_t i = b; i < e; i++) {
++         uint32_t c = p->counts[i] + base;
++         p->counts[i] = c;
++         kept += !limit || c <= limit;
++      }
+       total = scan[TESS_FUSE_WG - 1];
+ 
++      if (gen__3 == 2) {
++         uint32_t threads = 0, before = base;
++
++         for (uint32_t i = b; i < e; i++) {
++            uint32_t c = p->counts[i];
++            threads += tess_parts(c - before, domain__3);
++            before = c;
++            t->parts[i] = threads;
++         }
++         barrier(CLK_LOCAL_MEM_FENCE);
++         scan[tid] = threads;
++         barrier(CLK_LOCAL_MEM_FENCE);
++         for (uint32_t o = 1; o < TESS_FUSE_WG; o <<= 1) {
++            uint32_t v = tid >= o ? scan[tid - o] : 0;
++            barrier(CLK_LOCAL_MEM_FENCE);
++            scan[tid] += v;
++            barrier(CLK_LOCAL_MEM_FENCE);
++         }
++         for (uint32_t i = b; i < e; i++)
++            t->parts[i] += scan[tid] - threads;
++         barrier(CLK_GLOBAL_MEM_FENCE | CLK_LOCAL_MEM_FENCE);
++         if (tid == 0)
++            t->gen_threads = t->parts[n - 1];
++         if (tid == 0)
++            t->gen_groups = max(DIV_ROUND_UP(t->gen_threads, 64), 1u);
++      }
++
++      /* The chunk has more than fits: the patches past the limit go to the
++       * next one. The first patch always fits. */
++      if (limit && total > limit) {
++         barrier(CLK_GLOBAL_MEM_FENCE | CLK_LOCAL_MEM_FENCE);
++         scan[tid] = kept;
++         barrier(CLK_LOCAL_MEM_FENCE);
++         if (tid == 0) {
++            kept = 0;
++            for (uint32_t i = 0; i < TESS_FUSE_WG; i++)
++               kept += scan[i];
++            total = p->counts[kept - 1];
++            t->next_patch -= n - kept;
++            t->chunk_patches = kept;
++            t->p.nr_patches = kept;
++            t->gen_threads = t->parts[kept - 1];
++            t->gen_groups = max(DIV_ROUND_UP(t->gen_threads, 64), 1u);
++            t->max_patches = min(kept + kept / 8 + 1, t->most_patches);
++         }
++      }
++
+       /* WITH_COUNTS reads the prefix of the patch before its own. */
+       barrier(CLK_GLOBAL_MEM_FENCE | CLK_LOCAL_MEM_FENCE);
+-      if (gen__2) {
++      if (gen__3 == 1) {
+          for (uint32_t i = tid; i < n; i += TESS_FUSE_WG)
+             tess_fast_patch(p, domain__3, i, POLY_TESS_MODE_WITH_COUNTS);
+       }
+@@ -183,6 +292,10 @@ panlib_tess_setup_step(global struct panlib_tess_draw *t,
+    global struct poly_tess_params *p = &t->p;
+    uint32_t ps = max(t->input_patch_size, 1u);
+ 
++   /* panlib_tess_count_draw() plans smaller chunks when they do not fit. */
++   if (t->idx_limit && !pass[1])
++      t->max_patches = t->most_patches;
++
+    if (!pass[1]) {
+       bool live = !count_buffer || draw_index < count_buffer[0];
+ 
+@@ -214,6 +327,8 @@ panlib_tess_setup_step(global struct panlib_tess_draw *t,
+ 
+    t->new_chunk = t->idx_cursor >= t->idx_total && t->next_patch < t->total_patches;
+    if (!t->new_chunk) {
++      t->gen_threads = 0;
++      t->gen_groups = t->count_groups = 1;
+       t->vs_draw[0] = 0;
+       t->vs_draw[1] = 0;
+       t->tcs_grid[0] = 0;
+@@ -240,6 +355,7 @@ panlib_tess_setup_step(global struct panlib_tess_draw *t,
+    uint32_t n = per_inst * k;
+    p->patches_per_instance = per_inst;
+    p->nr_patches = n;
++   t->count_groups = DIV_ROUND_UP(n, 64);
+    p->heap->bottom = 0;
+    t->chunk_patches = n;
+    t->prim_base = first;
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index b95922de..660cb68f 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -5503,6 +5503,22 @@ panvk_per_arch(cmd_end_tess_batch)(struct panvk_cmd_buffer *cmdbuf)
+    batch->busy = false;
+ }
+ 
++/* The number of workgroups of the next panlib kernel comes from memory. */
++static struct panlib_precomp_grid
++gpu_prerast_grid_from(struct cs_builder *b, uint64_t groups)
++{
++   cs_update_compute_ctx(b) {
++      struct cs_index addr = cs_scratch_reg64(b, 0);
++
++      cs_move64_to(b, addr, groups);
++      cs_load32_to(b, cs_sr_reg32(b, COMPUTE, JOB_SIZE_X), addr, 0);
++      cs_move32_to(b, cs_sr_reg32(b, COMPUTE, JOB_SIZE_Y), 1);
++      cs_move32_to(b, cs_sr_reg32(b, COMPUTE, JOB_SIZE_Z), 1);
++      cs_wait_slot(b, SB_ID(LS));
++   }
++   return panlib_dynamic_csf();
++}
++
+ static void
+ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+                  const struct panvk_draw_info *draw)
+@@ -5534,7 +5550,7 @@ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+       (te->ccw || tc->ccw) !=
+       (dyns->ts.domain_origin == VK_TESSELLATION_DOMAIN_ORIGIN_LOWER_LEFT);
+    const uint32_t ps = MAX2(dyns->ts.patch_control_points, 1);
+-   const uint32_t max_patches = gpu_prerast_tess_max_patches(cmdbuf);
++   uint32_t max_patches = gpu_prerast_tess_max_patches(cmdbuf);
+ 
+    if (domain == PANVK_GPU_PRERAST_TESS_UNSET ||
+        spacing == PANVK_GPU_PRERAST_TESS_UNSET || !max_patches) {
+@@ -5626,8 +5642,35 @@ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+    const uint64_t prerast_arena =
+       nested ? panvk_priv_mem_dev_addr(dev->gpu_prerast_arena) : 0;
+    struct panvk_gpu_prerast_tess_layout l;
+-   panvk_gpu_prerast_tess_layout(arena, dev->tess_opt.vs_region_end,
+-                                 max_patches, tc->stride_el * 4, &l);
++   /* Room for the highest level in every patch limits a chunk to about 480
++    * patches, and the GPU waits about five times per chunk. Most patches need
++    * far less, so large chunks share the memory and the GPU hands back what
++    * does not fit. The VS and the TCS then run again for those patches, which
++    * nobody may notice.
++    */
++   uint32_t idx_limit = 0;
++   if (dev->tess_opt.chunk > max_patches && dev->tess_opt.fuse &&
++       dev->tess_opt.setup_in_step && dev->tess_opt.winding_inline &&
++       !vs->gpu_prerast.has_side_effects &&
++       !tcs->gpu_prerast.has_side_effects &&
++       !cmdbuf->state.gfx.pstats_query.report) {
++      const uint32_t vs_patches =
++         panvk_gpu_prerast_record_capacity_in(
++            dev->tess_opt.vs_region_end, vs->gpu_prerast.io.record_stride) /
++         ps;
++      const uint32_t tcs_patches = (8ull << 20) / MAX2(tc->stride_el * 4, 1);
++      const uint32_t many =
++         MIN3(dev->tess_opt.chunk, vs_patches, tcs_patches);
++
++      if (many > max_patches)
++         idx_limit = panvk_gpu_prerast_tess_shared_layout(
++            arena, dev->tess_opt.vs_region_end, many, tc->stride_el * 4, &l);
++      if (idx_limit)
++         max_patches = many;
++   }
++   if (!idx_limit)
++      panvk_gpu_prerast_tess_layout(arena, dev->tess_opt.vs_region_end,
++                                    max_patches, tc->stride_el * 4, &l);
+ 
+     struct pan_ptr td = panvk_cmd_alloc_dev_mem(
+        cmdbuf, desc, sizeof(struct panlib_tess_draw), 16);
+@@ -5663,6 +5706,9 @@ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+    t->indexed = indexed;
+    t->range = range;
+    t->verts_per_prim = vpp;
++   t->idx_limit = idx_limit;
++   t->most_patches = max_patches;
++   t->parts = idx_limit ? l.parts : 0;
+ 
+     uint64_t src = draw->indirect.buffer_dev_addr;
+     if (!indirect) {
+@@ -5747,7 +5793,8 @@ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+    const uint64_t direct_patches =
+       indirect ? UINT64_MAX
+                : (uint64_t)(draw->vertex.count / ps) * draw->instance.count;
+-   bool fuse_gen = fuse && direct_patches <= dev->tess_opt.fuse_gen_max;
++   bool fuse_gen =
++      fuse && !idx_limit && direct_patches <= dev->tess_opt.fuse_gen_max;
+    /* csf-v11 tess-fuse-stack: the fused workgroup only tessellates while its
+     * kernel needs at most 4 KiB of stack per thread, as much as the largest
+     * other libpan kernel. With the two tessellator contexts it inlines, the
+@@ -5908,11 +5955,23 @@ gpu_prerast_tess(struct panvk_cmd_buffer *cmdbuf,
+       cs_wait_slots(b, dev->csf.sb.all_iters_mask);
+ 
+       if (fuse) {
++         if (idx_limit) {
++            panlib_tess_count(&ctx, gpu_prerast_grid_from(b, TD(count_groups)), PANLIB_BARRIER_NONE, TD(p),
++                              domain);
++            cs_wait_slots(b, dev->csf.sb.all_iters_mask);
++         }
+          panlib_tess_count_draw(&ctx, panlib_1d(1), PANLIB_BARRIER_NONE,
+                                 td.gpu, TD(p), c_invs, c_prims,
+-                                prims_generated, fuse_gen, domain);
++                                prims_generated, idx_limit ? 2 : fuse_gen,
++                                domain);
+          cs_wait_slots(b, dev->csf.sb.all_iters_mask);
+-         if (!fuse_gen) {
++         if (idx_limit) {
++            panlib_tess_gen_shared(&ctx,
++                                   gpu_prerast_grid_from(b, TD(gen_groups)),
++                                   PANLIB_BARRIER_NONE,
++                                   td.gpu, TD(p), domain);
++            cs_wait_slots(b, dev->csf.sb.all_iters_mask);
++         } else if (!fuse_gen) {
+             panlib_tess_gen(&ctx, tess_grid, PANLIB_BARRIER_NONE, TD(p),
+                             domain);
+             cs_wait_slots(b, dev->csf.sb.all_iters_mask);
+diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
+index c1985890..b0318866 100644
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -257,6 +257,8 @@ struct panvk_device {
+        * end of the VS records in the tessellation arenas, where their data
+        * region starts. */
+       uint64_t vs_region_end;
++      /* Patches of a chunk that shares its memory, 0 turns that off. */
++      uint32_t chunk;
+    } tess_opt;
+ 
+    /* Command buffer memory options, read once at device creation. */
+diff --git a/src/panfrost/vulkan/panvk_gpu_prerast.h b/src/panfrost/vulkan/panvk_gpu_prerast.h
+index d978c918..31ccbaad 100644
+--- a/src/panfrost/vulkan/panvk_gpu_prerast.h
++++ b/src/panfrost/vulkan/panvk_gpu_prerast.h
+@@ -358,6 +358,8 @@ static_assert(offsetof(struct panlib_tess_draw, total_patches) % 8 == 0,
+ 
+ struct panvk_gpu_prerast_tess_layout {
+    uint64_t tcs, counts, coord_allocs, heap, index;
++   /* Only in the shared layout. */
++   uint64_t parts;
+    uint32_t heap_size, index_size;
+ };
+ 
+@@ -418,6 +420,51 @@ panvk_gpu_prerast_tess_layout(uint64_t arena, uint64_t vs_region_end,
+           arena + panvk_gpu_prerast_tess_arena_size(vs_region_end));
+ }
+ 
++/* Patches of a chunk that is cut to what fits (PANVK_TESS_CHUNK). */
++#define PANVK_TESS_CHUNK_DEFAULT 8192
++
++/* A chunk of many patches, which share the memory for points and indices.
++ * panlib_tess_count_draw() keeps as many patches as fit. There are never more
++ * points than indices in a patch: a triangulated area with T triangles has at
++ * most T + 2 corners. Returns how many indices fit, at least one patch does.
++ */
++static inline uint32_t
++panvk_gpu_prerast_tess_shared_layout(uint64_t arena, uint64_t vs_region_end,
++                                     uint32_t patches, uint32_t tcs_stride_B,
++                                     struct panvk_gpu_prerast_tess_layout *l)
++{
++   const uint64_t end = arena + panvk_gpu_prerast_tess_arena_size(vs_region_end);
++   uint64_t off = arena + vs_region_end;
++
++   l->tcs = off;
++   off += ALIGN_POT((uint64_t)patches * tcs_stride_B, 16);
++   l->counts = off;
++   off += ALIGN_POT((uint64_t)patches * sizeof(uint32_t), 16);
++   l->coord_allocs = off;
++   off += ALIGN_POT((uint64_t)patches * sizeof(uint32_t), 16);
++   l->parts = off;
++   off += ALIGN_POT((uint64_t)patches * sizeof(uint32_t), 16);
++   l->heap = off;
++
++   /* Every allocation in the heap is aligned to 16 bytes. */
++   const uint64_t fixed = 16ull * patches + 32;
++   if (off + fixed >= end)
++      return 0;
++
++   const uint32_t indices =
++      (end - off - fixed) / (sizeof(struct poly_tess_point) + sizeof(uint32_t));
++   if (indices < PANVK_GPU_PRERAST_TESS_MAX_INDICES)
++      return 0;
++
++   l->heap_size = ALIGN_POT(
++      indices * sizeof(struct poly_tess_point) + 16ull * patches + 16, 16);
++   off += l->heap_size;
++   l->index = off;
++   l->index_size = indices * sizeof(uint32_t);
++   assert(off + l->index_size <= end);
++   return indices;
++}
++
+ struct panvk_gpu_prerast_arena {
+    uint32_t _pad[16];
+    struct panvk_gpu_prerast_params params;
+diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
+index 85597939..ecb6ba79 100644
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -974,6 +974,9 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+    device->tess_opt.batch =
+       CLAMP(debug_get_num_option("PANVK_TESS_BATCH", PANVK_TESS_BATCH_DEFAULT), 0,
+             PANVK_TESS_BATCH_MAX);
++   device->tess_opt.chunk =
++      CLAMP(debug_get_num_option("PANVK_TESS_CHUNK", PANVK_TESS_CHUNK_DEFAULT),
++            0, 16384);
+    device->tess_opt.setup_in_step =
+       debug_get_num_option("PANVK_TESS_SETUP_STEP", 1) != 0;
+    device->tess_opt.arenas =
+diff --git a/src/poly/cl/tessellator.h b/src/poly/cl/tessellator.h
+index 8e655e0e..71376d0c 100644
+--- a/src/poly/cl/tessellator.h
++++ b/src/poly/cl/tessellator.h
+@@ -138,6 +138,15 @@ tess_factors(constant struct poly_tess_params *p, uint patch)
+    return p->tcs_buffer + (patch * p->tcs_stride_el);
+ }
+ 
++/* With parts > 0 several threads share a patch. Its work is cut into units, one
++ * side of one ring each, and every thread takes one unit of parts in turn. The
++ * result is the same as with one thread. The points of a patch then start at
++ * the number of its first index, which is why there must be room for as many
++ * points as indices. With parts == 0 one thread does the whole patch and takes
++ * memory for its points from the heap. */
++#define TESS_UNIT_MINE(unit, part, parts)                                      \
++   ((parts) <= 1 || ((unit)++ % (parts)) == (part))
++
+ /*
+  * Generate an indexed draw for a patch with the computed number of indices.
+  * This allocates heap memory for the index buffer, returning the allocated
+@@ -167,7 +176,8 @@ poly_draw(constant struct poly_tess_params *p, enum poly_tess_mode mode,
+ 
+ static inline void
+ poly_draw_points(private struct CHWTessellator *ctx,
+-                 constant struct poly_tess_params *p, uint patch, uint count)
++                 constant struct poly_tess_params *p, uint patch, uint count,
++                 uint part, uint parts)
+ {
+    /* For points mode with a single draw, we need to generate a trivial index
+     * buffer to stuff in the patch ID in the right place.
+@@ -177,7 +187,7 @@ poly_draw_points(private struct CHWTessellator *ctx,
+    if (ctx->mode == POLY_TESS_MODE_COUNT)
+       return;
+ 
+-   for (int i = 0; i < count; ++i) {
++   for (int i = part; i < count; i += max(parts, 1u)) {
+       indices[i] = ctx->index_bias + i;
+    }
+ }
+@@ -197,8 +207,16 @@ poly_draw_empty(constant struct poly_tess_params *p, enum poly_tess_mode mode,
+  */
+ static inline global struct poly_tess_point *
+ poly_heap_alloc_points(constant struct poly_tess_params *p, uint patch,
+-                       uint count)
++                       uint count, uint part, uint parts)
+ {
++   if (parts) {
++      uint32_t first = patch ? p->counts[patch - 1] : 0;
++
++      if (!part)
++         p->coord_allocs[patch] = first;
++      return p->patch_coord_buffer + first;
++   }
++
+    /* If we're recording statistics, increment now. The statistic is for
+     * tessellation evaluation shader invocations, which is equal to the number
+     * of domain points generated.
+@@ -796,8 +814,9 @@ StitchTransition(private struct CHWTessellator *ctx, int baseIndexOffset,
+ }
+ 
+ static inline void
+-poly_tess_isoline_process(constant struct poly_tess_params *p, uint32_t patch,
+-                          enum poly_tess_mode mode)
++poly_tess_isoline_process_part(constant struct poly_tess_params *p,
++                             uint32_t patch, enum poly_tess_mode mode,
++                             uint32_t part, uint32_t parts)
+ {
+    enum poly_tess_partitioning partitioning = p->partitioning;
+ 
+@@ -852,7 +871,7 @@ poly_tess_isoline_process(constant struct poly_tess_params *p, uint32_t patch,
+    uint num_points = numPointsPerLine * numLines;
+    if (mode != POLY_TESS_MODE_COUNT) {
+       global struct poly_tess_point *points =
+-         poly_heap_alloc_points(p, patch, num_points);
++         poly_heap_alloc_points(p, patch, num_points, part, parts);
+ 
+       for (int line = 0, pointOffset = 0; line < numLines; line++) {
+          FXP fxpV =
+@@ -891,13 +910,14 @@ poly_tess_isoline_process(constant struct poly_tess_params *p, uint32_t patch,
+          }
+       }
+    } else {
+-      poly_draw_points(&ctx, p, patch, num_points);
++      poly_draw_points(&ctx, p, patch, num_points, part, parts);
+    }
+ }
+ 
+ static inline void
+-poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+-                      enum poly_tess_mode mode)
++poly_tess_tri_process_part(constant struct poly_tess_params *p,
++                             uint32_t patch, enum poly_tess_mode mode,
++                             uint32_t part, uint32_t parts)
+ {
+    enum poly_tess_partitioning partitioning = p->partitioning;
+ 
+@@ -984,7 +1004,7 @@ poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+          }
+ 
+          global struct poly_tess_point *points =
+-            poly_heap_alloc_points(p, patch, 3);
++            poly_heap_alloc_points(p, patch, 3, part, parts);
+ 
+          DefinePoint(&points[0], 0,
+                      FXP_ONE);          // V=1 (beginning of Ueq0 edge VW)
+@@ -998,7 +1018,7 @@ poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+             DefineTriangle(&ctx, 0, 1, 2,
+                            /*indexStorageBaseOffset*/ 0);
+          } else {
+-            poly_draw_points(&ctx, p, patch, 3);
++            poly_draw_points(&ctx, p, patch, 3, part, parts);
+          }
+ 
+          return;
+@@ -1040,11 +1060,12 @@ poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+ 
+    /* GENERATE POINTS */
+    if (mode != POLY_TESS_MODE_COUNT) {
+-      ctx.Point = poly_heap_alloc_points(p, patch, NumPoints);
++      ctx.Point = poly_heap_alloc_points(p, patch, NumPoints, part, parts);
+ 
+       // Generate exterior ring edge points, clockwise starting from point V
+       // (VW, the U==0 edge)
+       int pointOffset = 0;
++      uint unit = 0;
+       for (int edge = 0; edge < TRI_EDGES; edge++) {
+          int odd = edge & 0x1;
+          bool edgeOdd = ((outsideOddBits >> edge) & 1);
+@@ -1053,6 +1074,10 @@ poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+          TESS_FACTOR_CONTEXT edgeCtx;
+          ComputeTessFactorCtx(edgeOdd, edgeFactor, &edgeCtx);
+          // don't include end, since next edge starts with it.
++         if (!TESS_UNIT_MINE(unit, part, parts)) {
++            pointOffset += endPoint;
++            continue;
++         }
+          for (int p = 0; p < endPoint; p++, pointOffset++) {
+             // whether to reverse point order given we are defining V or U (W
+             // implicit): edge0, VW, has V decreasing, so reverse 1D points
+@@ -1091,6 +1116,11 @@ poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+          for (int edge = 0; edge < TRI_EDGES; edge++) {
+             int odd = edge & 0x1;
+ 
++            if (!TESS_UNIT_MINE(unit, part, parts)) {
++               pointOffset += max(endPoint - startPoint, 0);
++               continue;
++            }
++
+             // don't include end: next edge starts with it.
+             for (int p = startPoint; p < endPoint; p++, pointOffset++) {
+                // whether to reverse point given we are defining V or U (W
+@@ -1119,14 +1149,14 @@ poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+             }
+          }
+       }
+-      if (!insideTessFactorOdd) {
++      if (!insideTessFactorOdd && !part) {
+          // Last point is the point at the center.
+          DefinePoint(&ctx.Point[pointOffset], FXP_ONE_THIRD, FXP_ONE_THIRD);
+       }
+    }
+ 
+    if (p->points_mode) {
+-      poly_draw_points(&ctx, p, patch, NumPoints);
++      poly_draw_points(&ctx, p, patch, NumPoints, part, parts);
+       return;
+    }
+ 
+@@ -1158,6 +1188,7 @@ poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+       int outsideEdgePointBaseOffset = 0;
+ 
+       NumIndices = 0;
++      uint unit = 0;
+       for (int ring = 1; ring < numRings; ring++) {
+          int numPointsForInsideEdge = numPointsForInsideTessFactor - 2 * ring;
+          int edge0InsidePointBaseOffset = insideOffset;
+@@ -1198,7 +1229,7 @@ poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+                insideBaseOffset = insideOffset;
+                outsideBaseOffset = outsideEdgePointBaseOffset;
+             }
+-            TESS_STITCH(ctx, if (ring == 1) {
++            if (TESS_UNIT_MINE(unit, part, parts)) TESS_STITCH(ctx, if (ring == 1) {
+                StitchTransition(
+                   &ctx, /*baseIndexOffset: */ NumIndices, insideBaseOffset,
+                   TessFactorNumHalfPoints(insideTessFactorOdd,
+@@ -1217,7 +1248,7 @@ poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+             insideOffset += numPointsForInsideEdge - 1;
+          }
+       }
+-      if (insideTessFactorOdd) {
++      if (insideTessFactorOdd && !part) {
+          // Triangulate center (a single triangle)
+          DefineTriangle(&ctx, outsideEdgePointBaseOffset,
+                         outsideEdgePointBaseOffset + 1,
+@@ -1228,8 +1259,9 @@ poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
+ }
+ 
+ static inline void
+-poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+-                       enum poly_tess_mode mode)
++poly_tess_quad_process_part(constant struct poly_tess_params *p,
++                             uint32_t patch, enum poly_tess_mode mode,
++                             uint32_t part, uint32_t parts)
+ {
+    enum poly_tess_partitioning partitioning = p->partitioning;
+    global float *factors = tess_factors(p, patch);
+@@ -1335,13 +1367,13 @@ poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+             DefineTriangle(&ctx, 0, 1, 3, /*indexStorageOffset*/ 0);
+             DefineTriangle(&ctx, 1, 2, 3, /*indexStorageOffset*/ 3);
+          } else {
+-            poly_draw_points(&ctx, p, patch, 4);
++            poly_draw_points(&ctx, p, patch, 4, part, parts);
+             if (mode == POLY_TESS_MODE_COUNT)
+                return;
+          }
+ 
+          global struct poly_tess_point *points =
+-            poly_heap_alloc_points(p, patch, 4);
++            poly_heap_alloc_points(p, patch, 4, part, parts);
+ 
+          DefinePoint(&points[0], 0, 0);
+          DefinePoint(&points[1], FXP_ONE, 0);
+@@ -1382,10 +1414,11 @@ poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+    NumPoints += numInteriorPoints;
+ 
+    if (mode != POLY_TESS_MODE_COUNT) {
+-      ctx.Point = poly_heap_alloc_points(p, patch, NumPoints);
++      ctx.Point = poly_heap_alloc_points(p, patch, NumPoints, part, parts);
+ 
+       // Generate exterior ring edge points, clockwise from top-left
+       int pointOffset = 0;
++      uint unit = 0;
+       for (int edge = 0; edge < QUAD_EDGES; edge++) {
+          int odd = edge & 0x1;
+          // don't include end, since next edge starts with it.
+@@ -1394,6 +1427,10 @@ poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+          int endPoint = NumPointsForTessFactor(edgeOdd, edgeFactor) - 1;
+          TESS_FACTOR_CONTEXT edgeCtx;
+          ComputeTessFactorCtx(edgeOdd, edgeFactor, &edgeCtx);
++         if (!TESS_UNIT_MINE(unit, part, parts)) {
++            pointOffset += endPoint;
++            continue;
++         }
+          for (int p = 0; p < endPoint; p++, pointOffset++) {
+             int q =
+                ((edge == 1) || (edge == 2)) ? p : endPoint - p; // reverse order
+@@ -1434,6 +1471,11 @@ poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+                PlacePointIn1D(&perpCtx, perpOdd, perpendicularAxisPoint);
+             int edgeEnd = TESS_SEL2(endPoint, odd1, );
+ 
++            if (!TESS_UNIT_MINE(unit, part, parts)) {
++               pointOffset += max(edgeEnd - startPoint, 0);
++               continue;
++            }
++
+             for (int p = startPoint; p < edgeEnd; p++,
+                      pointOffset++) // don't include end: next edge starts with
+                                     // it.
+@@ -1450,7 +1492,9 @@ poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+          }
+       }
+       // For even tessellation, the inner "ring" is degenerate - a row of points
+-      if ((numPointsForInsideTessFactor[U] > numPointsForInsideTessFactor[V]) &&
++      if (part) {
++         // the first thread writes it
++      } else if ((numPointsForInsideTessFactor[U] > numPointsForInsideTessFactor[V]) &&
+           !((oddBits >> 5) & 1)) {
+          int startPoint = numRings;
+          int endPoint = numPointsForInsideTessFactor[U] - 1 - startPoint;
+@@ -1477,7 +1521,7 @@ poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+    }
+ 
+    if (p->points_mode) {
+-      poly_draw_points(&ctx, p, patch, NumPoints);
++      poly_draw_points(&ctx, p, patch, NumPoints, part, parts);
+       return;
+    }
+ 
+@@ -1539,6 +1583,7 @@ poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+ 
+       int NumIndices = 0;
+ 
++      uint unit = 0;
+       for (int ring = 1; ring < numRings; ring++) {
+          int numPointsForInsideEdge[QUAD_AXES] = {
+             numPointsForInsideTessFactor[U] - 2 * ring,
+@@ -1619,7 +1664,7 @@ poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+                insideBaseOffset = insideEdgePointBaseOffset_;
+                outsideBaseOffset = outsideEdgePointBaseOffset;
+             }
+-            TESS_STITCH(ctx, if (ring == 1) {
++            if (TESS_UNIT_MINE(unit, part, parts)) TESS_STITCH(ctx, if (ring == 1) {
+                StitchTransition(
+                   &ctx, /*baseIndexOffset: */ NumIndices, insideBaseOffset,
+                   TessFactorNumHalfPoints(((oddBits >> (4 + odd)) & 1),
+@@ -1646,7 +1691,9 @@ poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+       // Triangulate center - a row of quads if odd
+       // This triangulation may be producing diagonals that are asymmetric about
+       // the center of the patch in this region.
+-      if ((numPointsForInsideTessFactor[U] > numPointsForInsideTessFactor[V]) &&
++      if (part) {
++         // the first thread writes it
++      } else if ((numPointsForInsideTessFactor[U] > numPointsForInsideTessFactor[V]) &&
+           ((oddBits >> 5) & 1)) {
+          ctx.bUsingPatchedIndices2 = true;
+          int stripNumQuads = (((numPointsForInsideTessFactor[U] >> 1) -
+@@ -1698,3 +1745,24 @@ poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
+       }
+    }
+ }
++
++static inline void
++poly_tess_isoline_process(constant struct poly_tess_params *p, uint32_t patch,
++                     enum poly_tess_mode mode)
++{
++   poly_tess_isoline_process_part(p, patch, mode, 0, 0);
++}
++
++static inline void
++poly_tess_tri_process(constant struct poly_tess_params *p, uint32_t patch,
++                     enum poly_tess_mode mode)
++{
++   poly_tess_tri_process_part(p, patch, mode, 0, 0);
++}
++
++static inline void
++poly_tess_quad_process(constant struct poly_tess_params *p, uint32_t patch,
++                     enum poly_tess_mode mode)
++{
++   poly_tess_quad_process_part(p, patch, mode, 0, 0);
++}
+-- 
+2.53.0
+

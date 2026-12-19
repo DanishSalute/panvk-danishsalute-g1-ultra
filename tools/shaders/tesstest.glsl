@@ -24,7 +24,7 @@ layout(location = 0) flat in int id[];
 layout(location = 0) out int oid[];
 void main() {
   oid[gl_InvocationID] = id[0];
-  float l = fract(float(id[0]) * 0.618034) < k.hidden ? 0.0 : float(k.level);
+  float l = k.hidden < 0.0 ? (id[0] % int(-k.hidden) == 0 ? 64.0 : float(k.level)) : fract(float(id[0]) * 0.618034) < k.hidden ? 0.0 : float(k.level);
   gl_TessLevelOuter[0] = gl_TessLevelOuter[1] = gl_TessLevelOuter[2] = gl_TessLevelOuter[3] = l; gl_TessLevelInner[0] = gl_TessLevelInner[1] = l;
 }
 #endif

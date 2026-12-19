@@ -1,6 +1,7 @@
 // Random tessellated draws in one or more render passes, mixed with plain draws, geometry shader draws, barriers, dispatches, indirect draws,
 // conditional rendering, secondary command buffers and command buffers that run several times. Prints a checksum for each round.
 // usage: tessrandom <driver .so> [rounds] [first seed]      Compare the output with and without PANVK_TESS_BATCH=0: it must be the same.
+// BIG=1 makes fewer, much larger draws with levels up to 64, some with more triangles than fit into memory at once. Compare with PANVK_TESS_CHUNK=0.
 #define VK_NO_PROTOTYPES
 #include <dlfcn.h>
 #include <stdio.h>
@@ -8,7 +9,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <vulkan/vulkan.h>
-enum { W = 640, H = 480, SECS = 4, IDX = 4096 };
+enum { W = 640, H = 480, SECS = 4, IDX = 16384 };
 #define S(n) static const uint32_t n[] =
 S(vs)
 #include "shaders/tessrandom_vs.inc"
@@ -65,7 +66,7 @@ int main(int c, char **a) {
     vkGetImageMemoryRequirements(d, im[i], &mr); VkMemoryAllocateInfo ma = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = TYPE(mr.memoryTypeBits, 1)}; CHECK(vkAllocateMemory(d, &ma, 0, &m)); CHECK(vkBindImageMemory(d, im[i], m, 0));
     VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = im[i], .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = fm[i], .subresourceRange = {i ? 2 : 1, 0, 1, 0, 1}}; CHECK(vkCreateImageView(d, &vi, 0, &iv[i])); }
   // 0: picture, 1: corner data, 2: vertex numbers, 3: indices, 4: indirect draws, 5: conditions
-  VkBuffer b[6]; void *px[6]; VkDeviceSize size[6] = {W * H * 4, 1024 * 16, IDX * 4, IDX * 4, 65536, 4096};
+  VkBuffer b[6]; void *px[6]; VkDeviceSize size[6] = {W * H * 4, 1024 * 16, IDX * 4 + 4096, IDX * 4 + 4096, 65536, 4096};
   for (int i = 0; i < 6; i++) { VkBufferCreateInfo bc = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size[i], .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_CONDITIONAL_RENDERING_BIT_EXT}; CHECK(vkCreateBuffer(d, &bc, 0, &b[i]));
     vkGetBufferMemoryRequirements(d, b[i], &mr); VkMemoryAllocateInfo ma = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = TYPE(mr.memoryTypeBits, 6)}; CHECK(vkAllocateMemory(d, &ma, 0, &m)); CHECK(vkBindBufferMemory(d, b[i], m, 0)); CHECK(vkMapMemory(d, m, 0, VK_WHOLE_SIZE, 0, &px[i])); }
   VkDescriptorSetLayoutBinding lb = {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_ALL}; VkDescriptorSetLayoutCreateInfo lc = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 1, .pBindings = &lb}; VkDescriptorSetLayout sl; CHECK(vkCreateDescriptorSetLayout(d, &lc, 0, &sl));
@@ -89,7 +90,7 @@ int main(int c, char **a) {
   for (round_ = seed; round_ < seed + rounds; round_++) {
     rs = round_ * 7919ull + 12345; for (int i = 0; i < 4; i++) rnd(2);
     float *cd = px[1]; for (int i = 0; i < 1024; i++) { cd[i * 4] = rf(); cd[i * 4 + 1] = rf(); cd[i * 4 + 2] = rf(); cd[i * 4 + 3] = rf(); } uint32_t *vn = px[2], *ix = px[3], *ind = px[4], *cond = px[5]; for (int i = 0; i < IDX; i++) { vn[i] = rnd(5000); ix[i] = rnd(IDX); } for (int i = 0; i < 1024; i++) cond[i] = rnd(2); int ni = 0, ns = 0;
-    CHECK(vkResetCommandPool(d, cp, 0)); int cbs = 1 + rnd(2), times = rnd(10) ? 1 + rnd(3) : 300, many = rnd(4) == 0, odd = rnd(3);
+    CHECK(vkResetCommandPool(d, cp, 0)); int big = getenv("BIG") != 0, cbs = 1 + rnd(2), times = rnd(10) || big ? 1 + rnd(3) : 300, many = rnd(4) == 0 && !big, odd = rnd(3);
     for (int cc = 0; cc < cbs; cc++) {
       VkCommandBufferBeginInfo be = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT}; CHECK(vkBeginCommandBuffer(cmd[cc], &be)); VkMemoryBarrier gb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT};
       VkImageMemoryBarrier mb[2] = {{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .dstAccessMask = VK_ACCESS_MEMORY_WRITE_BIT, .newLayout = VK_IMAGE_LAYOUT_GENERAL, .image = im[0], .subresourceRange = {1, 0, 1, 0, 1}}}; mb[1] = mb[0]; mb[1].image = im[1]; mb[1].subresourceRange.aspectMask = 2;
@@ -99,12 +100,12 @@ int main(int c, char **a) {
         VkRenderingAttachmentInfo at[2] = {{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = iv[0], .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = load}, {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = iv[1], .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = load, .clearValue.depthStencil.depth = 1}};
         VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO, .flags = use_sec ? VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT : 0, .renderArea = {{0, 0}, {W, H}}, .layerCount = 1, .colorAttachmentCount = 1, .pColorAttachments = &at[0], .pDepthAttachment = &at[1]}; vkCmdBeginRendering(cmd[cc], &ri);
         VkCommandBuffer x = cmd[cc]; if (use_sec) { x = sec[ns++]; VkCommandBufferInheritanceRenderingInfo ir = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO, .colorAttachmentCount = 1, .pColorAttachmentFormats = &fm[0], .depthAttachmentFormat = fm[1], .rasterizationSamples = 1}; VkCommandBufferInheritanceInfo ih = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO, &ir}; VkCommandBufferBeginInfo bs = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = 6, .pInheritanceInfo = &ih}; CHECK(vkBeginCommandBuffer(x, &bs)); }
-        vkCmdBindDescriptorSets(x, 0, pl, 0, 1, &set, 0, 0); vkCmdBindDescriptorSets(x, 1, pl, 0, 1, &set, 0, 0); VkDeviceSize zero = 0; vkCmdBindIndexBuffer(x, b[3], 0, VK_INDEX_TYPE_UINT32); int draws = many ? 60 + rnd(60) : 1 + rnd(20), in_cond = 0;
+        vkCmdBindDescriptorSets(x, 0, pl, 0, 1, &set, 0, 0); vkCmdBindDescriptorSets(x, 1, pl, 0, 1, &set, 0, 0); VkDeviceSize zero = 0; vkCmdBindIndexBuffer(x, b[3], 0, VK_INDEX_TYPE_UINT32); int draws = big ? 1 + rnd(3) : many ? 60 + rnd(60) : 1 + rnd(20), in_cond = 0;
         for (int z = 0; z < draws; z++) {
           int k = rnd(16), w = k < 12 ? (int[]){0, 1, 2, 5, 6, 7}[rnd(6)] : k < 14 ? 3 : odd ? 4 : 1; vkCmdBindPipeline(x, 0, pipe[w]); VkDeviceSize off = rnd(64) * 4; vkCmdBindVertexBuffers(x, 0, 1, &b[2], &off); (void)zero;
-          struct push u = {{rf() * 1.6f - 1, rf() * 1.6f - 1, rf() * 0.5f, rf() * 0.5f}, {rf(), rf(), rf(), 1}, 1 + rnd(rnd(8) ? 7 : 24), rnd(4)}; vkCmdPushConstants(x, pl, VK_SHADER_STAGE_ALL, 0, sizeof u, &u);
+          struct push u = {{rf() * 1.6f - 1, rf() * 1.6f - 1, rf() * 0.5f, rf() * 0.5f}, {rf(), rf(), rf(), 1}, 1 + rnd(big ? (rnd(6) ? 7 : 64) : rnd(8) ? 7 : 24), rnd(4)}; vkCmdPushConstants(x, pl, VK_SHADER_STAGE_ALL, 0, sizeof u, &u);
           if (odd == 1 && !in_cond && rnd(12) == 0) { VkConditionalRenderingBeginInfoEXT cr = {VK_STRUCTURE_TYPE_CONDITIONAL_RENDERING_BEGIN_INFO_EXT, .buffer = b[5], .offset = rnd(1024) * 4}; vkCmdBeginConditionalRenderingEXT(x, &cr); in_cond = 1; } else if (in_cond && rnd(4) == 0) { vkCmdEndConditionalRenderingEXT(x); in_cond = 0; }
-          int cps = w > 4 ? 1 : w == 0 || w == 3 || w == 4 ? 3 : 4, patches = rnd(20) ? 1 + rnd(40) : 1 + rnd(300), cnt = patches * cps + rnd(cps), inst = rnd(4) ? 1 : 1 + rnd(4), fi = rnd(3) ? 0 : rnd(5), how = rnd(8);
+          int cps = w > 4 ? 1 : w == 0 || w == 3 || w == 4 ? 3 : 4, patches = rnd(20) ? 1 + rnd(40) : 1 + rnd(300), cnt = patches * cps + rnd(cps), inst = rnd(4) ? 1 : 1 + rnd(4), fi = rnd(3) ? 0 : rnd(5), how = rnd(8); if (big) { patches = 300 + rnd(3200); cnt = patches * cps + rnd(cps); }
           if (how < 4) vkCmdDraw(x, cnt, inst, rnd(200), fi); else if (how < 7) vkCmdDrawIndexed(x, cnt, inst, rnd(500), rnd(3) ? 0 : rnd(50), fi);
           else { uint32_t *e = ind + ni * 4; e[0] = cnt; e[1] = inst; e[2] = rnd(100); e[3] = fi; if (vkCmdDrawIndirect) vkCmdDrawIndirect(x, b[4], ni * 16, 1, 16); ni = (ni + 1) % 4000; }
         }

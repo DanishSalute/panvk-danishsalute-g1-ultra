@@ -26,11 +26,12 @@ static const uint32_t tes[] =
 static const uint32_t fs[] =
 #include "shaders/tesstest_fs.inc"
 ;
-// draws per pass, patches per draw, tessellation level, share of patches with level 0, passes (full barriers between them), plain draws between
+// draws per pass, patches per draw, tessellation level, share of patches with level 0 (-n: every nth patch has level 64), passes (full barriers between them), plain draws between
 static const struct { const char *name; int draws, patches, level; float hidden; int passes, mix; } scene[] = {
   {"1 draw, 9600 patches", 1, 9600, 8, 0, 1, 0}, {"300 draws, 32 patches", 300, 32, 8, 0, 1, 0}, {"300 draws, 1 patch", 300, 1, 8, 0, 1, 0},
   {"300 draws, 32 patches, level 1", 300, 32, 1, 0, 1, 0}, {"300 draws, all hidden", 300, 32, 8, 1.1f, 1, 0}, {"300 draws with plain draws between", 300, 32, 8, 0, 1, 1},
-  {"5 draws in each of 60 passes", 5, 32, 8, 0, 60, 0}, {"1 large draw in each of 10 passes", 1, 9600, 8, 0, 10, 0}};
+  {"5 draws in each of 60 passes", 5, 32, 8, 0, 60, 0}, {"1 large draw in each of 10 passes", 1, 9600, 8, 0, 10, 0},
+  {"1 draw, 4096 patches, level 1", 1, 4096, 1, 0, 1, 0}, {"the same, every 400th at level 64", 1, 4096, 1, -400, 1, 0}};
 #define CHECK(x) do { int r_ = (x); if (r_) { printf("%s = %d (frame %d)\nFAIL\n", #x, r_, frame); _exit(1); } } while (0)
 #define F(n) PFN_##n n = (PFN_##n)gd(d, #n)
 enum { STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT | VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT };
@@ -72,7 +73,7 @@ int main(int c, char **a) {
   for (int x = 0; x < (int)(sizeof scene / sizeof *scene); x++) for (int tess = 0; tess < 2; tess++) {
   if (only >= 0 && x != only) continue;
   struct { int cols, rows, level; float hidden; } k = {120, 80, getenv("LEVEL") ? atoi(getenv("LEVEL")) : scene[x].level, scene[x].hidden}; int passes = scene[x].passes, per = k.level * k.level * 6; double t0 = 0;
-  if (!tess && k.hidden > 1) continue;
+  if (!tess && (k.hidden > 1 || k.hidden < 0)) continue;
   for (frame = 0; frame < frames + SLOTS; frame++) {
     int s = frame % SLOTS; CHECK(vkWaitForFences(d, 1, &fe[s], 1, 20000000000ull)); CHECK(vkResetFences(d, 1, &fe[s])); if (frame == SLOTS) t0 = now(); VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; CHECK(vkBeginCommandBuffer(cmd[s], &bi));
     for (int z = 0; z < passes; z++) {

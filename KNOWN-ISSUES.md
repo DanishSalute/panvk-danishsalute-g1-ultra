@@ -1,25 +1,28 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.4.0-beta1, 2026-12-20. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.4.1-beta1, 2026-12-20. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
-## Small tessellated draws are 2 to 3 times slower than on the phone's own driver
+## Tessellated draws are slower than on the phone's own driver
 
-- **Measured** with `tools/tesstest`, 300 draws per frame with one control point per patch. Patch 0068 made them about 3 times faster.
+- **Measured** with `tools/tesstest`, 300 draws per frame with one control point per patch. Patch 0068 made small draws
+  about 3 times faster, patch 0070 large ones.
 
-| Per frame | v0.3.1 | v0.4.0-beta1 | Phone's own driver |
-|---|---|---|---|
-| 300 draws of 32 patches, level 1 | 17 ms | 3.7 ms | 2 ms |
-| the same, level 8 | 41 ms | 8 to 14 ms | 5 ms |
-| 300 draws of 1 patch, level 8 | 41 ms | 5 ms | 1.5 ms |
-| 5 draws in each of 60 render passes | 45 ms | 18 ms | 9 to 12 ms |
-| 1 draw of 9600 patches, level 8 | 8 to 9 ms | 9 ms | 3.2 ms |
+| Per frame | v0.3.1 | v0.4.0-beta1 | v0.4.1-beta1 | Phone's own driver |
+|---|---|---|---|---|
+| 300 draws of 32 patches, level 1 | 17 ms | 3.7 ms | same | 2 ms |
+| the same, level 8 | 41 ms | 8 to 14 ms | same | 5 ms |
+| 300 draws of 1 patch, level 8 | 41 ms | 5 ms | same | 1.5 ms |
+| 5 draws in each of 60 render passes | 45 ms | 18 ms | same | 9 to 12 ms |
+| 1 draw of 9600 patches, level 8 | 8 to 9 ms | 11 to 12 ms | 7 ms | 4 ms |
+| 1 draw of 4096 patches, level 1 | - | 1.4 ms | 0.8 ms | 0.3 ms |
+| the same, every 400th patch at level 64 | - | 14.5 ms | 1.9 ms | 0.5 ms |
 
-- **What is left:** one thread makes all triangles of a patch, which takes longer the higher the level is, and a batch ends at every barrier. Indirect draws and
-  draws with more patches than fit into a work area (about 480) still use the old way.
+- **What is left:** in small draws that run side by side, one thread still makes all triangles of a patch, and a batch ends at every barrier. Draws whose
+  shaders write memory or that count statistics still use the old way. With high levels everywhere, drawing the triangles is the slow part, not making them.
 - **May explain** [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1), a game that uses such draws and ran at 7 to 9 fps with v0.3.0. Not
   proven, because its log does not say how many of its draws are tessellated.
-- **Next:** make the triangles of patches with the same level only once.
+- **Next:** share high levels between threads in small draws too, as patch 0070 does in large ones.
 
 ## Black rectangles in one scene of a DirectX 11 game (parked)
 

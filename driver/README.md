@@ -184,6 +184,11 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   `PANVK_TESS_BATCH=0` turns it off. Also fixes the check `perf.tess_small_draw_cost`. Tests: `../tools/tesstest.c` for the time, `../tools/tessrandom.c` compares random pictures with and without it.
 - 0069: waiting for the GPU gave up after 10 seconds and reported a lost device, even if work was still being finished. Now the 10 seconds count from the
   last progress. Test: `BURST=300 PANVK_TESS_BATCH=0 ../tools/tessrandom <driver> 1 41`, v0.3.1 failed 25 of 25 times.
+- 0070: large tessellated draws run in one go. They were cut into pieces of about 480 patches, because every patch reserved memory for the highest level,
+  and each piece waited for its slowest patch, whose triangles one thread made alone. Now up to 8192 patches share the memory, what does not fit goes to
+  the next piece, and up to 64 threads share a patch with a high level. 4096 patches with every 400th at level 64: 14.5 ms before, 1.9 now, the phone's
+  own driver 0.5. Shaders that write memory and pipeline statistics keep the old way. A draw of 9600 patches that are all at level 32, 20 million
+  triangles, is about 10% slower. `PANVK_TESS_CHUNK=0` turns it off. Tests: scenes 8 and 9 of `../tools/tesstest.c`, `BIG=1 ../tools/tessrandom`.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -250,3 +255,4 @@ The stalls have not been measured in a game yet.
 | v0.3.1-beta4 | patches 0066, 0067 | BC3 to ASTC, switches for 0063. Passes the gate with and without Kraid. A DirectX 11 game looks right to the user. 37 fps median in the second run on a warm phone (thermal status 2), against 47 for beta2 earlier on a cooler phone: not yet known whether BC3 to ASTC or the heat costs the difference. 2.3 GB GPU memory on average |
 | **v0.3.1** | none | the same driver as v0.3.1-beta4 under its release name. A second DirectX 11 game plays in Winlator, and an emulated game runs without a lost GPU |
 | v0.4.0-beta1 | patches 0068 and 0069 | small tessellated draws are about 3 times faster. Passes the gate with and without Kraid, and the tessellation tests of the Khronos CTS ran without a failure with patch 0068 (847 pass, as with v0.3.1). Not yet run in a game |
+| v0.4.1-beta1 | patch 0070 | large tessellated draws, as god rays use them, are up to 8 times faster in our test. Passes the gate with and without Kraid. Not yet run in a game |

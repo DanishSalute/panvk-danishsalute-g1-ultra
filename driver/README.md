@@ -153,7 +153,8 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   buffer, so that one that is used again had the old scene behind the new one. Test: `../tools/resubmittest.c` with
   `PANVK_KBASE_HEAP_CHUNKS=8,8`, 3 of 6 pictures wrong before, none now. A GPU loss is left, see `../KNOWN-ISSUES.md`.
 - 0057: a vertex shader comes out the same whichever pixel shader it is used with. 0044 removed the outputs nobody reads, and most surfaces of a 3D
-  game were black around midday. 0044 still simplifies the pixel shader. No small test shows this yet, only a game.
+  game were black around midday. 0044 still simplifies the pixel shader. No small test shows this yet, only a game, and why it
+  happened is not known: giving 0 for values that are never written does not help, and neither does calculating positions exactly as written.
 - 0058: vertex work waits for pixels that were drawn into a linear image, because that memory can also be read as a buffer. 0038 let it run ahead.
   Found while looking for coloured flashes in an emulator, which it does not fix, see 0062. A new command buffer now also knows that pixel shaders wrote memory
   in the one before it. Test: `NOSTORE=1 PANVK_DVS=0 ../tools/synctest.c`, v0.2.0 had 3 of 200 rounds wrong, with the patch 0 of 400.
@@ -186,8 +187,8 @@ Screenshots are not proof of a clean picture, they go through the GPU and the sc
 `tools/drawtest.c`, 1.8 million triangles per frame in two passes: about 109 ms per frame with v0.1.0-dev5, 11 ms with v0.1.0-dev6 and
 with g1fix2.
 
-BC textures: the GPU cannot read them, so the base stores them as ETC2, which keeps them small but changes some colours slightly. That is why
-the checks `bc.bc1_decode` and `bc.bc3_decode` fail. `PANVK_BC_MODE=exact PANVK_BC_AFRC=0` gives exact BC1 colours and needs more memory.
+BC textures: the GPU cannot read them, so they are converted. BC1 and BC3 go to ASTC 4x4 since patches 0065 and 0067, before that to ETC2. `bc.bc1_decode`
+passes, `bc.bc3_decode` still fails because of its alpha. `PANVK_BC_MODE=exact PANVK_BC_AFRC=0` gives exact colours and needs more memory.
 Tried as the default on 2026-12-15 (patch 0064, reverted): a DirectX 11 game went from about 650 MB to 5.1 GB of GPU memory, Android
 ran out of memory and the game dropped to a few frames per second. Exact colours need a format the GPU reads at 8 bits per pixel or less.
 

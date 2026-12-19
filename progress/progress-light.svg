@@ -20,9 +20,9 @@
 <text x="24" y="256" font-size="14" font-weight="600" fill="#191919">M3  Pass the driver tests</text>
 <text x="584" y="256" font-size="12" text-anchor="end" fill="#666666">6 checks left</text>
 <rect x="24" y="266" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="266" width="526.4" height="12" rx="4" fill="#257de0"><title>Pass the driver tests: 109 of 115</title></rect>
+<rect x="24" y="266" width="526.4" height="12" rx="4" fill="#257de0"><title>Pass the driver tests: 112 of 118</title></rect>
 <text x="608" y="277" font-size="16" font-weight="600" fill="#191919">94%</text>
-<text x="666" y="277" font-size="13" fill="#666666">109 of 115 checks</text>
+<text x="666" y="277" font-size="13" fill="#666666">112 of 118 checks</text>
 <text x="24" y="318" font-size="14" font-weight="600" fill="#191919">M4  Keep the GPU busy</text>
 <text x="584" y="318" font-size="12" text-anchor="end" fill="#666666">Next: No queue has work for under 8% of GPU time</text>
 <rect x="24" y="328" width="560" height="12" rx="4" fill="#cce3fd"/>

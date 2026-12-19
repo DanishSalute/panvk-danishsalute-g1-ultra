@@ -11,6 +11,11 @@
 5. **The gate decides, not us.** Nobody opens a game with a driver that has not passed `driver/check.sh`.
 6. **Done needs proof.** A goal is finished when a test, a tag or a recorded result shows it.
 
+## Branches
+
+- `own-build`: all development. Every commit is pushed here.
+- `main`: the stable version, what visitors see. It only moves at a release, to the commit of the new version tag.
+
 ## One round
 
 | Step | What happens | Result |
@@ -49,7 +54,7 @@ Every time, when the work is finished and before anything is published:
 3. **Same library.** A release is the last beta under its release name, with the library that passed the gate in both modes and ran in a game. Compare the
    checksums. Anything else goes through the gate again.
 4. **Update** the version in `progress/milestones.json`, `progress/updates.json` and the README files, and run `python progress/build.py`.
-5. **Commit, tag, push, publish.** The notes say what changed, what was tested and what is still wrong. Then download the published package and compare its
+5. **Commit, tag, push, publish.** Now `main` moves to the tagged commit. The notes say what changed, what was tested and what is still wrong. Then download the published package and compare its
    checksum.
 
 ## Versions

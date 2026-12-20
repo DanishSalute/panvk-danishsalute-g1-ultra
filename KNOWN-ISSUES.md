@@ -1,7 +1,25 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.5.0-beta1, 2026-12-20. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.5.0, 2026-12-20. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
+
+## Pieces of the sky flicker in Fallout 4
+
+- **What:** while standing still, pieces of the cloud layers are missing for single frames, in about 9 to 18% of them, depending on the view. The edges
+  follow the 64x64 pixel tiles of the GPU and the sides of triangles. Seen in Winlator with v0.4.1 and v0.5.0-beta1, so it is not new in v0.5.0. Older
+  versions were not checked.
+- **Ruled out in a game run with v0.4.1:** `PANVK_HSR=0`, `PANVK_DVS=0` and `PANVK_LAZY_SYNC=0`, all three together.
+- **Not proven to be the driver.** The phone's own driver does not run the game there, and a missing wait in DXVK would look the same.
+- **Next:** one game run with a test build that changes between five modes by itself: normal, no pixel skipping, clean caches before pixel work,
+  a full barrier before every pass, late depth test.
+
+## A blended draw can delete what is below it when only the blend constants change
+
+- **What:** a blend factor that is a constant of 0 makes a draw opaque, and then the GPU may skip what is below. If the game then changes only the constants,
+  the next draw still counts as opaque. `tools/blendtest.c`, scene `constants`: 25 of 170 pictures wrong, none on the phone's own driver.
+- **In games:** no game is known to be affected. It does not look like the flickering sky above.
+- **A fix exists** and passes the test (0 of 240 pictures wrong). It is not in v0.5.0, because it has not run in a game and through the gate. Planned for
+  the next version.
 
 ## Tessellated draws are slower than on the phone's own driver
 
@@ -53,7 +71,7 @@ What still needs fixing, most important first. State of v0.5.0-beta1, 2026-12-20
 
 ## Slower than the phone's own driver in a native 3D game
 
-- **Pixel work is the larger part.** Per frame with v0.5.0-beta1: 14.2 M pixel cycles against 10.5 M, 5.7 M vertex cycles against 4.0 M.
+- **Pixel work is the larger part.** Per frame with v0.5.0: 14.2 M pixel cycles against 10.5 M, 5.7 M vertex cycles against 4.0 M.
 - **Render passes that load old depth:** each costs one extra pixel thread per pixel, the phone's own driver none. 60 full screen passes: 9.1 ms against 7.5
   (scene 15 of `tools/pixeltest`). In the benchmark 25% of pixel threads look for hidden pixels, 8.5% on the phone's own driver, and patch 0071 hardly
   changed that. The game of [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1) has about 185 passes per frame. Next: find out how the phone's own driver loads depth.
@@ -84,11 +102,6 @@ What still needs fixing, most important first. State of v0.5.0-beta1, 2026-12-20
   about waits of the one before, and geometry memory that is used again too early (`tools/aheadtest.c`).
 - **Next:** find out whether the vertex stages read something too early or overwrite something too early. `PANVK_VERTEX_AHEAD=1` brings the early start
   and the flashes back.
-
-## Passes with few draws may be slower with Kraid
-
-- **Seen once**, with v0.4.2-beta1: with `PAN_USE_KRAID=all`, the rule of patch 0071 made passes with one draw take 26 to 46% longer in 4 of 5 rounds. A shorter
-  test before showed no difference. Apps run without Kraid. **Next:** measure again with the order swapped, before the next release.
 
 ## The GPU is lost with 8 MB of geometry memory and early vertex shading (parked)
 

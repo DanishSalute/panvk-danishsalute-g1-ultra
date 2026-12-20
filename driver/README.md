@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.4.1 (Mali-G1) |
-| File | `panvk_danishsalute_v0.4.1_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.4.1` |
+| In the app's driver list | PanVK DanishSalute v0.5.0 (Mali-G1) |
+| File | `panvk_danishsalute_v0.5.0_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.5.0` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -265,4 +265,5 @@ The stalls have not been measured in a game yet.
 | **v0.4.0** | none | the same driver as v0.4.0-beta1 under its release name |
 | v0.4.1-beta1 | patch 0070 | large tessellated draws, as god rays use them, are up to 8 times faster in our test. Passes the gate with and without Kraid, and the tessellation tests of the Khronos CTS without a failure (847 pass). Fallout 4 with god rays in the same place: 30.1 million GPU cycles per frame instead of 36.6 in v0.4.0-beta1 (29.3 without god rays), which is about a fifth more frames at the same GPU speed |
 | **v0.4.1** | none | the same driver as v0.4.1-beta1 under its release name |
-| v0.5.0-beta1 | patches 0071 and 0072 | vertex shaders with loops or branches no longer do their work twice. Winlator's GPU test: geometry 1326 to 1818 fps, balanced 1672 to 1984. A 3D game's benchmark: 59, 57, 57, 60 and 56 fps, about 5% less GPU work per frame than v0.3.0-beta2. Passes the gate without Kraid. Not yet run with Kraid |
+| v0.5.0-beta1 | patches 0071 and 0072 | vertex shaders with loops or branches no longer do their work twice. Winlator's GPU test: geometry 1326 to 1818 fps, balanced 1672 to 1984. A 3D game's benchmark: 59, 57, 57, 60 and 56 fps, about 5% less GPU work per frame than v0.3.0-beta2. Passes the gate with and without Kraid, and 1799 shader tests of the Khronos CTS without a failure, mostly vertex shaders with loops, branches and array access |
+| **v0.5.0** | none | the same driver as v0.5.0-beta1 under its release name |

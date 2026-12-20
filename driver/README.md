@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.3.1 (Mali-G1) |
-| File | `panvk_danishsalute_v0.3.1_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.3.1` |
+| In the app's driver list | PanVK DanishSalute v0.4.1 (Mali-G1) |
+| File | `panvk_danishsalute_v0.4.1_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.4.1` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -255,4 +255,6 @@ The stalls have not been measured in a game yet.
 | v0.3.1-beta4 | patches 0066, 0067 | BC3 to ASTC, switches for 0063. Passes the gate with and without Kraid. A DirectX 11 game looks right to the user. 37 fps median in the second run on a warm phone (thermal status 2), against 47 for beta2 earlier on a cooler phone: not yet known whether BC3 to ASTC or the heat costs the difference. 2.3 GB GPU memory on average |
 | **v0.3.1** | none | the same driver as v0.3.1-beta4 under its release name. A second DirectX 11 game plays in Winlator, and an emulated game runs without a lost GPU |
 | v0.4.0-beta1 | patches 0068 and 0069 | small tessellated draws are about 3 times faster. Passes the gate with and without Kraid, and the tessellation tests of the Khronos CTS ran without a failure with patch 0068 (847 pass, as with v0.3.1). Fallout 4 ran on it |
+| **v0.4.0** | none | the same driver as v0.4.0-beta1 under its release name |
 | v0.4.1-beta1 | patch 0070 | large tessellated draws, as god rays use them, are up to 8 times faster in our test. Passes the gate with and without Kraid, and the tessellation tests of the Khronos CTS without a failure (847 pass). Fallout 4 with god rays in the same place: 30.1 million GPU cycles per frame instead of 36.6 in v0.4.0-beta1 (29.3 without god rays), which is about a fifth more frames at the same GPU speed |
+| **v0.4.1** | none | the same driver as v0.4.1-beta1 under its release name |

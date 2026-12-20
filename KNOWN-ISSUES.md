@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.4.1-beta1, 2026-12-20. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.4.1, 2026-12-20. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Tessellated draws are slower than on the phone's own driver
@@ -8,7 +8,7 @@ What still needs fixing, most important first. State of v0.4.1-beta1, 2026-12-20
 - **Measured** with `tools/tesstest`, 300 draws per frame with one control point per patch. Patch 0068 made small draws
   about 3 times faster, patch 0070 large ones.
 
-| Per frame | v0.3.1 | v0.4.0-beta1 | v0.4.1-beta1 | Phone's own driver |
+| Per frame | v0.3.1 | v0.4.0 | v0.4.1 | Phone's own driver |
 |---|---|---|---|---|
 | 300 draws of 32 patches, level 1 | 17 ms | 3.7 ms | same | 2 ms |
 | the same, level 8 | 41 ms | 8 to 14 ms | same | 5 ms |
@@ -18,6 +18,8 @@ What still needs fixing, most important first. State of v0.4.1-beta1, 2026-12-20
 | 1 draw of 4096 patches, level 1 | - | 1.4 ms | 0.8 ms | 0.3 ms |
 | the same, every 400th patch at level 64 | - | 14.5 ms | 1.9 ms | 0.5 ms |
 
+- **In a game:** Fallout 4 with god rays, the same place: 8.1 M compute cycles per frame with v0.4.0, 3.0 M with v0.4.1, 2.0 M without god rays.
+- **Slower than before:** 9600 patches that all have level 32 take about 10% longer than with v0.4.0.
 - **What is left:** in small draws that run side by side, one thread still makes all triangles of a patch, and a batch ends at every barrier. Draws whose
   shaders write memory or that count statistics still use the old way. With high levels everywhere, drawing the triangles is the slow part, not making them.
 - **May explain** [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1), a game that uses such draws and ran at 7 to 9 fps with v0.3.0. Not

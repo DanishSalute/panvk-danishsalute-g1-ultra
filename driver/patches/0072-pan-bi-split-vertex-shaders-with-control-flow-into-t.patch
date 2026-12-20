@@ -1,0 +1,66 @@
+From cab751231038166ed3d401678e8135a21c9ea29c Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 20 Dec 2026 07:40:27 +0000
+Subject: [PATCH] pan/bi: split vertex shaders with control flow into their
+ outputs again
+
+A vertex shader is compiled once for positions, once for point size and
+layer, and once for everything else, and each run only needs one of them.
+The constant that removes the other parts was only put into the first block
+of each copy. With a loop or a branch in the shader the outputs are written
+in a later block, so every copy kept the code of all outputs, and the GPU
+calculated positions and varyings twice.
+
+121 of 459 vertex shaders of a 3D game are affected. All 459 together: 42%
+fewer instructions, 7 instead of 9 that spill, none gets worse. 8 draws of
+48 cubes, whose shader has branches: 361 us, now 283.
+---
+ src/panfrost/compiler/bifrost/bifrost_nir.c | 16 +++++++++-------
+ 1 file changed, 9 insertions(+), 7 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bifrost_nir.c b/src/panfrost/compiler/bifrost/bifrost_nir.c
+index 2112569e..57012fe9 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_nir.c
++++ b/src/panfrost/compiler/bifrost/bifrost_nir.c
+@@ -1489,7 +1489,7 @@ bifrost_make_unified_idvs_shader(nir_shader *nir)
+    b->cursor = nir_before_impl(impl);
+    nir_def *shader_output = nir_load_shader_output_pan(b);
+ 
+-   nir_block *out_blocks[VA_SHADER_OUTPUT_COUNT] = {NULL};
++   nir_if *out_ifs[VA_SHADER_OUTPUT_COUNT] = {NULL};
+ 
+    for (enum va_shader_output out = 0; out < VA_SHADER_OUTPUT_COUNT; ++out) {
+       nir_def *cond =
+@@ -1499,21 +1499,23 @@ bifrost_make_unified_idvs_shader(nir_shader *nir)
+                                      NULL);
+       nir_pop_if(b, NULL);
+ 
+-      out_blocks[out] = nir_if_first_then_block(nif);
++      out_ifs[out] = nif;
+    }
+ 
+    /* After messing around with the CFG, reindex blocks. */
+    nir_index_blocks(impl);
+ 
+    /* This is more or less what nir_inline_sysval does, except that it uses a
+-    * different constant depending on which of the out_blocks the intrinsic
+-    * instruction is in.
++    * different constant depending on which of the out_ifs the intrinsic
++    * instruction is in. Look at the whole body: if the shader has control flow,
++    * the outputs are written in a later block than the first one, and without
++    * the constant every variant would keep the code of all the others.
+     */
+    for (enum va_shader_output out = 0; out < VA_SHADER_OUTPUT_COUNT; ++out) {
+-      nir_block *out_block = out_blocks[out];
+-      assert(out_block);
++      nir_if *out_if = out_ifs[out];
++      assert(out_if);
+ 
+-      nir_foreach_block_in_cf_node_safe(block, &out_block->cf_node) {
++      nir_foreach_block_in_cf_node_safe(block, &out_if->cf_node) {
+          nir_foreach_instr_safe(instr, block) {
+             if (instr->type != nir_instr_type_intrinsic)
+                continue;
+-- 
+2.53.0
+

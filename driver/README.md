@@ -189,6 +189,13 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   the next piece, and up to 64 threads share a patch with a high level. 4096 patches with every 400th at level 64: 14.5 ms before, 1.9 now, the phone's
   own driver 0.5. Shaders that write memory and pipeline statistics keep the old way. A draw of 9600 patches that are all at level 32, 20 million
   triangles, is about 10% slower. `PANVK_TESS_CHUNK=0` turns it off. Tests: scenes 8 and 9 of `../tools/tesstest.c`, `BIG=1 ../tools/tessrandom`.
+- 0071: no search for hidden pixels in render passes with one or two small draws that can discard. The GPU ran such a pixel shader twice for nothing. 60 full
+  screen passes: 13.4 ms before, 10.3 now. The phone's own driver also leaves it out with one or two draws. Passes that load old depth and do not
+  discard keep it, they are faster with it. `PANVK_HSR_FEW_DRAWS=0` turns it off. No effect on shaders that Kraid compiled. Test: scenes 13 to 18 of
+  `../tools/pixeltest.c`. In a 3D game it hardly changed how much is searched.
+- 0072: vertex shaders with a loop or a branch did their work twice. Each shader runs once for positions and once for everything else, and the part that is
+  not needed was only removed from shaders without control flow. 121 of 459 vertex shaders of a 3D game are affected, all 459 together have 42% fewer
+  instructions. No switch. Test: `../tools/linktest.py`, half of its vertex shaders have a loop and a branch now. It checks the results, not the speed.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -258,3 +265,4 @@ The stalls have not been measured in a game yet.
 | **v0.4.0** | none | the same driver as v0.4.0-beta1 under its release name |
 | v0.4.1-beta1 | patch 0070 | large tessellated draws, as god rays use them, are up to 8 times faster in our test. Passes the gate with and without Kraid, and the tessellation tests of the Khronos CTS without a failure (847 pass). Fallout 4 with god rays in the same place: 30.1 million GPU cycles per frame instead of 36.6 in v0.4.0-beta1 (29.3 without god rays), which is about a fifth more frames at the same GPU speed |
 | **v0.4.1** | none | the same driver as v0.4.1-beta1 under its release name |
+| v0.5.0-beta1 | patches 0071 and 0072 | vertex shaders with loops or branches no longer do their work twice. Winlator's GPU test: geometry 1326 to 1818 fps, balanced 1672 to 1984. A 3D game's benchmark: 59, 57, 57, 60 and 56 fps, about 5% less GPU work per frame than v0.3.0-beta2. Passes the gate without Kraid. Not yet run with Kraid |

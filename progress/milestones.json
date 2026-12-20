@@ -1,5 +1,5 @@
 {
-  "version": "v0.4.1",
+  "version": "v0.5.0-beta1",
   "milestones": [
     {"id": "M1", "name": "Build our own driver", "goal": "Anyone can build the driver from source and undo any change.", "items": [
       {"t": "Builds from source with one command", "s": "done", "proof": "driver/all.sh"},
@@ -23,13 +23,13 @@
       {"t": "Full benchmark run on our own build, as the new baseline", "s": "done", "proof": "v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame"},
       {"t": "Queues wait for each other on the GPU, without the CPU (6 interrupts per frame, 331 on g1fix2, stock 13)", "s": "done", "proof": "v0.1.0-dev25, measured in a 3D game"},
       {"t": "At most 15 cache flushes per frame (15, 104 on g1fix2, stock 9)", "s": "done", "proof": "v0.1.0-dev25, measured in a 3D game"},
-      {"t": "No queue has work for under 8% of GPU time (20%, stock 8%)", "s": "todo", "proof": ""}
+      {"t": "No queue has work for under 8% of GPU time (16% with v0.5.0-beta1, was 20%, stock 8%)", "s": "todo", "proof": ""}
     ]},
     {"id": "M5", "name": "Speed up the vertex stage", "goal": "Vertex work costs no more than on the stock driver.", "items": [
-      {"t": "Find why the tiler waits for vertex positions (10.5 M cycles per frame, stock 2.7 M)", "s": "todo", "proof": ""},
-      {"t": "Vertex stage under 6 M cycles per frame (7.0 M with v0.1.0-dev11, was 15.2 M on g1fix2, stock 4.0 M)", "s": "doing", "proof": ""},
+      {"t": "Find why the tiler waits for vertex positions (4.1 M cycles per frame with v0.5.0-beta1, was 10.5 M, stock 2.7 M)", "s": "todo", "proof": ""},
+      {"t": "Vertex stage under 6 M cycles per frame (was 15.2 M on g1fix2, stock 4.0 M)", "s": "done", "proof": "v0.5.0-beta1: 5.7 M in a 3D game's benchmark, one run"},
       {"t": "Deferred vertex shading works", "s": "done", "proof": "patch 0027, tools/drawtest.c: 10.6 ms down to 5.1 ms"},
-      {"t": "Deferred vertex shading covers 90% of triangles (0%, stock 96%)", "s": "todo", "proof": ""},
+      {"t": "Deferred vertex shading covers 90% of triangles (84% with v0.5.0-beta1, stock 96%)", "s": "doing", "proof": ""},
       {"t": "300 small tessellated draws in at most 10 ms (8 to 14 ms with v0.4.0-beta1, was 41 ms, stock 5 ms)", "s": "doing", "proof": ""},
       {"t": "Vertex stage at 4 M cycles per frame", "s": "todo", "proof": ""}
     ]},
@@ -38,14 +38,14 @@
       {"t": "The tiler recovers when its memory runs out, instead of crashing the GPU", "s": "doing", "proof": ""},
       {"t": "Destroyed textures and buffers give their memory back", "s": "done", "proof": "patch 0048, tools/leaktest.c"},
       {"t": "Screen images are compressed, without artifacts", "s": "done", "proof": "patch 0003, tools/imagetest.c"},
-      {"t": "At most 330 MB moved per frame in the benchmark game (427 MB, stock 326 MB)", "s": "todo", "proof": ""}
+      {"t": "At most 330 MB moved per frame in the benchmark game (392 MB with v0.5.0-beta1, was 427 MB, stock 326 MB)", "s": "todo", "proof": ""}
     ]},
     {"id": "M7", "name": "Speed up pixels and shaders", "goal": "Pixel work costs no more than on the stock driver.", "items": [
       {"t": "Kraid's effect on speed measured", "s": "todo", "proof": ""},
       {"t": "Kraid compiles every shader by default", "s": "todo", "proof": ""},
-      {"t": "At most 29 M arithmetic instructions per frame (46 M, stock 24 M)", "s": "todo", "proof": ""},
+      {"t": "At most 29 M arithmetic instructions per frame (41 M with v0.5.0-beta1, was 46 M, stock 24 M)", "s": "todo", "proof": ""},
       {"t": "Hidden pixels are skipped before shading, with correct pictures", "s": "done", "proof": "patches 0049 to 0051, tools/depthtest.c: 22 ms down to 4 to 6 ms"},
-      {"t": "Pixel stage under 11 M cycles per frame (16.3 M, stock 10.5 M)", "s": "todo", "proof": ""}
+      {"t": "Pixel stage under 11 M cycles per frame (14.2 M with v0.5.0-beta1, was 16.3 M, stock 10.5 M)", "s": "todo", "proof": ""}
     ]},
     {"id": "M8", "name": "Cut the CPU cost", "goal": "The driver leaves the processor to the game. It matters most for PC games.", "items": [
       {"t": "CPU time per draw measured, against stock", "s": "done", "proof": "tools/recordtest.c"},
@@ -53,7 +53,7 @@
       {"t": "No shader stutter on the second run of a game", "s": "todo", "proof": ""}
     ]},
     {"id": "M9", "name": "Smooth frames", "goal": "The benchmark game holds 60 fps, and the slow frames are hard to notice.", "items": [
-      {"t": "60 fps in the benchmark game", "s": "todo", "proof": ""},
+      {"t": "60 fps in the benchmark game (56 to 60 with v0.5.0-beta1, one run)", "s": "todo", "proof": ""},
       {"t": "Slowest 1% of frames under 22 ms, as on stock (34 to 38 ms)", "s": "todo", "proof": ""},
       {"t": "Slowest 1% of frames under 16.7 ms", "s": "todo", "proof": ""}
     ]},

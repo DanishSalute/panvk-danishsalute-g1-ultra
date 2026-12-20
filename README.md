@@ -20,7 +20,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**48% overall** with v0.4.1. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**50% overall** with v0.5.0-beta1. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -28,7 +28,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 | **M2** Run a game cleanly | `█████░░░░░` 57% | 4 of 7 | No artifacts on screen |
 | **M3** Pass the driver tests | `█████████░` 95% | 113 of 118 | 5 checks left |
 | **M4** Keep the GPU busy | `████████░░` 80% | 4 of 5 | No queue has work for under 8% of GPU time |
-| **M5** Speed up the vertex stage | `█░░░░░░░░░` 16% | 1 of 6 | Vertex stage under 6 M cycles per frame |
+| **M5** Speed up the vertex stage | `███░░░░░░░` 33% | 2 of 6 | Deferred vertex shading covers 90% of triangles |
 | **M6** Use less memory | `██████░░░░` 60% | 3 of 5 | The tiler recovers when its memory runs out, instead of crashing the GPU |
 | **M7** Speed up pixels and shaders | `██░░░░░░░░` 20% | 1 of 5 | Kraid's effect on speed measured |
 | **M8** Cut the CPU cost | `███░░░░░░░` 33% | 1 of 3 | CPU time per draw no higher than stock |
@@ -46,7 +46,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.4.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.4.1) | 2026-12-20 | God rays cost far less in Fallout 4: the GPU starts 15 compute jobs per frame instead of 60 and needs 62% less time for them, which is about 20% more fps at the same GPU speed | Newest version. Fallout 4 looks right. Other games with a lot of tessellation are not tested yet |
+| [v0.5.0-beta1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.5.0-beta1) | 2026-12-20 | Many vertex shaders no longer do their work twice. Winlator's GPU test: geometry up 37%, balanced up 19%. A 3D game's benchmark runs at 56 to 60 fps, with about 5% less GPU work per frame than v0.3.0-beta2. Some full screen effects cost less | Beta, for testing. v0.4.1 is the newest release. One 3D game looks right, Windows games are not tested yet |
+| [v0.4.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.4.1) | 2026-12-20 | God rays cost far less in Fallout 4: the GPU starts 15 compute jobs per frame instead of 60 and needs 62% less time for them, which is about 20% more fps at the same GPU speed | Newest release. Fallout 4 looks right. Other games with a lot of tessellation are not tested yet |
 | [v0.4.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.4.0) | 2026-12-20 | Many small tessellated objects are drawn about 3 times faster in our test. The driver no longer gives up after 10 seconds while the GPU is still making progress | Use v0.4.1, which also speeds up large tessellated draws |
 | [v0.3.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.3.1) | 2026-12-20 | Better texture colours in PC games: the two most common kinds of PC textures (BC1 and BC3) keep their colours almost exactly | Use v0.4.1, it is faster in games with tessellation. Fallout 4 and Outlast 2 play. Smooth transparency is a little less exact than in v0.3.0 |
 | [v0.3.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.3.0) | 2026-12-14 | DirectX 11 games run: Outlast 2 at 44 to 60 fps, 10 on the phone's own driver. No more flashes of pure colour in emulated games, and games with pipeline libraries skip hidden pixels again | Use v0.3.1 for better texture colours. Three Windows games, an emulated game and an Android game look right |

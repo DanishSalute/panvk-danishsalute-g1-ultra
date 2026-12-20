@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 862" width="860" height="862" role="img" aria-labelledby="t d" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
-<title id="t">Driver progress: 48% overall</title><desc id="d">Build our own driver 100%; Run a game cleanly 57%; Pass the driver tests 95%; Keep the GPU busy 80%; Speed up the vertex stage 16%; Use less memory 60%; Speed up pixels and shaders 20%; Cut the CPU cost 33%; Smooth frames 0%; Run cool 0%; Run PC games 80%; Release it for others 40%</desc>
+<title id="t">Driver progress: 50% overall</title><desc id="d">Build our own driver 100%; Run a game cleanly 57%; Pass the driver tests 95%; Keep the GPU busy 80%; Speed up the vertex stage 33%; Use less memory 60%; Speed up pixels and shaders 20%; Cut the CPU cost 33%; Smooth frames 0%; Run cool 0%; Run PC games 80%; Release it for others 40%</desc>
 <rect width="860" height="862" rx="8" fill="#ffffff"/>
-<text x="24" y="70" font-size="48" font-weight="600" fill="#191919">48%</text>
-<text x="142" y="48" font-size="16" font-weight="600" fill="#191919">PanVK DanishSalute v0.4.1</text>
+<text x="24" y="70" font-size="48" font-weight="600" fill="#191919">50%</text>
+<text x="142" y="48" font-size="16" font-weight="600" fill="#191919">PanVK DanishSalute v0.5.0-beta1</text>
 <text x="142" y="70" font-size="13" fill="#666666">Average of all milestones. Counts finished goals, not time left.</text>
 <line x1="24" y1="98" x2="836" y2="98" stroke="#e4e4e4"/>
 <text x="24" y="132" font-size="14" font-weight="600" fill="#191919">M1  Build our own driver</text>
@@ -30,11 +30,11 @@
 <text x="608" y="339" font-size="16" font-weight="600" fill="#191919">80%</text>
 <text x="666" y="339" font-size="13" fill="#666666">4 of 5 goals</text>
 <text x="24" y="380" font-size="14" font-weight="600" fill="#191919">M5  Speed up the vertex stage</text>
-<text x="584" y="380" font-size="12" text-anchor="end" fill="#666666">Next: Vertex stage under 6 M cycles per frame</text>
+<text x="584" y="380" font-size="12" text-anchor="end" fill="#666666">Next: Deferred vertex shading covers 90% of triangles</text>
 <rect x="24" y="390" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="390" width="89.6" height="12" rx="4" fill="#257de0"><title>Speed up the vertex stage: 1 of 6</title></rect>
-<text x="608" y="401" font-size="16" font-weight="600" fill="#191919">16%</text>
-<text x="666" y="401" font-size="13" fill="#666666">1 of 6 goals</text>
+<rect x="24" y="390" width="184.8" height="12" rx="4" fill="#257de0"><title>Speed up the vertex stage: 2 of 6</title></rect>
+<text x="608" y="401" font-size="16" font-weight="600" fill="#191919">33%</text>
+<text x="666" y="401" font-size="13" fill="#666666">2 of 6 goals</text>
 <text x="24" y="442" font-size="14" font-weight="600" fill="#191919">M6  Use less memory</text>
 <text x="584" y="442" font-size="12" text-anchor="end" fill="#666666">Next: The tiler recovers when its memory runs out, instead of crashing the GPU</text>
 <rect x="24" y="452" width="560" height="12" rx="4" fill="#cce3fd"/>

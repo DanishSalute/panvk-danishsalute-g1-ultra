@@ -7,7 +7,7 @@
   <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
 </picture>
 
-**48% overall** for v0.4.1: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**50% overall** for v0.5.0-beta1: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
 
 | Milestone | Progress | Done when |
 |---|---|---|
@@ -15,7 +15,7 @@
 | M2 Run a game cleanly | 57% (4 of 7) | A 3D game starts, looks right, and keeps running. |
 | M3 Pass the driver tests | 95% (113 of 118) | Every vktest check the GPU supports passes. |
 | M4 Keep the GPU busy | 80% (4 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
-| M5 Speed up the vertex stage | 16% (1 of 6) | Vertex work costs no more than on the stock driver. |
+| M5 Speed up the vertex stage | 33% (2 of 6) | Vertex work costs no more than on the stock driver. |
 | M6 Use less memory | 60% (3 of 5) | Games fit in memory, and each frame moves no more data than on the stock driver. |
 | M7 Speed up pixels and shaders | 20% (1 of 5) | Pixel work costs no more than on the stock driver. |
 | M8 Cut the CPU cost | 33% (1 of 3) | The driver leaves the processor to the game. It matters most for PC games. |
@@ -74,18 +74,18 @@ The GPU always has work while a frame is drawn, as on the stock driver.
 | Full benchmark run on our own build, as the new baseline | Done | v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame |
 | Queues wait for each other on the GPU, without the CPU (6 interrupts per frame, 331 on g1fix2, stock 13) | Done | v0.1.0-dev25, measured in a 3D game |
 | At most 15 cache flushes per frame (15, 104 on g1fix2, stock 9) | Done | v0.1.0-dev25, measured in a 3D game |
-| No queue has work for under 8% of GPU time (20%, stock 8%) | To do |  |
+| No queue has work for under 8% of GPU time (16% with v0.5.0-beta1, was 20%, stock 8%) | To do |  |
 
-## M5 Speed up the vertex stage: 16%
+## M5 Speed up the vertex stage: 33%
 
 Vertex work costs no more than on the stock driver.
 
 | Goal | Status | Proof |
 |---|---|---|
-| Find why the tiler waits for vertex positions (10.5 M cycles per frame, stock 2.7 M) | To do |  |
-| Vertex stage under 6 M cycles per frame (7.0 M with v0.1.0-dev11, was 15.2 M on g1fix2, stock 4.0 M) | In progress |  |
+| Find why the tiler waits for vertex positions (4.1 M cycles per frame with v0.5.0-beta1, was 10.5 M, stock 2.7 M) | To do |  |
+| Vertex stage under 6 M cycles per frame (was 15.2 M on g1fix2, stock 4.0 M) | Done | v0.5.0-beta1: 5.7 M in a 3D game's benchmark, one run |
 | Deferred vertex shading works | Done | patch 0027, tools/drawtest.c: 10.6 ms down to 5.1 ms |
-| Deferred vertex shading covers 90% of triangles (0%, stock 96%) | To do |  |
+| Deferred vertex shading covers 90% of triangles (84% with v0.5.0-beta1, stock 96%) | In progress |  |
 | 300 small tessellated draws in at most 10 ms (8 to 14 ms with v0.4.0-beta1, was 41 ms, stock 5 ms) | In progress |  |
 | Vertex stage at 4 M cycles per frame | To do |  |
 
@@ -99,7 +99,7 @@ Games fit in memory, and each frame moves no more data than on the stock driver.
 | The tiler recovers when its memory runs out, instead of crashing the GPU | In progress |  |
 | Destroyed textures and buffers give their memory back | Done | patch 0048, tools/leaktest.c |
 | Screen images are compressed, without artifacts | Done | patch 0003, tools/imagetest.c |
-| At most 330 MB moved per frame in the benchmark game (427 MB, stock 326 MB) | To do |  |
+| At most 330 MB moved per frame in the benchmark game (392 MB with v0.5.0-beta1, was 427 MB, stock 326 MB) | To do |  |
 
 ## M7 Speed up pixels and shaders: 20%
 
@@ -109,9 +109,9 @@ Pixel work costs no more than on the stock driver.
 |---|---|---|
 | Kraid's effect on speed measured | To do |  |
 | Kraid compiles every shader by default | To do |  |
-| At most 29 M arithmetic instructions per frame (46 M, stock 24 M) | To do |  |
+| At most 29 M arithmetic instructions per frame (41 M with v0.5.0-beta1, was 46 M, stock 24 M) | To do |  |
 | Hidden pixels are skipped before shading, with correct pictures | Done | patches 0049 to 0051, tools/depthtest.c: 22 ms down to 4 to 6 ms |
-| Pixel stage under 11 M cycles per frame (16.3 M, stock 10.5 M) | To do |  |
+| Pixel stage under 11 M cycles per frame (14.2 M with v0.5.0-beta1, was 16.3 M, stock 10.5 M) | To do |  |
 
 ## M8 Cut the CPU cost: 33%
 
@@ -129,7 +129,7 @@ The benchmark game holds 60 fps, and the slow frames are hard to notice.
 
 | Goal | Status | Proof |
 |---|---|---|
-| 60 fps in the benchmark game | To do |  |
+| 60 fps in the benchmark game (56 to 60 with v0.5.0-beta1, one run) | To do |  |
 | Slowest 1% of frames under 22 ms, as on stock (34 to 38 ms) | To do |  |
 | Slowest 1% of frames under 16.7 ms | To do |  |
 

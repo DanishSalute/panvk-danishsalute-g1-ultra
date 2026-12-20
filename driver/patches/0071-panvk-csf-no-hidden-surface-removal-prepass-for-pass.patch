@@ -1,0 +1,161 @@
+From a1b92af9fc10bc28075c53a47f2dd6b8d68e5784 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 20 Dec 2026 05:45:50 +0000
+Subject: [PATCH] panvk/csf: no hidden surface removal prepass for passes with
+ few draws
+
+A shader that can discard runs one more time per pixel in the prepass. In a
+pass with one or two full screen draws there is next to nothing to hide. 60
+such passes: 13.4 ms, now 10.3 ms. With old depth loaded 16.6 ms, now
+13.8 ms. The proprietary driver also leaves the prepass out with one or two
+draws and uses it with four.
+
+The rule needs at most 2 draws with 12 vertices together, and at least one
+draw that can discard. Indirect draws, tessellation, geometry shaders,
+secondary command buffers and resumed passes keep the prepass.
+
+PANVK_HSR_FEW_DRAWS=0 turns it off.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 77 +++++++++++++++++++++
+ src/panfrost/vulkan/panvk_cmd_draw.h        |  5 ++
+ 2 files changed, 82 insertions(+)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 660cb68f..766cbd19 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -703,6 +703,21 @@ use_hsr_prepass(void)
+    return PAN_ARCH >= 13 && v;
+ }
+ 
++/* PANVK_HSR_FEW_DRAWS=0: keep the prepass on in passes with few draws. */
++static bool
++use_hsr_few_draws_rule(void)
++{
++   static int on = -1;
++   int v = p_atomic_read(&on);
++
++   if (v < 0) {
++      v = debug_get_bool_option("PANVK_HSR_FEW_DRAWS", true);
++      p_atomic_set(&on, v);
++   }
++
++   return v;
++}
++
+ static VkResult
+ prepare_fs_desc(struct panvk_cmd_buffer *cmdbuf)
+ {
+@@ -1321,6 +1336,30 @@ track_drawn_area(struct panvk_cmd_buffer *cmdbuf,
+    }
+ }
+ 
++/* Counts what skip_hsr_prepass() needs to know about a pass. */
++static void
++track_hsr_use(struct panvk_cmd_buffer *cmdbuf,
++              const struct panvk_draw_info *draw)
++{
++   struct panvk_rendering_state *render = &cmdbuf->state.gfx.render;
++   const struct panvk_shader_variant *fs =
++      panvk_shader_only_variant(cmdbuf->state.gfx.fs.shader);
++   uint64_t vertices = (uint64_t)draw->vertex.count * draw->instance.count;
++
++   /* Tessellation and geometry shaders make more triangles, and the size of
++    * an indirect draw is not known. */
++   if (draw->indirect.buffer_dev_addr || draw->gpu_prerast_generated ||
++       draw->prim == MESA_PRIM_PATCHES || cmdbuf->state.gfx.gs.shader)
++      vertices = UINT32_MAX;
++
++   render->drawn.draws++;
++   render->drawn.vertices =
++      MIN2(render->drawn.vertices + vertices, (uint64_t)UINT32_MAX);
++   render->drawn.discards |=
++      cmdbuf->vk.dynamic_graphics_state.ms.alpha_to_coverage_enable ||
++      (fs && (fs->info.fs.can_discard || fs->info.fs.writes_coverage));
++}
++
+ /* PANVK_DRAWN_XY=0 / PANVK_DRAWN_LAYERS=0: a pass without attachments covers
+  * the whole framebuffer area / every layer again (patch 0063 limits both). */
+ static bool
+@@ -6761,6 +6800,7 @@ panvk_cmd_draw_inner(struct panvk_cmd_buffer *cmdbuf,
+       return;
+ 
+    track_drawn_area(cmdbuf, vs);
++   track_hsr_use(cmdbuf, &draw);
+ 
+    /* Count once per API draw, before gpu_prerast splits or lowers it. */
+    if (!draw.gpu_prerast_generated && !draw.pstats_counted) {
+@@ -7318,6 +7358,9 @@ panvk_per_arch(CmdBeginRendering)(VkCommandBuffer commandBuffer,
+    memset(&state->render.drawn, 0, sizeof(state->render.drawn));
+    state->render.drawn.min_x = state->render.drawn.min_y = UINT32_MAX;
+    /* A resumed pass may have draws in another command buffer. */
++   if (resuming)
++      state->render.drawn.vertices = UINT32_MAX;
++   /* A resumed pass may have draws in another command buffer. */
+    state->render.rts_written = resuming ? BITFIELD_MASK(MAX_RTS) : 0;
+    state->render.rts_current = state->render.rts_written;
+ 
+@@ -8023,10 +8066,44 @@ drop_stale_alias_stores(struct panvk_cmd_buffer *cmdbuf)
+ #endif
+ }
+ 
++/* The hidden surface removal prepass runs a shader that can discard one more
++ * time for every pixel. With one or two full screen draws in a pass there is
++ * next to nothing to hide, and the prepass costs more than it saves. Passes
++ * without discards keep it, because loading old depth is faster with it.
++ * How much is drawn is only known here, when the descriptors already exist.
++ * The descriptors for incremental rendering stay as they are: a pass with so
++ * few triangles does not run out of tiler memory. */
++static void
++skip_hsr_prepass(struct panvk_cmd_buffer *cmdbuf)
++{
++#if PAN_ARCH >= 14
++   struct panvk_rendering_state *render = &cmdbuf->state.gfx.render;
++
++   if (inherits_render_ctx(cmdbuf) || !render->fbds.cpu ||
++       render->drawn.unknown || !render->drawn.discards ||
++       render->drawn.draws > 2 || render->drawn.vertices > 12 ||
++       !use_hsr_few_draws_rule())
++      return;
++
++   struct mali_fragment_flags_0_packed off;
++   pan_pack(&off, FRAGMENT_FLAGS_0, cfg)
++      cfg.hsr_prepass_enable = true;
++
++   const uint32_t fbd_sz = calc_fbd_size(cmdbuf);
++   for (uint32_t l = 0; l < calc_enabled_layer_count(cmdbuf); l++) {
++      struct panvk_fb_layer_state *fbd =
++         (void *)((uint8_t *)render->fbds.cpu + l * fbd_sz);
++
++      fbd->flags0.opaque[0] &= ~off.opaque[0];
++   }
++#endif
++}
++
+ static VkResult
+ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+ {
+    drop_stale_alias_stores(cmdbuf);
++   skip_hsr_prepass(cmdbuf);
+ 
+    struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+    const struct cs_tracing_ctx *tracing_ctx =
+diff --git a/src/panfrost/vulkan/panvk_cmd_draw.h b/src/panfrost/vulkan/panvk_cmd_draw.h
+index d0d460d5..b84340dc 100644
+--- a/src/panfrost/vulkan/panvk_cmd_draw.h
++++ b/src/panfrost/vulkan/panvk_cmd_draw.h
+@@ -117,6 +117,11 @@ struct panvk_rendering_state {
+       bool layered;
+       /* Draws of a secondary command buffer are not tracked */
+       bool unknown;
++
++      /* For skip_hsr_prepass(). Vertices stop counting at UINT32_MAX, which
++       * also stands for draws whose size only the GPU knows. */
++      uint32_t draws, vertices;
++      bool discards;
+    } drawn;
+ 
+    /* When a secondary command buffer has to flush draws, it disturbs the
+-- 
+2.53.0
+

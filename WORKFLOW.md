@@ -8,7 +8,8 @@
 2. **Reproduce it in a small test first.** The test runs from a command line in seconds. Always run it on a driver that works too, so a broken test shows up.
 3. **Measure before guessing.** After two wrong guesses, stop and collect data: counters (`tools/gpucount`), logs, or a comparison with the stock driver.
 4. **One change, one patch, one commit.** To undo it, revert the commit and build again.
-5. **The gate decides, not us.** Nobody opens a game with a driver that has not passed `driver/check.sh`.
+5. **First make it work, then the gate.** A patch has to show its effect in the small test and in a game. Only then it goes through `driver/check.sh`. Nothing is committed or released
+   as a version without passing it.
 6. **Done needs proof.** A goal is finished when a test, a tag or a recorded result shows it.
 
 ## Branches
@@ -23,9 +24,9 @@
 | 1. Pick | Take the goal, mark it `doing` in `progress/milestones.json` | one clear target |
 | 2. Reproduce | Write or extend a test in `tools/` | it fails on ours, passes on a good driver |
 | 3. Fix | Add one patch in `driver/patches/` with `driver/edit.sh` | the test passes |
-| 4. Check | `driver/check.sh kraid 0.3.0` | PASS, or back to step 3 |
-| 5. Save | Commit the patch, commit the test, tag the build, push | can be undone |
-| 6. Try it | Run the benchmark game, record the result | real numbers |
+| 4. Try it | `QUICK=1 driver/check.sh kraid 0.3.0-beta1`, then run the game and record the result | real numbers and a right picture, or back to step 3 |
+| 5. Check | `SWITCH=PAN_USE_KRAID=none driver/check.sh kraid 0.3.0-beta1`, once | PASS, or back to step 3 |
+| 6. Save | Commit the patch, commit the test, tag the build, push | can be undone |
 | 7. Update | Mark the goal `done` with its proof, add the version to the top of `progress/updates.json`, run `python progress/build.py`, commit | the chart and the front page move |
 
 ## The gate
@@ -39,8 +40,12 @@
 
 Known gap: the gate does not catch stalls that only show up in a real game.
 
-It takes about 2 minutes and shows nothing on the phone's screen.
-Set `NDK` to your Android NDK folder first. `SWITCH=PAN_USE_KRAID=all` tests with the new shader compiler.
+It runs once for each finished patch, after the game, the way games run the driver (`SWITCH=PAN_USE_KRAID=none`). The run with the new shader compiler
+(`SWITCH=PAN_USE_KRAID=all`) is only needed before a release, or when a patch changes the shader compiler. `QUICK=1` only runs the first
+checks, so that a patch does not go into a game with a broken screen or picture. It is not a pass.
+
+It takes about 10 minutes and shows nothing on the phone's screen.
+Set `NDK` to your Android NDK folder first.
 
 ## Before a release
 
@@ -51,10 +56,11 @@ Every time, when the work is finished and before anything is published:
    lesson that is still useful, move it to the patch notes in [driver/README.md](driver/README.md). Never remove an open problem to make the list
    shorter. Add problems that were found and not written down yet.
 2. **Do the same** with "Known problems" in [README.md](README.md), and update the version and date at the top of KNOWN-ISSUES.md.
-3. **Same library.** A release is the last beta under its release name, with the library that passed the gate in both modes and ran in a game. Compare the
+3. **Run the gate with Kraid** (`SWITCH=PAN_USE_KRAID=all`), if this library has not passed it yet. Never at the same time as another phone test.
+4. **Same library.** A release is the last beta under its release name, with the library that passed the gate in both modes and ran in a game. Compare the
    checksums. Anything else goes through the gate again.
-4. **Update** the version in `progress/milestones.json`, `progress/updates.json` and the README files, and run `python progress/build.py`.
-5. **Commit, tag, push, publish.** Now `main` moves to the tagged commit. The notes say what changed, what was tested and what is still wrong. Then download the published package and compare its
+5. **Update** the version in `progress/milestones.json`, `progress/updates.json` and the README files, and run `python progress/build.py`.
+6. **Commit, tag, push, publish.** Now `main` moves to the tagged commit. The notes say what changed, what was tested and what is still wrong. Then download the published package and compare its
    checksum.
 
 ## Versions

@@ -142,7 +142,7 @@ Measured with small shaders on 2026-12-14, useful for the next compiler changes:
 
 ## Rules that saved time
 
-- Change the driver with `driver/edit.sh`, one patch per change. Check with `driver/check.sh`, once with `SWITCH=PAN_USE_KRAID=none`, which is how
-  apps run it, and once with `=all`.
+- Change the driver with `driver/edit.sh`, one patch per change. Once it works in a game, check with `driver/check.sh` and `SWITCH=PAN_USE_KRAID=none`, which is how
+  apps run it. `=all` is only needed before a release or after a change to the shader compiler.
 - Run a check several times before trusting one pass or one fail. Three "fixed" results here were luck.
 - Write a test that fails first, then fix.

@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.4.1, 2026-12-20. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.5.0-beta1, 2026-12-20. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Tessellated draws are slower than on the phone's own driver
@@ -53,7 +53,10 @@ What still needs fixing, most important first. State of v0.4.1, 2026-12-20. Solv
 
 ## Slower than the phone's own driver in a native 3D game
 
-- **Pixel work is the larger part.** Per frame with v0.2.0: 14.9 M pixel cycles against 10.5 M, 5.9 M vertex cycles against 3.9 M.
+- **Pixel work is the larger part.** Per frame with v0.5.0-beta1: 14.2 M pixel cycles against 10.5 M, 5.7 M vertex cycles against 4.0 M.
+- **Render passes that load old depth:** each costs one extra pixel thread per pixel, the phone's own driver none. 60 full screen passes: 9.1 ms against 7.5
+  (scene 15 of `tools/pixeltest`). In the benchmark 25% of pixel threads look for hidden pixels, 8.5% on the phone's own driver, and patch 0071 hardly
+  changed that. The game of [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1) has about 185 passes per frame. Next: find out how the phone's own driver loads depth.
 - **Reading constants** in pixel shaders is the slowest part in `tools/pixeltest`: 9.1 ms against 2.1 ms with v0.1.0-dev19. Arithmetic takes about 7.5 ms
   against 6.8, textures and render passes are level.
 - **Hidden pixels** still get shaded in three cases where the phone's own driver skips them: shaders that write depth (22 ms against 5 in
@@ -81,6 +84,11 @@ What still needs fixing, most important first. State of v0.4.1, 2026-12-20. Solv
   about waits of the one before, and geometry memory that is used again too early (`tools/aheadtest.c`).
 - **Next:** find out whether the vertex stages read something too early or overwrite something too early. `PANVK_VERTEX_AHEAD=1` brings the early start
   and the flashes back.
+
+## Passes with few draws may be slower with Kraid
+
+- **Seen once**, with v0.4.2-beta1: with `PAN_USE_KRAID=all`, the rule of patch 0071 made passes with one draw take 26 to 46% longer in 4 of 5 rounds. A shorter
+  test before showed no difference. Apps run without Kraid. **Next:** measure again with the order swapped, before the next release.
 
 ## The GPU is lost with 8 MB of geometry memory and early vertex shading (parked)
 

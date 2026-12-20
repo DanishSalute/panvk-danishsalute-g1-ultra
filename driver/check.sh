@@ -1,20 +1,23 @@
 #!/bin/bash
-# The gate every driver goes through before anyone opens a game with it. Takes about 2 minutes, needs the phone on USB
+# The gate a driver goes through after it has shown in a game that it works, and before it is committed. Takes about 10 minutes, needs the phone on USB
 # and the vktest app installed. Opens nothing on the phone's screen.
 # usage: driver/check.sh <variant> <version, for example 0.1.0-dev4>
 # Builds, packs, tests exactly what is inside the package, and compares with progress/vktest.txt.
 # Passes only if the screen tests pass and no vktest check that passed before fails now.
-# Run it twice, with SWITCH=PAN_USE_KRAID=none, which is how apps run the driver, and with SWITCH=PAN_USE_KRAID=all.
+# Run it with SWITCH=PAN_USE_KRAID=none, which is how apps run the driver. With SWITCH=PAN_USE_KRAID=all only before a release, or when a patch
+# changes the shader compiler.
+# QUICK=1 stops after the first checks (screen, picture, memory) and copies the package to the phone, to try a patch in a game. That is not a pass.
 # On a pass it updates progress/vktest.txt and copies the package to the phone's Downloads.
 set -uo pipefail
 export MSYS_NO_PATHCONV=1; cd "$(dirname "$0")/.." || exit 1
-V=$1; VER=$2; T=/data/local/tmp/vkt; R=$(pwd -W 2>/dev/null || pwd); O="$R/driver/out"; NDK=${NDK:?set NDK to your Android NDK folder}; SWITCH=${SWITCH:-A=1}
+V=$1; VER=$2; T=/data/local/tmp/vkt; R=$(pwd -W 2>/dev/null || pwd); O="$R/driver/out"; NDK=${NDK:?set NDK to your Android NDK folder}; SWITCH=${SWITCH:-A=1}; [ -n "${QUICK:-}" ] && NOCOOL=1
+deliver() { local F=/storage/emulated/0/Download/$(basename "$Z"); adb push "$Z" "$F" > /dev/null && adb shell "content call --uri content://media --method scan_file --arg '$F'" > /dev/null; }
 fail() { echo "STOP: $1"; exit 1; }
 bash driver/all.sh "$V" | grep -E 'exit|applied|ours|error' ; [ "${PIPESTATUS[0]}" = 0 ] || fail "the build failed, see driver/out/build-$V.log"
 python driver/package.py "$V" "$VER" "$NDK" || fail "packing failed"
 Z="$O/panvk_danishsalute_v${VER}_mali-g1.adpkg.zip"; rm -rf "$O/check"; mkdir -p "$O/check"; unzip -q "$Z" -d "$O/check" || fail "cannot open the package"
 C=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/clang* | grep -E '/clang(\.exe)?$' | head -1)
-for t in anbtest imagetest swaptest drawtest scratchtest displaytest aliastest usagetest miptest memtest submittest regtest synctest linktest leaktest depthtest resubmittest cliptest biastest aheadtest emptytest tesstest tessrandom; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -lm -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
+for t in anbtest imagetest swaptest drawtest scratchtest displaytest aliastest usagetest miptest memtest submittest regtest synctest linktest leaktest depthtest resubmittest cliptest biastest aheadtest emptytest tesstest tessrandom pixeltest; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -lm -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
 adb shell "rm -rf $T/check; mkdir -p $T/check"; adb push "$O/check/libvulkan_g1real.so" "$O/check/libvulkan_panfrost.so" "$R/tools/vksuite.sh" $T/check/ > /dev/null || fail "is the phone connected?"
 adb shell "setprop debug.g1.mask ''; setprop debug.g1.env ''; chmod 755 $T/anbtest $T/imagetest $T/swaptest $T/drawtest $T/scratchtest $T/displaytest $T/aliastest $T/usagetest $T/miptest $T/memtest $T/submittest"; E=$(echo "$SWITCH" | tr ';' ' ')
 # A hot phone can slow its GPU down by half, then every time below is wrong. Waits up to 3 minutes for Android to report no throttling and
@@ -45,6 +48,7 @@ echo "$M" | awk '/^BC/ {f=$1; v=$NF; sub(/^x/, "", v); l=(f=="BC1") ? 10 : (f=="
 # Old values mean that a cache flush is missing. 200 command buffers at once blocked vkQueueSubmit for 5 ms with v0.1.0-dev15.
 echo "== many command buffers"; for n in "300 30 1" "300 30 30" "100 200 1"; do S=$(adb shell "cd $T; $E timeout 60 ./submittest $T/check/libvulkan_panfrost.so $n 2>/dev/null" | tr -d '\r' | tail -2); echo "$S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "many command buffers"; done
 echo "$(echo "$S" | head -1)" | awk -F'vkQueueSubmit ' '{split($2, v, " "); exit !(v[1]<2)}' || fail "vkQueueSubmit waits for the GPU"
+[ -n "${QUICK:-}" ] && { deliver || fail "cannot copy the package to the phone"; echo "QUICK OK v$VER, package is in the phone's Downloads. Not a pass, the gate comes after the game"; exit 0; }
 cool; echo "== triangles"; for n in "60 1 2" "120 0.12 40"; do P=; for x in A=1 PANVK_KBASE_HEAP_CHUNKS=16,16; do S=$(adb shell "cd $T; $E $x timeout 120 ./drawtest $T/check/libvulkan_panfrost.so $n 2>/dev/null" | tr -d '\r' | tail -2); echo "$x: $S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "triangles"; N=$(echo "$S" | grep -o 'picture .*'); [ -z "$P" ] || [ "$P" = "$N" ] || fail "picture depends on geometry memory"; P=$N; done; done
 # Geometry memory must still grow after 65535 render passes. v0.1.0-dev9 took twice as long from there on.
 cool; echo "== many render passes"; L=; for w in 100 700; do S=$(adb shell "cd $T; $E WARM=$w timeout 60 ./drawtest $T/check/libvulkan_panfrost.so 6 1 100 2>/dev/null" | tr -d '\r' | tail -2); echo "after $((w*100)) passes: $S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "many render passes"; N=$(echo "$S" | sed -n 's/.*average \([0-9.]*\) ms.*/\1/p'); [ -z "$L" ] || awk -v a="$L" -v b="$N" 'BEGIN {exit !(a>0 && b<1.5*a)}' || fail "slower after many render passes"; L=$N; done
@@ -60,6 +64,11 @@ S=$(adb shell "cd $T; chmod 755 linktest; export MESA_SHADER_CACHE_DISABLE=1 $E;
 # as long as on the phone's own driver. Kraid does not tell which shaders are safe to skip, so there the time does not count.
 echo "== hidden pixels"; S=$(adb shell "cd $T; chmod 755 depthtest; export $E; ./depthtest libvulkan.so 400 2>/dev/null | grep picture > depth.stock; timeout 100 ./depthtest $T/check/libvulkan_panfrost.so 400 2>/dev/null | grep picture > depth.ours; wc -l < depth.stock; wc -l < depth.ours; diff -u depth.stock depth.ours | grep '^+picture'; SAVE=depth.save ./depthtest libvulkan.so 60 1 4 > /dev/null 2>&1; REFERENCE=depth.save timeout 100 ./depthtest $T/check/libvulkan_panfrost.so 60 1 4 2>/dev/null | tail -1" | tr -d '\r'); echo "pictures on stock and on ours:" $(echo "$S" | cut -c1-60 | head -3); [ "$(echo $S)" = "400 400 OK" ] || fail "a picture with depth, stencil or discards differs from the phone's own driver"
 for k in 1 2; do N=$(adb shell "cd $T; export $E KIND=$k TIME=60; ./depthtest libvulkan.so 10 2>/dev/null | grep best; ./depthtest $T/check/libvulkan_panfrost.so 10 2>/dev/null | grep best" | tr -d '\r' | grep -o '[0-9.]* ms' | tr '\n' ' '); echo "hidden layers on stock and on ours: $N"; case "$SWITCH" in *KRAID=all*) ;; *) awk -v n="$N" 'BEGIN {split(n, v, " "); exit !(v[1]>0 && v[3]<2*v[1])}' || fail "hidden pixels are shaded";; esac; done
+# In a pass with one or two draws there is nothing to hide, so looking for it must not cost time. Pictures with so few draws must still be right. Each
+# round measures without and with patch 0071 right after each other, because the GPU clock changes, and the median of five decides. 0071
+# needs about 0.7. Shaders that Kraid compiled never run twice, so there the time does not count.
+S=$(adb shell "cd $T; chmod 755 pixeltest; export LIMIT=2 $E; ./depthtest libvulkan.so 200 2>/dev/null | grep picture > depth.stock; timeout 100 ./depthtest $T/check/libvulkan_panfrost.so 200 2>/dev/null | grep picture > depth.ours; wc -l < depth.ours; cmp depth.stock depth.ours && echo same" | tr -d '\r'); [ "$(echo $S)" = "200 same" ] && echo "200 pictures with two draws, all the same" || fail "a picture with two draws differs from the phone's own driver"
+N=$(adb shell "cd $T; export MESA_SHADER_CACHE_DISABLE=1 $E; for r in 1 2 3 4 5; do for f in 0 1; do PANVK_HSR_FEW_DRAWS=\$f timeout 60 ./pixeltest $T/check/libvulkan_panfrost.so 300 60 18 2>/dev/null | grep ' ms '; done; done" | tr -d '\r' | grep -o '[0-9.]* ms' | cut -d' ' -f1 | paste - - | awk '$1>0 && $2>0 {print $2/$1}' | sort -n | tr '\n' ' '); echo "passes with one draw, time with the rule against without: $N"; case "$SWITCH" in *KRAID=all*) ;; *) awk -v n="$N" 'BEGIN {c=split(n, v, " "); exit !(c==5 && v[3]<0.9)}' || fail "the hidden pixel search runs in passes with few draws";; esac
 # Small tessellated draws run side by side. The pictures must be the same as one after another, and 300 draws must not take much longer than on the
 # phone's own driver. v0.3.1 took 9 times as long.
 cool; echo "== tessellation"; S=$(adb shell "cd $T; chmod 755 tesstest tessrandom; export MESA_SHADER_CACHE_DISABLE=1 $E; PANVK_TESS_BATCH=0 timeout 200 ./tessrandom $T/check/libvulkan_panfrost.so 60 2>/dev/null > tess.off; timeout 200 ./tessrandom $T/check/libvulkan_panfrost.so 60 2>/dev/null > tess.on; tail -1 tess.on; cmp tess.off tess.on && echo same" | tr -d '\r'); [ "$S" = "$(printf 'OK\nsame')" ] && echo "60 random rounds, all the same" || { echo "$S"; fail "tessellated draws look different side by side"; }
@@ -96,5 +105,5 @@ adb shell "rm -rf $T/ref; cp -r $T/check $T/ref"
 # This one measures time and sits at its limit, so a pass can be luck. Remember the old result, or the next run calls it a step back.
 awk 'NR==FNR{old[$1]=$2; next} $1=="core.gs_side_effect_passthrough" {$2=old[$1]} {print $1, $2}' progress/vktest.txt "$O/check/vktest.txt" > "$O/check/vktest2.txt" && mv "$O/check/vktest2.txt" "$O/check/vktest.txt"
 cp "$O/check/vktest.txt" progress/vktest.txt; python progress/build.py
-F=/storage/emulated/0/Download/$(basename "$Z"); adb push "$Z" "$F" > /dev/null; adb shell "content call --uri content://media --method scan_file --arg '$F'" > /dev/null
+deliver
 echo "PASS v$VER, package is in the phone's Downloads"

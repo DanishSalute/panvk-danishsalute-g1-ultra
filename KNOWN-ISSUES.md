@@ -10,8 +10,9 @@ What still needs fixing, most important first. State of v0.5.0, 2026-12-20. Solv
   versions were not checked.
 - **Ruled out in a game run with v0.4.1:** `PANVK_HSR=0`, `PANVK_DVS=0` and `PANVK_LAZY_SYNC=0`, all three together.
 - **Not proven to be the driver.** The phone's own driver does not run the game there, and a missing wait in DXVK would look the same.
-- **Next:** one game run with a test build that changes between five modes by itself: normal, no pixel skipping, clean caches before pixel work,
-  a full barrier before every pass, late depth test.
+- **Ruled out with a test build:** the blend constants bug below, skipping of covered pixels, unclean caches between sorting triangles and pixel work, missing waits
+  between render passes, the early depth test, and geometry memory that runs out. It flickered with each of them switched.
+- **Next:** record the game's Vulkan calls and replay them without the emulator.
 
 ## A blended draw can delete what is below it when only the blend constants change
 

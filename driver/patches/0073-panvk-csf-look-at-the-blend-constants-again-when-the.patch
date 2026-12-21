@@ -1,0 +1,42 @@
+From 7aabf684686196c311405e053de7fbb820a96961 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 20 Dec 2026 13:43:20 +0000
+Subject: [PATCH] panvk/csf: look at the blend constants again when they change
+
+A blend factor that is a constant of 0 makes a draw opaque, and then the GPU
+may drop the fragments below it. Whether it may was only decided again when
+other state changed. If only the constants changed, from 0 to something else,
+a blended draw still counted as opaque and the colour below it was lost, by
+forward pixel kill and by hidden surface removal.
+
+Test: tools/blendtest.c, scene "constants". 25 of 170 pictures were wrong.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 766cbd19..d3c0b88c 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -3118,6 +3118,7 @@ prepare_dcd(struct panvk_cmd_buffer *cmdbuf,
+                  dyn_gfx_state_dirty(cmdbuf, DS_STENCIL_WRITE_MASK) ||
+                  dyn_gfx_state_dirty(cmdbuf, CB_BLEND_ENABLES) ||
+                  dyn_gfx_state_dirty(cmdbuf, CB_BLEND_EQUATIONS) ||
++                 dyn_gfx_state_dirty(cmdbuf, CB_BLEND_CONSTANTS) ||
+                  dyn_gfx_state_dirty(cmdbuf, CB_WRITE_MASKS) ||
+                  dyn_gfx_state_dirty(cmdbuf, CB_COLOR_WRITE_ENABLES) ||
+                  dyn_gfx_state_dirty(cmdbuf, CB_LOGIC_OP_ENABLE) ||
+@@ -3148,7 +3149,9 @@ prepare_dcd(struct panvk_cmd_buffer *cmdbuf,
+       dyn_gfx_state_dirty(cmdbuf, CB_BLEND_EQUATIONS) ||
+       dyn_gfx_state_dirty(cmdbuf, CB_WRITE_MASKS) ||
+       dyn_gfx_state_dirty(cmdbuf, CB_COLOR_WRITE_ENABLES) ||
+-      /* and on any_dest_read, which a logic op sets */
++      /* and on any_dest_read, which a logic op sets and which depends on the
++       * constants: a factor of 0 makes a blended draw opaque */
++      dyn_gfx_state_dirty(cmdbuf, CB_BLEND_CONSTANTS) ||
+       dyn_gfx_state_dirty(cmdbuf, CB_LOGIC_OP_ENABLE) ||
+       dyn_gfx_state_dirty(cmdbuf, CB_LOGIC_OP) ||
+       /* line mode needs primitive topology */
+-- 
+2.53.0
+

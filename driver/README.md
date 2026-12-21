@@ -196,6 +196,13 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0072: vertex shaders with a loop or a branch did their work twice. Each shader runs once for positions and once for everything else, and the part that is
   not needed was only removed from shaders without control flow. 121 of 459 vertex shaders of a 3D game are affected, all 459 together have 42% fewer
   instructions. No switch. Test: `../tools/linktest.py`, half of its vertex shaders have a loop and a branch now. It checks the results, not the speed.
+- 0073: a blended draw could delete what is below it when only the blend constants changed. Whether a draw hides what is below was only decided again when
+  other state changed. Test: scene `constants` of `../tools/blendtest.c`.
+- 0074: an event was set or reset right away, while the draws before it were still running, if no later stage was named. DXVK does that for games that ask how
+  far the GPU is, and they could then overwrite data in use. Test: `EVENT=1 ../tools/hosttest`.
+- 0075: a sky exactly on the far plane (z = w) had holes that changed with the direction of the camera. z * (1/w) could be one step above 1.0, and the GPU
+  removes what is behind the far plane. One more step in the vertex shader makes it exactly 1.0. Test: `../tools/fartest.c`, 25 of 600 pictures with
+  holes before, now single pixels in 2, as on the phone's own driver.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -267,3 +274,4 @@ The stalls have not been measured in a game yet.
 | **v0.4.1** | none | the same driver as v0.4.1-beta1 under its release name |
 | v0.5.0-beta1 | patches 0071 and 0072 | vertex shaders with loops or branches no longer do their work twice. Winlator's GPU test: geometry 1326 to 1818 fps, balanced 1672 to 1984. A 3D game's benchmark: 59, 57, 57, 60 and 56 fps, about 5% less GPU work per frame than v0.3.0-beta2. Passes the gate with and without Kraid, and 1799 shader tests of the Khronos CTS without a failure, mostly vertex shaders with loops, branches and array access |
 | **v0.5.0** | none | the same driver as v0.5.0-beta1 under its release name |
+| v0.5.1-beta2 | patches 0073 to 0075 | no more holes in the sky of Fallout 4 in our tests, steady in a first game run. The recorded frame takes the same GPU time as with v0.5.0 (29 ms on a warm phone). Passes the gate without Kraid |

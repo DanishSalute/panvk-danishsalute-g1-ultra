@@ -3,24 +3,26 @@
 What still needs fixing, most important first. State of v0.5.0, 2026-12-20. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
-## Pieces of the sky flicker in Fallout 4
+## Pieces of the sky flicker in Fallout 4 (v0.5.0 and older)
 
-- **What:** while standing still, pieces of the cloud layers are missing for single frames, in about 9 to 18% of them, depending on the view. The edges
-  follow the 64x64 pixel tiles of the GPU and the sides of triangles. Seen in Winlator with v0.4.1 and v0.5.0-beta1, so it is not new in v0.5.0. Older
-  versions were not checked.
-- **Ruled out in a game run with v0.4.1:** `PANVK_HSR=0`, `PANVK_DVS=0` and `PANVK_LAZY_SYNC=0`, all three together.
-- **Not proven to be the driver.** The phone's own driver does not run the game there, and a missing wait in DXVK would look the same.
-- **Ruled out with a test build:** the blend constants bug below, skipping of covered pixels, unclean caches between sorting triangles and pixel work, missing waits
-  between render passes, the early depth test, and geometry memory that runs out. It flickered with each of them switched.
-- **Next:** record the game's Vulkan calls and replay them without the emulator.
+- **What:** pieces of the cloud layers are missing for single frames while the view moves. The edges follow the 64x64 pixel tiles of the GPU and the sides
+  of triangles. Seen in Winlator with v0.4.1 and v0.5.0.
+- **Cause, in our driver:** the sky lies exactly on the far plane. Rounding put some of its corners one step behind it, and the GPU cut the pixels around them
+  away. Other games that draw their sky like that can be affected too.
+- **Fixed after v0.5.0** by patch 0075, planned for the next version. In a recorded frame of the game with the sky turned to random directions, 16 of 300
+  directions had holes before, none of 1200 with the patch. The sky was steady in a first game run, at another place than the one where it was found.
 
-## A blended draw can delete what is below it when only the blend constants change
+## A blended draw can delete what is below it when only the blend constants change (v0.5.0 and older)
 
 - **What:** a blend factor that is a constant of 0 makes a draw opaque, and then the GPU may skip what is below. If the game then changes only the constants,
-  the next draw still counts as opaque. `tools/blendtest.c`, scene `constants`: 25 of 170 pictures wrong, none on the phone's own driver.
-- **In games:** no game is known to be affected. It does not look like the flickering sky above.
-- **A fix exists** and passes the test (0 of 240 pictures wrong). It is not in v0.5.0, because it has not run in a game and through the gate. Planned for
-  the next version.
+  the next draw still counts as opaque. No game is known to be affected.
+- **Fixed after v0.5.0** by patch 0073, planned for the next version. Test: `tools/blendtest.c`.
+
+## A game can overwrite data that the GPU still reads (v0.5.0 and older)
+
+- **What:** a game that asks how far the GPU is got the answer too early, and could then change vertices or constants of draws that were still running.
+  `tools/hosttest.c` with `EVENT=1`: 47 of 2400 frames wrong, none on the phone's own driver. No game is known to be affected.
+- **Fixed after v0.5.0** by patch 0074, planned for the next version.
 
 ## Tessellated draws are slower than on the phone's own driver
 
@@ -76,7 +78,7 @@ What still needs fixing, most important first. State of v0.5.0, 2026-12-20. Solv
 - **Render passes that load old depth:** each costs one extra pixel thread per pixel, the phone's own driver none. 60 full screen passes: 9.1 ms against 7.5
   (scene 15 of `tools/pixeltest`). In the benchmark 25% of pixel threads look for hidden pixels, 8.5% on the phone's own driver, and patch 0071 hardly
   changed that. The game of [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1) has about 185 passes per frame. Next: find out how the phone's own driver loads depth.
-- **Reading constants** in pixel shaders is the slowest part in `tools/pixeltest`: 9.1 ms against 2.1 ms with v0.1.0-dev19. Arithmetic takes about 7.5 ms
+- **Reading constants** in pixel shaders is the slowest part in `tools/pixeltest`: 3.8 ms against 1.1 on the phone's own driver (scene 4, 2026-12-21). Arithmetic takes about 7.5 ms
   against 6.8, textures and render passes are level.
 - **Hidden pixels** still get shaded in three cases where the phone's own driver skips them: shaders that write depth (22 ms against 5 in
   `TIME=60 KIND=3 tools/depthtest`), shaders that write the sample mask (`KIND=5`), and everything that Kraid compiled. Games rarely do the first two.

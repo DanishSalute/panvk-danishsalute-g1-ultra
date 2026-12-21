@@ -1,0 +1,143 @@
+From e1d9f94eb768a3984c45e3f3458699b4e6505cbe Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 20 Dec 2026 20:19:19 +0000
+Subject: [PATCH] panvk: put positions on the far plane exactly on it
+
+A game draws its sky with z = w, so that it lies exactly on the far plane.
+The vertex shader turns that into a depth of z * (1/w), and with 1/w rounded
+that can be one step above 1.0. With depth clipping on, the GPU then removes
+the pixels of the triangle around that corner, in whole tiles. Which ones
+depends on the exact direction of the camera, so the sky flickers while it
+moves. One step of Newton's method gives exactly 1.0 again. Other depths do
+not change, or by one rounding step towards the right value.
+
+The same goes for the two other places that do this transform themselves,
+for geometry shaders and for several viewports.
+
+Test: tools/fartest.c. 25 of 600 pictures had holes, none on the proprietary
+driver. A sky only one rounding step below the far plane never had any.
+---
+ .../nir/nir_lower_viewport_transform.c        | 21 +++++++++++++++++++
+ src/panfrost/vulkan/panvk_nir_lower_gs.c      | 21 +++++++++++++++++++
+ src/panfrost/vulkan/panvk_vX_shader.c         | 20 ++++++++++++++++++
+ 3 files changed, 62 insertions(+)
+
+diff --git a/src/compiler/nir/nir_lower_viewport_transform.c b/src/compiler/nir/nir_lower_viewport_transform.c
+index ab75d75f..2c72a488 100644
+--- a/src/compiler/nir/nir_lower_viewport_transform.c
++++ b/src/compiler/nir/nir_lower_viewport_transform.c
+@@ -46,6 +46,24 @@
+  * of this. */
+ #define MAX_W_RECIP_ABS (float)(1l << 15)
+ 
++
++/* z/w for a position exactly on the far plane (z = w, as games draw a sky)
++ * must give exactly 1.0. z * (1/w) can be one step above it, and the GPU then
++ * removes the triangle's pixels behind the far plane in some tiles. One step
++ * of Newton's method rounds it right. Not when 1/w was clamped.
++ */
++static nir_def *
++exact_ndc_z(nir_builder *b, nir_def *z, nir_def *w, nir_def *w_recip, float clamp)
++{
++   uint32_t math = b->fp_math_ctrl;
++   b->fp_math_ctrl |= nir_fp_exact;
++   nir_def *q = nir_fmul(b, z, w_recip);
++   nir_def *rest = nir_ffma(b, nir_fneg(b, q), w, z);
++   nir_def *better = nir_ffma(b, rest, w_recip, q);
++   b->fp_math_ctrl = math;
++   return nir_bcsel(b, nir_flt_imm(b, nir_fabs(b, w_recip), clamp), better, q);
++}
++
+ static bool
+ lower_viewport_transform_instr(nir_builder *b, nir_intrinsic_instr *intr,
+                                void *data)
+@@ -89,6 +107,9 @@ lower_viewport_transform_instr(nir_builder *b, nir_intrinsic_instr *intr,
+ 
+    nir_def *ndc_point = nir_fmul(b, nir_trim_vector(b, input_point, 3),
+                                  w_recip);
++   ndc_point = nir_vector_insert_imm(b, ndc_point,
++      exact_ndc_z(b, nir_channel(b, input_point, 2),
++                  nir_channel(b, input_point, 3), w_recip, MAX_W_RECIP_ABS), 2);
+ 
+    nir_def *screen = nir_fadd(b, nir_fmul(b, ndc_point, scale),
+                               offset);
+diff --git a/src/panfrost/vulkan/panvk_nir_lower_gs.c b/src/panfrost/vulkan/panvk_nir_lower_gs.c
+index 5c1ed3ca..66ca4fa3 100644
+--- a/src/panfrost/vulkan/panvk_nir_lower_gs.c
++++ b/src/panfrost/vulkan/panvk_nir_lower_gs.c
+@@ -282,6 +282,24 @@ screen_to_clip(nir_builder *b, struct lower_gs_state *st, nir_def *p)
+                    nir_channel(b, clip, 2), w);
+ }
+ 
++
++/* z/w for a position exactly on the far plane (z = w, as games draw a sky)
++ * must give exactly 1.0. z * (1/w) can be one step above it, and the GPU then
++ * removes the triangle's pixels behind the far plane in some tiles. One step
++ * of Newton's method rounds it right. Not when 1/w was clamped.
++ */
++static nir_def *
++gs_exact_ndc_z(nir_builder *b, nir_def *z, nir_def *w, nir_def *w_recip, float clamp)
++{
++   uint32_t math = b->fp_math_ctrl;
++   b->fp_math_ctrl |= nir_fp_exact;
++   nir_def *q = nir_fmul(b, z, w_recip);
++   nir_def *rest = nir_ffma(b, nir_fneg(b, q), w, z);
++   nir_def *better = nir_ffma(b, rest, w_recip, q);
++   b->fp_math_ctrl = math;
++   return nir_bcsel(b, nir_flt_imm(b, nir_fabs(b, w_recip), clamp), better, q);
++}
++
+ static nir_def *
+ clip_to_screen_xf(nir_builder *b, nir_def *p, nir_def *vp_scale,
+                   nir_def *vp_offset)
+@@ -293,6 +311,9 @@ clip_to_screen_xf(nir_builder *b, nir_def *p, nir_def *vp_scale,
+ 
+    nir_def *ndc =
+       nir_fmul(b, nir_trim_vector(b, p, 3), nir_replicate(b, w_recip, 3));
++   ndc = nir_vector_insert_imm(b, ndc,
++      gs_exact_ndc_z(b, nir_channel(b, p, 2), nir_channel(b, p, 3), w_recip,
++                     32768.0f), 2);
+    nir_def *screen = nir_fadd(b, nir_fmul(b, ndc, vp_scale), vp_offset);
+ 
+    /* The vertex shader's position reaches memory through the SNAP_4 varying
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index bc93f991..cc59bb36 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -1210,6 +1210,24 @@ panvk_prerast_scissor_slot(uint64_t outputs)
+    return 0;
+ }
+ 
++
++/* z/w for a position exactly on the far plane (z = w, as games draw a sky)
++ * must give exactly 1.0. z * (1/w) can be one step above it, and the GPU then
++ * removes the triangle's pixels behind the far plane in some tiles. One step
++ * of Newton's method rounds it right. Not when 1/w was clamped.
++ */
++static nir_def *
++prerast_exact_ndc_z(nir_builder *b, nir_def *z, nir_def *w, nir_def *w_recip, float clamp)
++{
++   uint32_t math = b->fp_math_ctrl;
++   b->fp_math_ctrl |= nir_fp_exact;
++   nir_def *q = nir_fmul(b, z, w_recip);
++   nir_def *rest = nir_ffma(b, nir_fneg(b, q), w, z);
++   nir_def *better = nir_ffma(b, rest, w_recip, q);
++   b->fp_math_ctrl = math;
++   return nir_bcsel(b, nir_flt_imm(b, nir_fabs(b, w_recip), clamp), better, q);
++}
++
+ struct panvk_prerast_xform {
+    nir_def *screen;
+    nir_def *planes;
+@@ -1243,6 +1261,8 @@ panvk_prerast_viewport_xform(nir_builder *b, nir_def *pos, nir_def *vp_index)
+    w_recip = nir_fclamp(b, w_recip, nir_imm_float(b, -32768.0f),
+                         nir_imm_float(b, 32768.0f));
+    nir_def *ndc = nir_fmul(b, nir_trim_vector(b, pos, 3), w_recip);
++   ndc = nir_vector_insert_imm(b, ndc,
++      prerast_exact_ndc_z(b, nir_channel(b, pos, 2), w, w_recip, 32768.0f), 2);
+    nir_def *screen = nir_fadd(b, nir_fmul(b, ndc, scale), offset);
+    xf.screen = nir_vec4(b, nir_channel(b, screen, 0), nir_channel(b, screen, 1),
+                         nir_channel(b, screen, 2), w_recip);
+-- 
+2.53.0
+

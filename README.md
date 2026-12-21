@@ -2,7 +2,7 @@
 
 A custom Vulkan driver for running PC games on Android phones with the **Mali-G1-Ultra** GPU, such as the Oppo Find X9. No root needed.
 
-**v0.5.0 is the newest release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested on one phone. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
+**v0.5.1 is the newest release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested on one phone. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
 
 **Where it comes from:** Mesa's open source PanVK driver, zenithblue-oss's patches that make it run on Android, and on top of those our own patches for this GPU in [driver/patches](driver/patches). Everything is built here from source with one command, see [driver](driver/README.md).
 
@@ -20,7 +20,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**50% overall** with v0.5.0. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**50% overall** with v0.5.1. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -46,7 +46,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.5.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.5.0) | 2026-12-20 | Many vertex shaders no longer do their work twice. Winlator's GPU test: geometry up 37%, balanced up 19%. A 3D game's benchmark runs at 56 to 60 fps, with about 5% less GPU work per frame than v0.3.0-beta2. Some full screen effects cost less | Newest release. One 3D game looks right. Fallout 4 plays, but pieces of the sky flicker, as with v0.4.1 |
+| [v0.5.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.5.1) | 2026-12-21 | The sky in Fallout 4 no longer loses pieces while the view moves: the driver cut parts of it away because of a rounding error. Two more fixes for blended draws and for data that a game overwrote too early. Same speed as v0.5.0 | Newest release. Steady sky in the intro of Fallout 4, other places and games are not checked again yet |
+| [v0.5.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.5.0) | 2026-12-20 | Many vertex shaders no longer do their work twice. Winlator's GPU test: geometry up 37%, balanced up 19%. A 3D game's benchmark runs at 56 to 60 fps, with about 5% less GPU work per frame than v0.3.0-beta2. Some full screen effects cost less | Use v0.5.1. One 3D game looks right. Fallout 4 plays, but pieces of the sky flicker, as with v0.4.1 |
 | [v0.4.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.4.1) | 2026-12-20 | God rays cost far less in Fallout 4: the GPU starts 15 compute jobs per frame instead of 60 and needs 62% less time for them, which is about 20% more fps at the same GPU speed | Use v0.5.0, it draws vertices faster. In Fallout 4 pieces of the sky flicker. Other games with a lot of tessellation are not tested yet |
 | [v0.4.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.4.0) | 2026-12-20 | Many small tessellated objects are drawn about 3 times faster in our test. The driver no longer gives up after 10 seconds while the GPU is still making progress | Use v0.4.1, which also speeds up large tessellated draws |
 | [v0.3.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.3.1) | 2026-12-20 | Better texture colours in PC games: the two most common kinds of PC textures (BC1 and BC3) keep their colours almost exactly | Use v0.4.1, it is faster in games with tessellation. Fallout 4 and Outlast 2 play. Smooth transparency is a little less exact than in v0.3.0 |
@@ -113,12 +114,12 @@ Per frame in scenes 0 to 3, lower is better:
 
 ## Game results
 
-Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720, 2026-12-14. Short sessions with the betas of v0.3.0. Fallout 4 ran in Winlator Ludashi on 2026-12-20, and Fallout: New Vegas and Batman ran again that day, in the test sessions for v0.5.0.
+Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720, 2026-12-14. Short sessions with the betas of v0.3.0. Fallout 4 ran in Winlator Ludashi on 2026-12-20, and Fallout: New Vegas and Batman ran again that day, in the test sessions for v0.5.0. Fallout 4 ran again with the driver released as v0.5.1 on 2026-12-21.
 
 | Game | API | Our driver | Phone's own driver |
 |---|---|---|---|
 | Outlast 2 | DirectX 11 | **44 to 60 fps**, looks right | 10 fps in the same scene |
-| Fallout 4 | DirectX 11 | about 52 to 63 fps with low settings. With god rays and v0.4.1: 44 fps on a cool phone, 28 to 30 after it got hot. **Pieces of the sky flicker** | does not run |
+| Fallout 4 | DirectX 11 | about 52 to 63 fps with low settings. With god rays and v0.4.1: 44 fps on a cool phone, 28 to 30 after it got hot. The sky flickered up to v0.5.0. With v0.5.1 it is steady in the intro, other places not checked yet | does not run |
 | Batman: Arkham Asylum | DirectX 9 | 37 to 38 fps, looks right. 28 fps in the last session, place and settings not compared | 38 fps |
 | Fallout: New Vegas | DirectX 9 | 57 to 58 fps, 23 to 33 with many characters, where the processor is the limit. Looks right | not tested |
 | Monster Hunter: World | DirectX 11 | not tested. With v2.0.0-g1fix2 it ran out of memory while loading | not tested |
@@ -132,7 +133,7 @@ Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720,
 
 1. Download the `.adpkg.zip` from [Releases](../../releases). Do not unzip it.
 2. In GameNative, open the driver manager and import the zip.
-3. In the game's graphics settings, select `PanVK DanishSalute v0.5.0 (Mali-G1)`.
+3. In the game's graphics settings, select `PanVK DanishSalute v0.5.1 (Mali-G1)`.
 4. Set BCn emulation to None, otherwise the app converts the textures itself.
 
 To undo it, select another driver. Your system driver is not changed. If the screen freezes, force-close the app, or hold the power button to restart.
@@ -141,7 +142,6 @@ To undo it, select another driver. Your system driver is not changed. If the scr
 
 - PC (BC) textures are converted, because the GPU cannot read them. BC1 and BC3 colours are within a few levels, but BC3 alpha that varies
   inside a 4x4 block can be off by up to about 30 of 255.
-- In Fallout 4 pieces of the sky flicker. v0.4.1 does it too.
 - One night scene in Outlast 2 shows black rectangles.
 - Open bugs are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - The driver is not conformant, and other games may crash or show glitches.

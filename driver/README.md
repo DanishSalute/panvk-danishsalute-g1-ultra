@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.5.0 (Mali-G1) |
-| File | `panvk_danishsalute_v0.5.0_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.5.0` |
+| In the app's driver list | PanVK DanishSalute v0.5.1 (Mali-G1) |
+| File | `panvk_danishsalute_v0.5.1_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.5.1` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -274,4 +274,5 @@ The stalls have not been measured in a game yet.
 | **v0.4.1** | none | the same driver as v0.4.1-beta1 under its release name |
 | v0.5.0-beta1 | patches 0071 and 0072 | vertex shaders with loops or branches no longer do their work twice. Winlator's GPU test: geometry 1326 to 1818 fps, balanced 1672 to 1984. A 3D game's benchmark: 59, 57, 57, 60 and 56 fps, about 5% less GPU work per frame than v0.3.0-beta2. Passes the gate with and without Kraid, and 1799 shader tests of the Khronos CTS without a failure, mostly vertex shaders with loops, branches and array access |
 | **v0.5.0** | none | the same driver as v0.5.0-beta1 under its release name |
-| v0.5.1-beta2 | patches 0073 to 0075 | no more holes in the sky of Fallout 4 in our tests, steady in a first game run. The recorded frame takes the same GPU time as with v0.5.0 (29 ms on a warm phone). Passes the gate without Kraid |
+| v0.5.1-beta2 | patches 0073 to 0075 | no more holes in the sky of Fallout 4 in our tests, steady in a first game run. A recorded frame takes the same GPU time as with v0.5.0 (17.1 ms, three rounds in turn). Passes the gate with and without Kraid. Khronos CTS, depth and clipping: 1655 pass, 4 fail, the same 4 as with v0.5.0 |
+| **v0.5.1** | none | the same driver as v0.5.1-beta2 under its release name |

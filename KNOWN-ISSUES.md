@@ -1,28 +1,7 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.5.0, 2026-12-20. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.5.1, 2026-12-21. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
-
-## Pieces of the sky flicker in Fallout 4 (v0.5.0 and older)
-
-- **What:** pieces of the cloud layers are missing for single frames while the view moves. The edges follow the 64x64 pixel tiles of the GPU and the sides
-  of triangles. Seen in Winlator with v0.4.1 and v0.5.0.
-- **Cause, in our driver:** the sky lies exactly on the far plane. Rounding put some of its corners one step behind it, and the GPU cut the pixels around them
-  away. Other games that draw their sky like that can be affected too.
-- **Fixed after v0.5.0** by patch 0075, planned for the next version. In a recorded frame of the game with the sky turned to random directions, 16 of 300
-  directions had holes before, none of 1200 with the patch. The sky was steady in a first game run, at another place than the one where it was found.
-
-## A blended draw can delete what is below it when only the blend constants change (v0.5.0 and older)
-
-- **What:** a blend factor that is a constant of 0 makes a draw opaque, and then the GPU may skip what is below. If the game then changes only the constants,
-  the next draw still counts as opaque. No game is known to be affected.
-- **Fixed after v0.5.0** by patch 0073, planned for the next version. Test: `tools/blendtest.c`.
-
-## A game can overwrite data that the GPU still reads (v0.5.0 and older)
-
-- **What:** a game that asks how far the GPU is got the answer too early, and could then change vertices or constants of draws that were still running.
-  `tools/hosttest.c` with `EVENT=1`: 47 of 2400 frames wrong, none on the phone's own driver. No game is known to be affected.
-- **Fixed after v0.5.0** by patch 0074, planned for the next version.
 
 ## Tessellated draws are slower than on the phone's own driver
 
@@ -128,6 +107,12 @@ What still needs fixing, most important first. State of v0.5.0, 2026-12-20. Solv
 ## `stage.tess_levels_per_invocation` fails
 
 - A check that is new in vktest 1.39. Not looked into yet.
+
+## Clipping is not done when a viewport has the same nearest and farthest depth
+
+- **What:** in such a viewport, what lies in front of the near plane or behind the far plane is still drawn, at that one depth. Four tests of the Khronos CTS
+  fail because of it, `inverted_depth_ranges.nodepthclamp_deltazero`, in v0.5.0 too.
+- **Why it stays for now:** the driver keeps the exact depth instead, because older DirectX games draw their sky and menus like that. No game is known to be affected.
 
 ## The first draw with a geometry shader takes about 15 ms
 

@@ -1,0 +1,76 @@
+From d5c4d6d96607d4de665bd0eef7949426a721ea24 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Sun, 20 Dec 2026 16:31:12 +0000
+Subject: [PATCH] panvk/csf: do not set an event before the work it waits for
+ is done
+
+vkCmdSetEvent2 with a first scope of ALL_COMMANDS and dstStageMask NONE set
+the event right away, while draws before it were still running. The same for
+vkCmdResetEvent2, which has no second scope at all. The waits were only
+added when the dependency named a stage that has to wait.
+
+DXVK sets events like that for D3D11 event queries. A game that asks how far
+the GPU is then overwrites vertices and constants that are still in use, and
+pieces of the picture are wrong, cut off at GPU tiles.
+
+Test: tools/hosttest.c with EVENT=1. 33 of 400 frames were wrong, none on the
+proprietary driver.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_event.c | 27 ++++++++++++++++++++
+ 1 file changed, 27 insertions(+)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_event.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_event.c
+index c10e0e3a..c9e40d04 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_event.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_event.c
+@@ -11,6 +11,29 @@
+ 
+ #include "util/bitscan.h"
+ 
++/* An event is set or reset after all work in its first synchronization scope,
++ * whether or not the dependency names a later stage. add_cs_deps() only looks
++ * for work that has to wait, and finds none if dstStageMask is NONE or there
++ * is no second scope at all. The host would then see the event while the GPU
++ * still reads what the host is about to overwrite. */
++static void
++wait_for_event_src(struct panvk_cmd_buffer *cmdbuf,
++                   VkPipelineStageFlags2 src_stages, struct panvk_cs_deps *deps)
++{
++   struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++   uint32_t src_mask = vk_stages_to_subqueue_mask(
++      panvk_dvs_src_stages(dev, vk_expand_src_stage_flags2(src_stages)),
++      SYNC_SCOPE_FIRST);
++
++   /* Vertex shaders can run as compute work. */
++   if ((src_mask & BITFIELD_BIT(PANVK_SUBQUEUE_VERTEX_TILER)) &&
++       (dev->gpu_prerast_wanted || dev->gpu_prerast_tess_wanted))
++      src_mask |= BITFIELD_BIT(PANVK_SUBQUEUE_COMPUTE);
++
++   u_foreach_bit(i, src_mask)
++      deps->src[i].wait_sb_mask |= dev->csf.sb.all_iters_mask;
++}
++
+ VKAPI_ATTR void VKAPI_CALL
+ panvk_per_arch(CmdResetEvent2)(VkCommandBuffer commandBuffer, VkEvent _event,
+                                VkPipelineStageFlags2 stageMask)
+@@ -30,6 +53,7 @@ panvk_per_arch(CmdResetEvent2)(VkCommandBuffer commandBuffer, VkEvent _event,
+    struct panvk_cs_deps deps = {0};
+ 
+    panvk_per_arch(add_cs_deps)(cmdbuf, &info, &deps, false);
++   wait_for_event_src(cmdbuf, stageMask, &deps);
+ 
+    for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
+       struct cs_builder *b = panvk_get_cs_builder(cmdbuf, i);
+@@ -95,6 +119,9 @@ panvk_per_arch(CmdSetEvent2)(VkCommandBuffer commandBuffer, VkEvent _event,
+    struct panvk_cs_deps deps = {0};
+ 
+    panvk_per_arch(add_cs_deps)(cmdbuf, pDependencyInfo, &deps, true);
++   wait_for_event_src(cmdbuf,
++                      vk_collect_dependency_info_src_stages(pDependencyInfo),
++                      &deps);
+ 
+    /* vkCmdSetEvents() is not allowed to be called mid-render-pass */
+    assert(!deps.needs_fb_barrier);
+-- 
+2.53.0
+

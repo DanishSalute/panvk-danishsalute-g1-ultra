@@ -203,6 +203,11 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0075: a sky exactly on the far plane (z = w) had holes that changed with the direction of the camera. z * (1/w) could be one step above 1.0, and the GPU
   removes what is behind the far plane. One more step in the vertex shader makes it exactly 1.0. Test: `../tools/fartest.c`, 25 of 600 pictures with
   holes before, now single pixels in 2, as on the phone's own driver.
+- 0076: a queue without work no longer signals after every secondary command buffer and nobody waits for it. A recorded frame of Fallout 4 takes 3 to 5%
+  less time. `PANVK_SEC_SYNC=0` turns it off.
+- 0077: a secondary command buffer that continues a render pass no longer claims that it wrote a linear image. Without it `PANVK_VERTEX_AHEAD=1` had no effect
+  in DirectX 11 games. With it vertex and pixel work overlap: 13% more fps in Fallout 4 at the same GPU clock. The switch still shows coloured flashes in an
+  emulator, see [KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -276,3 +281,4 @@ The stalls have not been measured in a game yet.
 | **v0.5.0** | none | the same driver as v0.5.0-beta1 under its release name |
 | v0.5.1-beta2 | patches 0073 to 0075 | no more holes in the sky of Fallout 4 in our tests, steady in a first game run. A recorded frame takes the same GPU time as with v0.5.0 (17.1 ms, three rounds in turn). Passes the gate with and without Kraid. Khronos CTS, depth and clipping: 1655 pass, 4 fail, the same 4 as with v0.5.0 |
 | **v0.5.1** | none | the same driver as v0.5.1-beta2 under its release name |
+| v0.5.2-beta1 | patches 0076 and 0077 | passes the gate without Kraid. Fallout 4 looks right, an emulator shows no flashes with the default settings. A recorded frame takes about 6% less time than with v0.5.1 |

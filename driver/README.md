@@ -210,6 +210,16 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   emulator, see [KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
 - 0078: vertex work starts early by default. It still waits in programs known to flash, and when the program's name cannot be read. `PANVK_VERTEX_AHEAD=0` or
   `=1` always wins. One log line says which case applies.
+- 0079: old depth is only loaded in tiles that are drawn to. Before, every pass that keeps its depth loaded it in all tiles. A small draw with depth takes
+  about a half to a third of the time. No gain with uncompressed colour targets. `PANVK_ZS_PRELOAD_ALWAYS=1` brings the old way back. Test:
+  `../tools/zsloadtest.c`.
+- 0080: a pass without draws that only resolves a picture with several samples did nothing, the target kept its old content. Test: `SAMPLES=4 NODRAW=1` in
+  the same tool.
+- 0081: a resolve of a part of a picture could change pixels just outside that part. Test: `SAMPLES=4 PARTIAL=1` in the same tool.
+- 0082: a pass that only clears no longer prepares for running out of geometry memory. A pass of 5x3 pixels: 17.5 to 15.0 us.
+- 0083: a barrier before a pass no longer clears the texture caches, the pass does that itself when it starts. The only source for that is a comment in Mesa.
+  Small passes that wait for the one before take 0.77 to 0.91 of the time. `PANVK_FRAG_INVAL=1` brings the old way back. Test: `../tools/stalecache.c`, not
+  covered there: geometry and tessellation, secondary command buffers, depth and compressed formats.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -286,3 +296,4 @@ The stalls have not been measured in a game yet.
 | v0.5.2-beta1 | patches 0076 and 0077 | passes the gate without Kraid. Fallout 4 looks right, an emulator shows no flashes with the default settings. A recorded frame takes about 6% less time than with v0.5.1 |
 | v0.5.2-beta4 | patch 0078 | vertex work starts early by default, 13% more fps in Fallout 4. Short runs of Fallout 4, GTA 5, Fallout: New Vegas and Batman without flashes, Batman froze three times for about 5 seconds. Passes the gate with and without Kraid |
 | **v0.5.2** | none | the same driver as v0.5.2-beta4 under its release name |
+| v0.6.0-beta2 | patches 0079 to 0083 | less work for passes with old depth and for very small passes, two fixes for resolves. Passes the gate without Kraid, the gate with Kraid is open. A two minute run of Fallout 4 looks right: 51 to 60 fps, about 38 once the phone is hot. Speed and memory not compared with v0.5.2 in a game |

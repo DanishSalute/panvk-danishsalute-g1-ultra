@@ -1,0 +1,53 @@
+From 013383c9d92e823bb02f3c6c7a04d3d850076cc8 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 22 Dec 2026 12:14:43 +0000
+Subject: [PATCH] panvk/csf: run fragment work for a no-draw pass with a direct
+ resolve
+
+end_rendering only started the fragment work (framebuffer descriptors
+and, at the end of the pass, the fragment jobs) when a target was
+cleared. A pass whose targets are resolved directly (fb.resolve) also
+needs it: the post-frame resolve shader and the folded store only run
+as part of a fragment job. Without draws the resolve targets kept
+their old content.
+
+Use the same code path as for clears, including the CRC tiler choice.
+A LOAD/STORE pass without clear or resolve still emits no fragment
+work. Suspended passes already emit the render context, and inherited
+contexts already issue their fragment jobs.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 18 +++++++++++++++++-
+ 1 file changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index ed861f91..0dc5dad3 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -8526,7 +8526,23 @@ end_rendering(struct panvk_cmd_buffer *cmdbuf)
+             clear = true;
+       }
+ 
+-      if (clear && !inherits_render_ctx(cmdbuf)) {
++      /* A direct resolve (fb.resolve) also needs the fragment work: the
++       * post-frame resolve shader and the folded store only run as part
++       * of a fragment job, even when the pass has no draws. A LOAD/STORE
++       * pass without clear or resolve stays free of this cost. */
++      const struct pan_fb_resolve *fb_resolve =
++         &cmdbuf->state.gfx.render.fb.resolve;
++      bool resolve = fb_resolve->z.in_bounds.resolve != PAN_FB_RESOLVE_NONE ||
++                     fb_resolve->z.border.resolve != PAN_FB_RESOLVE_NONE ||
++                     fb_resolve->s.in_bounds.resolve != PAN_FB_RESOLVE_NONE ||
++                     fb_resolve->s.border.resolve != PAN_FB_RESOLVE_NONE;
++      for (unsigned rt = 0; rt < PAN_MAX_RTS; rt++) {
++         if (fb_resolve->rts[rt].in_bounds.resolve != PAN_FB_RESOLVE_NONE ||
++             fb_resolve->rts[rt].border.resolve != PAN_FB_RESOLVE_NONE)
++            resolve = true;
++      }
++
++      if ((clear || resolve) && !inherits_render_ctx(cmdbuf)) {
+          bool needs_crc_tiler =
+             (cmdbuf->flags & VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT) &&
+             render_needs_crc_patch(cmdbuf);
+-- 
+2.53.0
+

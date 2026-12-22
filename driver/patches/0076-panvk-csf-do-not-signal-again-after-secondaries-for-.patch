@@ -1,0 +1,224 @@
+From a02da94da685bac6b1bcf908a9575468e38d3e88 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 21 Dec 2026 14:58:01 +0000
+Subject: [PATCH] panvk/csf: do not signal again after secondaries for a queue
+ without work
+
+vkCmdExecuteCommands sent out the pending waits of every queue and marked
+every queue as having new work, also a compute queue that the secondary
+command buffers have nothing for. It then signalled and was waited for again
+in every render pass. With PANVK_VERTEX_AHEAD=1 that wait for compute made
+the vertex queue wait for everything at once, so the switch had no effect in
+games that record their passes in secondary command buffers.
+
+A queue without work now keeps its pending waits, its last signal and what
+was waited for of it. PANVK_SEC_SYNC=0 brings the old behaviour back.
+
+Test: none yet on the phone. To compare PANVK_SEC_SYNC=0 and 1 with
+PANVK_VERTEX_AHEAD=1 on the recorded Fallout 4 frame, and the pictures of
+tools/synctest.c with SECOND=1.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ src/panfrost/vulkan/csf/panvk_cmd_buffer.h    | 19 +++++
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c | 73 +++++++++++++++----
+ 2 files changed, 78 insertions(+), 14 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+index 8d77ccb4..30501041 100644
+--- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+@@ -694,6 +694,9 @@ struct panvk_cmd_buffer {
+ 
+       /* See panvk_keep_vt_lazy_sync() */
+       bool keep_vt_lazy_sync;
++      /* Set by EndCommandBuffer: the stream of this subqueue does more than
++       * count sync points, see CmdExecuteCommands. */
++      bool has_work[PANVK_SUBQUEUE_COUNT];
+       /* Shaders that write memory were used in these stages */
+       bool frag_writes_memory;
+       /* A render pass wrote a linear image the application may also read as a
+@@ -847,6 +850,22 @@ panvk_vertex_ahead(void)
+    return v;
+ }
+ 
++/* A secondary that has nothing for a subqueue leaves its pending waits and its
++ * last signal valid. PANVK_SEC_SYNC=0 sends the waits out and signals again
++ * after every vkCmdExecuteCommands, as before. */
++static inline bool
++panvk_sec_sync(void)
++{
++   static int cached = -1;
++   int v = p_atomic_read(&cached);
++
++   if (v < 0) {
++      v = debug_get_bool_option("PANVK_SEC_SYNC", true);
++      p_atomic_set(&cached, v);
++   }
++   return v;
++}
++
+ static inline bool
+ panvk_lazy_sync_is_empty(const struct panvk_lazy_sync *lazy)
+ {
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 35efb64a..1f5a69e8 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -504,15 +504,18 @@ panvk_per_arch(cmd_copy_tls_to_tsd)(struct panvk_cmd_buffer *cmdbuf,
+ 
+ /**
+  * Write all sync point updates to seqno registers and reset the relative sync
+- * points to 0.
++ * points to 0. Without send_waits, pending waits stay pending and no subqueue
++ * counts as having new work: only registers change. A wait for an older sync
++ * point then waits for all that are in the registers, never for less.
+  */
+ static void
+-flush_sync_points(struct panvk_cmd_buffer *cmdbuf)
++flush_sync_points(struct panvk_cmd_buffer *cmdbuf, bool send_waits)
+ {
+    const bool keep = panvk_keep_vt_lazy_sync(cmdbuf);
+ 
+    for (uint32_t i = 0; i < ARRAY_SIZE(cmdbuf->state.cs); i++) {
+-      struct cs_builder *b = panvk_get_cs_builder(cmdbuf, i);
++      struct cs_builder *b = send_waits ? panvk_get_cs_builder(cmdbuf, i)
++                                        : panvk_peek_cs_builder(cmdbuf, i);
+ 
+       if (!cs_is_valid(b)) {
+          vk_command_buffer_set_error(&cmdbuf->vk,
+@@ -756,8 +759,28 @@ panvk_per_arch(EndCommandBuffer)(VkCommandBuffer commandBuffer)
+        unlikely(sim_use_sec_with_ts))
+       finish_queries(cmdbuf);
+ 
++   /* Taken before the register updates below, which every stream gets. A
++    * pending wait or cache flush that is still sent out counts too. */
++   for (uint32_t i = 0; i < ARRAY_SIZE(cmdbuf->state.cs); i++) {
++      const struct panvk_lazy_sync *lazy = &cmdbuf->state.cs[i].lazy;
++      bool sends = !panvk_lazy_sync_is_empty(lazy);
++
++      /* The vertex subqueue drops the rest, see below */
++      if (i == PANVK_SUBQUEUE_VERTEX_TILER) {
++         sends = lazy->frag_wrote_memory ||
++                 (lazy->wait_subqueue_mask &
++                  ~BITFIELD_BIT(PANVK_SUBQUEUE_FRAGMENT)) ||
++                 lazy->cache_flush.l2 != MALI_CS_FLUSH_MODE_NONE ||
++                 lazy->cache_flush.lsc != MALI_CS_FLUSH_MODE_NONE ||
++                 (lazy->wait_subqueue_mask && !panvk_vertex_ahead());
++      }
++
++      cmdbuf->state.has_work[i] =
++         sends || !cs_is_empty(panvk_peek_cs_builder(cmdbuf, i));
++   }
++
+    emit_tls(cmdbuf);
+-   flush_sync_points(cmdbuf);
++   flush_sync_points(cmdbuf, true);
+ 
+    /* What is still pending for the vertex stages is also pending at the start
+     * of every command buffer, see BeginCommandBuffer(). */
+@@ -1651,7 +1674,7 @@ panvk_per_arch(cmd_cut_vmr_segment)(struct panvk_cmd_buffer *cmdbuf)
+    /* The primary's context split between segments moves its sync points:
+     * the next segment must not carry relative ones across it.
+     */
+-   flush_sync_points(cmdbuf);
++   flush_sync_points(cmdbuf, true);
+ 
+    struct panvk_vmr_segment *seg =
+       util_dynarray_grow(&cmdbuf->vmr_segs, struct panvk_vmr_segment, 1);
+@@ -1936,8 +1959,12 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+    const bool keep = panvk_keep_vt_lazy_sync(primary);
+ 
+    /* Write out any pending seqno changes to registers before calling
+-    * secondary command buffers. */
+-   flush_sync_points(primary);
++    * secondary command buffers. A subqueue they have no work for keeps its
++    * pending waits and does not signal again for them. */
++   const bool sec_sync = panvk_sec_sync();
++   bool any_work[PANVK_SUBQUEUE_COUNT] = {0};
++
++   flush_sync_points(primary, !sec_sync);
+ 
+    for (uint32_t i = 0; i < commandBufferCount; i++) {
+       VK_FROM_HANDLE(panvk_cmd_buffer, secondary, pCommandBuffers[i]);
+@@ -1965,6 +1992,15 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+       const struct panvk_vmr_segment *segs = secondary->vmr_segs.data;
+       const uint32_t seg_count = util_dynarray_num_elements(
+          &secondary->vmr_segs, struct panvk_vmr_segment);
++      bool work[PANVK_SUBQUEUE_COUNT];
++
++      for (uint32_t j = 0; j < PANVK_SUBQUEUE_COUNT; j++) {
++         work[j] = !sec_sync || secondary->state.has_work[j];
++         for (uint32_t s = 0; s < seg_count; s++)
++            work[j] |= segs[s].size[j] != 0;
++         any_work[j] |= work[j];
++      }
++
+       panvk_per_arch(cmd_prepare_exec_cmd_for_draws)(
+          primary, secondary,
+          seg_count ? segs[0].samples : secondary->state.gfx.render.vmr_samples);
+@@ -2028,7 +2064,7 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+          if (s > 0)
+             panvk_per_arch(cmd_prepare_exec_cmd_for_draws)(primary, secondary,
+                                                            seg->samples);
+-         flush_sync_points(primary);
++         flush_sync_points(primary, !sec_sync);
+          for (uint32_t j = 0; j < ARRAY_SIZE(primary->state.cs); j++) {
+             if (!seg->size[j])
+                continue;
+@@ -2045,13 +2081,15 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+       if (seg_count)
+          panvk_per_arch(cmd_prepare_exec_cmd_for_draws)(
+             primary, secondary, secondary->state.gfx.render.vmr_samples);
+-      flush_sync_points(primary);
++      flush_sync_points(primary, !sec_sync);
+ 
+       for (uint32_t j = 0; j < ARRAY_SIZE(primary->state.cs); j++) {
+          struct cs_builder *sec_b = panvk_peek_cs_builder(secondary, j);
+          assert(cs_is_valid(sec_b));
+          if (!cs_is_empty(sec_b)) {
+-            struct cs_builder *prim_b = panvk_get_cs_builder(primary, j);
++            struct cs_builder *prim_b =
++               work[j] ? panvk_get_cs_builder(primary, j)
++                       : panvk_peek_cs_builder(primary, j);
+             struct cs_index addr = cs_scratch_reg64(prim_b, 0);
+             struct cs_index size = cs_scratch_reg32(prim_b, 2);
+             cs_move64_to(prim_b, addr, cs_root_chunk_gpu_addr(sec_b));
+@@ -2068,7 +2106,9 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+          for (uint32_t s = 0; s < seg_count && !called; s++)
+             called = segs[s].size[j] != 0;
+          if (called) {
+-            struct cs_builder *prim_b = panvk_get_cs_builder(primary, j);
++            struct cs_builder *prim_b =
++               work[j] ? panvk_get_cs_builder(primary, j)
++                       : panvk_peek_cs_builder(primary, j);
+             struct u_trace *prim_ut = &primary->utrace.uts[j];
+             struct u_trace *sec_ut = &secondary->utrace.uts[j];
+             u_trace_clone_append(u_trace_begin_iterator(sec_ut),
+@@ -2137,15 +2177,20 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+ 
+    /* The secondaries may have drawn what the vertex stages read next, and the
+     * primary may have used up its own pending wait before. Their sync points
+-    * are only counted in the registers, so forget what was waited for. */
++    * are only counted in the registers, so forget what was waited for of the
++    * subqueues they had work for. */
+    if (use_lazy_sync(primary)) {
+       struct panvk_device *dev = to_panvk_device(primary->vk.base.device);
+       struct panvk_cs_state *cs = primary->state.cs;
+       const uint32_t vt = PANVK_SUBQUEUE_VERTEX_TILER;
+       const uint32_t frag = PANVK_SUBQUEUE_FRAGMENT;
+ 
+-      for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++)
+-         memset(cs[i].waited_point, 0, sizeof(cs[i].waited_point));
++      for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++) {
++         for (uint32_t j = 0; j < PANVK_SUBQUEUE_COUNT; j++) {
++            if (any_work[j])
++               cs[i].waited_point[j] = 0;
++         }
++      }
+ 
+       if (panvk_vertex_ahead())
+          add_lazy_wait(&cs[vt], frag,
+-- 
+2.53.0
+

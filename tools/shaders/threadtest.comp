@@ -1,0 +1,164 @@
+#version 450
+// Shaders of threadtest.c. The workgroup size and the number of rounds come from the program. Built by threadtest.sh, one file for each KIND.
+// For the times:
+//   ARITHMETIC  16 values per thread, only calculations
+//   REGISTERS   the same with 44 values, which do not fit into 32 registers
+//   SCRATCH     keeps values in an array of its own, without a barrier
+//   SHARED      hands values to other threads of the workgroup through shared memory
+//   MEMORY      both together
+//   COPY        copies 64 bytes per thread from one buffer to another
+//   TEXTURE     reads a texture at scattered places, each place depends on the value before
+// For right values when threads of several workgroups run side by side:
+//   IDS         every number a thread can know about its place
+//   RESOURCES   buffers, textures, samplers and images chosen by the number of the workgroup
+//   ATOMICS     counters that all threads share
+//   LOCALS      an array per thread, loops and early ends that depend on the workgroup
+//   ALONE       shared memory without a barrier
+// Every float stays a whole number below 2^24, so 32-bit floats are exact and the processor gets the same result.
+layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z_id = 2) in;
+layout(constant_id = 0) const uint LX = 1;
+layout(constant_id = 1) const uint LY = 1;
+layout(constant_id = 2) const uint LZ = 1;
+layout(std430, binding = 0) writeonly buffer B { uint result[]; };
+layout(push_constant) uniform P { uint width, rounds, spoil, pad; uvec3 base; } p;
+const uint THREADS = LX * LY * LZ;
+uint mixed(uint h, uint v) { h = (h ^ v) * 16777619u; return h ^ h >> 15; }
+void put(uint at, uint r) { result[at] = at == p.spoil ? r ^ 1u : r; }
+
+#if defined(ARITHMETIC) || defined(REGISTERS)
+float wrap(float x) { return x - floor(x * (1.0 / 4096.0)) * 4096.0; }
+#ifdef REGISTERS
+#define EACH(F) F(0,1) F(1,2) F(2,3) F(3,4) F(4,5) F(5,6) F(6,7) F(7,8) F(8,9) F(9,10) F(10,11) F(11,12) F(12,13) F(13,14) F(14,15) F(15,16) F(16,17) F(17,18) F(18,19) F(19,20) F(20,21) F(21,22) \
+  F(22,23) F(23,24) F(24,25) F(25,26) F(26,27) F(27,28) F(28,29) F(29,30) F(30,31) F(31,32) F(32,33) F(33,34) F(34,35) F(35,36) F(36,37) F(37,38) F(38,39) F(39,40) F(40,41) F(41,42) F(42,43) F(43,0)
+#else
+#define EACH(F) F(0,1) F(1,2) F(2,3) F(3,4) F(4,5) F(5,6) F(6,7) F(7,8) F(8,9) F(9,10) F(10,11) F(11,12) F(12,13) F(13,14) F(14,15) F(15,0)
+#endif
+#define START(a, b) float v##a = wrap(s * 3.0 + float(a) * 37.0);
+#define STEP(a, b) v##a = wrap(v##a * 1021.0 + v##b);
+#define END(a, b) r = r * 31u + uint(v##a);
+void main() {
+  uint id = gl_GlobalInvocationID.y * p.width + gl_GlobalInvocationID.x, r = 0;
+  float s = float(id & 1023u);
+  EACH(START)
+  for (uint k = 0; k < p.rounds; k++) { EACH(STEP) }
+  EACH(END)
+  put(id, r ^ id * 2654435761u);
+}
+#endif
+
+#ifdef SCRATCH
+void main() {
+  uint id = gl_GlobalInvocationID.y * p.width + gl_GlobalInvocationID.x, r = 0, own[64];
+  for (uint i = 0; i < 64; i++) own[i] = id * 2654435761u + i * 40503u;
+  for (uint k = 0; k < p.rounds; k++) for (uint i = 0; i < 4; i++) { uint at = (id + k * 11 + i * 17) % 64; own[at] = own[at] * 5u + own[(id + k * 7 + i * 13) % 64]; }
+  for (uint i = 0; i < 64; i++) r = r * 31u + own[i];
+  put(id, r);
+}
+#endif
+
+#ifdef SHARED
+shared uvec4 handed[THREADS];
+void main() {
+  uint id = gl_GlobalInvocationID.y * p.width + gl_GlobalInvocationID.x, me = gl_LocalInvocationIndex;
+  uvec4 v = id * 2654435761u + uvec4(0, 1, 2, 3) * 40503u;
+  for (uint k = 0; k < p.rounds; k++) {
+    handed[me] = v; barrier();
+    v = v * 5u + handed[(me + k * 5 + 1) % THREADS].yzwx; barrier();
+  }
+  put(id, ((v.x * 31u + v.y) * 31u + v.z) * 31u + v.w);
+}
+#endif
+
+#ifdef MEMORY
+const uint WORDS = 64;
+shared uint handed[THREADS * 4];
+void main() {
+  uint id = gl_GlobalInvocationID.y * p.width + gl_GlobalInvocationID.x, r = 0;
+  uint me = gl_LocalInvocationIndex, own[WORDS];
+  for (uint i = 0; i < WORDS; i++) own[i] = id * 2654435761u + i * 40503u;
+  for (uint k = 0; k < p.rounds; k++) {
+    for (uint i = 0; i < 4; i++) handed[me * 4 + i] = own[(id + k * 7 + i * 13) % WORDS];
+    barrier();
+    uint other = (me + k * 5 + 1) % THREADS;
+    for (uint i = 0; i < 4; i++) { uint at = (id + k * 11 + i * 17) % WORDS; own[at] = own[at] * 5u + handed[other * 4 + i]; }
+    barrier();
+  }
+  for (uint i = 0; i < WORDS; i++) r = r * 31u + own[i];
+  put(id, r);
+}
+#endif
+
+#ifdef COPY
+layout(std430, binding = 1) readonly buffer From { uvec4 from[]; };
+layout(std430, binding = 2) writeonly buffer To { uvec4 to[]; };
+void main() {
+  uint id = gl_GlobalInvocationID.y * p.width + gl_GlobalInvocationID.x;
+  for (uint i = 0; i < 4; i++) { uvec4 v = from[id * 4 + i]; if (id == p.spoil && i == 0) v.x ^= 1u; to[id * 4 + i] = v; }
+}
+#endif
+
+#if defined(TEXTURE) || defined(RESOURCES)
+layout(binding = 3) uniform utexture2D pics[4];
+layout(binding = 4) uniform sampler samplers[2];
+#endif
+#ifdef TEXTURE
+void main() {
+  uint id = gl_GlobalInvocationID.y * p.width + gl_GlobalInvocationID.x, h = mixed(1u, id);
+  for (uint k = 0; k < p.rounds; k++) h = mixed(h, texelFetch(usampler2D(pics[3], samplers[0]), ivec2(h & 511u, h >> 9 & 511u), 0).x);
+  put(id, h);
+}
+#endif
+
+#if defined(IDS) || defined(RESOURCES) || defined(ATOMICS) || defined(LOCALS) || defined(ALONE)
+layout(std430, binding = 5) readonly buffer In { uint v[]; } ins[4];
+layout(std140, binding = 6) uniform Un { uvec4 v[64]; } uniforms[4];
+layout(std430, binding = 7) buffer Out { uint v[]; } outs[4];
+layout(binding = 8, r32ui) uniform uimage2D images[4];
+#ifdef ALONE
+shared uint own[THREADS];
+#endif
+void main() {
+  uvec3 wg = gl_WorkGroupID, place = wg - p.base, count = gl_NumWorkGroups;
+  uint group = (place.z * count.y + place.y) * count.x + place.x, me = gl_LocalInvocationIndex, at = group * THREADS + me, h = mixed(7u, at), r = h;
+#ifdef IDS
+  uvec3 l = gl_LocalInvocationID, g = gl_GlobalInvocationID;
+  r = mixed(mixed(mixed(r, wg.x), wg.y), wg.z); r = mixed(mixed(mixed(r, l.x), l.y), l.z); r = mixed(mixed(mixed(r, g.x), g.y), g.z); r = mixed(mixed(mixed(r, count.x), count.y), count.z);
+#endif
+#ifdef RESOURCES
+  // Each choice is the same for the whole workgroup and nothing more, so no nonuniformEXT is needed.
+  uint a = (wg.x + wg.y * 3 + wg.z) % 4, b = (wg.x / 2 + wg.y) % 4, s = (wg.x + wg.z) % 2;
+  uint len = ins[a].v.length(), c = len / 256 % 4; // the length differs, and chooses the next buffer
+  r = mixed(mixed(r, len), ins[a].v[h % len]); r = mixed(r, uniforms[b].v[h % 64][h >> 8 & 3u]); r = mixed(r, uniforms[c].v[h >> 10 & 63u].y);
+  ivec2 size = textureSize(usampler2D(pics[b], samplers[0]), 0); r = mixed(r, uint(size.x));
+  r = mixed(r, texelFetch(usampler2D(pics[a], samplers[0]), ivec2(h & 63u, h >> 6 & 63u), 0).x);
+  // Outside of the picture: one sampler starts again at the other side, the other one stays at the edge.
+  r = mixed(r, textureLod(usampler2D(pics[b], samplers[s]), vec2(1.0) + (vec2(h >> 3 & 63u, h >> 12 & 63u) + 0.5) / vec2(size), 0.0).x);
+  r = mixed(r, imageLoad(images[a], ivec2(h & 63u, h >> 7 & 31u)).x);
+  uint word = h >> 5 & 1023u, x = h >> 4 & 63u, y = h >> 13 & 15u;
+  atomicAdd(outs[b].v[word], h); outs[a].v[1024 + word] = word * 4 + a + 1;
+  imageAtomicAdd(images[a], ivec2(x, 32 + y), h); imageStore(images[b], ivec2(x, 48 + y), uvec4(y * 256 + x * 4 + b + 1));
+#endif
+#ifdef ATOMICS
+  // Every thread gets a number that no other thread has.
+  r = atomicAdd(outs[0].v[0], 1u);
+  uint word = h >> 5 & 1023u; atomicMax(outs[1].v[word], h); atomicXor(outs[1].v[1024 + word], h);
+  uint slot = wg.x % 64, old = outs[2].v[slot], seen; // counts by comparing, the way a lock works
+  while ((seen = atomicCompSwap(outs[2].v[slot], old, old + 1)) != old) old = seen;
+#endif
+#ifdef LOCALS
+  uint mine[32]; for (uint i = 0; i < 32; i++) mine[i] = h + i * 40503u;
+  uint n = 3 + group % 7 + me % 3;
+  if (group % 11 == 3) { put(at, r); return; }
+  for (uint k = 0; k < n; k++) {
+    mine[(r + k) % 32] = mine[(r >> 5) % 32] * 5u + k;
+    if (group % 5 == 1 && k > 2) continue;
+    r = mixed(r, mine[(h + k) % 32]); if (r % 13 == 0) break;
+  }
+#endif
+#ifdef ALONE
+  atomicExchange(own[me], h);
+  for (uint k = 0; k < 8; k++) r = mixed(r, atomicAdd(own[me], k + 1));
+#endif
+  put(at, r);
+}
+#endif

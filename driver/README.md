@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.5.2 (Mali-G1) |
-| File | `panvk_danishsalute_v0.5.2_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.5.2` |
+| In the app's driver list | PanVK DanishSalute v0.6.0 (Mali-G1) |
+| File | `panvk_danishsalute_v0.6.0_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.6.0` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -297,3 +297,4 @@ The stalls have not been measured in a game yet.
 | v0.5.2-beta4 | patch 0078 | vertex work starts early by default, 13% more fps in Fallout 4. Short runs of Fallout 4, GTA 5, Fallout: New Vegas and Batman without flashes, Batman froze three times for about 5 seconds. Passes the gate with and without Kraid |
 | **v0.5.2** | none | the same driver as v0.5.2-beta4 under its release name |
 | v0.6.0-beta2 | patches 0079 to 0083 | less work for passes with old depth and for very small passes, two fixes for resolves. Passes the gate with and without Kraid. A two minute run of Fallout 4 looks right: 51 to 60 fps, about 38 once the phone is hot. Speed and memory not compared with v0.5.2 in a game |
+| **v0.6.0** | none | the same driver as v0.6.0-beta2 under its release name |

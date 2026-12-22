@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.5.2, 2026-12-22. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.6.0, 2026-12-22. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Warning: flashes of pure colour are possible in some programs
@@ -20,7 +20,7 @@ What still needs fixing, most important first. State of v0.5.2, 2026-12-22. Solv
 ## Batman: Arkham Asylum freezes for about 5 seconds
 
 - **Seen** in one session with v0.5.2: three freezes of about 5.07 s each, and uneven frames near 30 fps. The log shows no GPU error.
-- **Not known:** the cause, and whether v0.5.1 or the phone's own driver do it too.
+- **Not known:** the cause, and whether v0.5.1, v0.6.0 or the phone's own driver do it too.
 - **Next:** the same place with `PANVK_VERTEX_AHEAD=0`.
 
 ## Tessellated draws are slower than on the phone's own driver
@@ -74,7 +74,9 @@ What still needs fixing, most important first. State of v0.5.2, 2026-12-22. Solv
 ## Slower than the phone's own driver in a native 3D game
 
 - **Pixel work is the larger part.** Per frame with v0.5.0: 14.2 M pixel cycles against 10.5 M, 5.7 M vertex cycles against 4.0 M.
-- **Render passes that load old depth:** each costs one extra pixel thread per pixel, the phone's own driver none. 60 full screen passes: 9.1 ms against 7.5
+- **Small render passes:** one with a small draw costs about 27 us, 12 on the phone's own driver (`tools/passts`, 5x3 pixels). The queue for pixel work is
+  the limit, not vertex work.
+- **Render passes that load old depth:** since v0.6.0 only in tiles that are drawn to. There each costs one extra pixel thread per pixel, the phone's own driver none. 60 full screen passes: 9.1 ms against 7.5
   (scene 15 of `tools/pixeltest`). In the benchmark 25% of pixel threads look for hidden pixels, 8.5% on the phone's own driver, and patch 0071 hardly
   changed that. The game of [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1) has about 185 passes per frame. Next: find out how the phone's own driver loads depth.
 - **Reading constants** in pixel shaders is the slowest part in `tools/pixeltest`: 3.8 ms against 1.1 on the phone's own driver (scene 4, 2026-12-21). Arithmetic takes about 7.5 ms

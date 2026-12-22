@@ -1,0 +1,133 @@
+From effbb50313772e4038a9bd9a607fa77cd9c505a9 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 22 Dec 2026 13:16:37 +0000
+Subject: [PATCH] panvk/csf: leave the texture cache invalidation to the
+ fragment job
+
+A barrier in front of a render pass made the fragment subqueue invalidate
+the texture caches and wait for that. Since v13 the fragment job does this
+itself when it starts. This change rests on that: the only source for it is
+the comment in issue_fragment_jobs(), there is no public documentation.
+
+Only v14 and later, and only if no other cache has to be flushed. The wait
+for earlier fragment jobs stays. PANVK_FRAG_INVAL=1 brings the
+invalidation back.
+
+Vertex shaders of geometry and tessellation draws run on the compute
+subqueue. For a barrier that only names graphics stages that subqueue got
+no invalidation of its own, which the one of the fragment subqueue could
+hide. Now the first such draw afterwards asks for it.
+
+Small passes with a wait for the pass before: 0.77 of the time for a clear,
+0.84 to 0.91 for a draw that reads the pass before.
+---
+ src/panfrost/vulkan/csf/panvk_cmd_buffer.h    |  6 ++++
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c | 35 ++++++++++++++++++-
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c   |  9 +++++
+ 3 files changed, 49 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+index f98061ed..3ab95dee 100644
+--- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+@@ -694,6 +694,12 @@ struct panvk_cmd_buffer {
+ 
+       /* See panvk_keep_vt_lazy_sync() */
+       bool keep_vt_lazy_sync;
++      /* The fragment subqueue left out a texture cache invalidation, see
++       * cmd_flush_lazy_sync(). Vertex shaders of geometry and tessellation
++       * draws run on the compute subqueue, which has no invalidation of its
++       * own for barriers that only name graphics stages. So the next such
++       * draw asks for one. */
++      bool frag_inval_skipped;
+       /* Set by EndCommandBuffer: the stream of this subqueue does more than
+        * count sync points, see CmdExecuteCommands. */
+       bool has_work[PANVK_SUBQUEUE_COUNT];
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 5a304c3f..7fe71b93 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -1305,12 +1305,42 @@ use_lazy_sync(const struct panvk_cmd_buffer *cmdbuf)
+              ->kbase_node_path[0];
+ }
+ 
++/* Since v13 a fragment job invalidates the texture caches itself when it
++ * starts, see issue_fragment_jobs(). PANVK_FRAG_INVAL=1: also invalidate them
++ * before, as in older versions. */
++static bool
++skip_frag_inval(void)
++{
++#if PAN_ARCH >= 14
++   static int skip = -1;
++   int v = p_atomic_read(&skip);
++
++   if (v < 0) {
++      v = !debug_get_bool_option("PANVK_FRAG_INVAL", false);
++      p_atomic_set(&skip, v);
++   }
++   return v;
++#else
++   return false;
++#endif
++}
++
+ void
+ panvk_per_arch(cmd_flush_lazy_sync)(struct panvk_cmd_buffer *cmdbuf,
+                                     uint32_t subqueue)
+ {
+    struct panvk_cs_state *cs = &cmdbuf->state.cs[subqueue];
+-   const struct panvk_lazy_sync lazy = cs->lazy;
++   struct panvk_lazy_sync lazy = cs->lazy;
++
++   /* Only fragment jobs read through these caches on this subqueue. */
++   if (subqueue == PANVK_SUBQUEUE_FRAGMENT &&
++       lazy.cache_flush.l2 == MALI_CS_FLUSH_MODE_NONE &&
++       lazy.cache_flush.lsc == MALI_CS_FLUSH_MODE_NONE &&
++       lazy.cache_flush.others != MALI_CS_OTHER_FLUSH_MODE_NONE &&
++       skip_frag_inval()) {
++      lazy.cache_flush.others = MALI_CS_OTHER_FLUSH_MODE_NONE;
++      cmdbuf->state.frag_inval_skipped = true;
++   }
+ 
+    /* First, because the functions below ask for the builder again. */
+    memset(&cs->lazy, 0, sizeof(cs->lazy));
+@@ -1906,6 +1936,8 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+                             (cmdbuf->flags &
+                              VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT));
+ 
++      /* Nobody knows what the command buffers before this one left out. */
++      cmdbuf->state.frag_inval_skipped = skip_frag_inval();
+       cmdbuf->state.frag_wrote_linear = linear;
+       cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].lazy =
+          (struct panvk_lazy_sync){
+@@ -2195,6 +2227,7 @@ panvk_per_arch(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+          }
+       }
+ 
++      primary->state.frag_inval_skipped = skip_frag_inval();
+       if (panvk_vertex_ahead())
+          add_lazy_wait(&cs[vt], frag,
+                        cs[frag].sync_point_base + cs[frag].relative_sync_point);
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 6c279760..0a42dca8 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -6768,6 +6768,15 @@ panvk_cmd_draw(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_info draw)
+    cmdbuf->state.vertex_writes_memory |= writes_memory;
+    bool keep = cmdbuf->state.keep_vt_lazy_sync;
+ 
++   /* This draw's vertex shader runs on the compute subqueue. */
++   if (unlikely(cmdbuf->state.frag_inval_skipped) &&
++       (eff || cmdbuf->state.gfx.tes.shader || draw.gpu_prerast_generated ||
++        gpu_prerast_xfb_active(cmdbuf))) {
++      cmdbuf->state.cs[PANVK_SUBQUEUE_COMPUTE].lazy.cache_flush.others |=
++         MALI_CS_OTHER_FLUSH_MODE_INVALIDATE;
++      cmdbuf->state.frag_inval_skipped = false;
++   }
++
+    if (needs_wait)
+       (void)panvk_get_cs_builder(cmdbuf, PANVK_SUBQUEUE_VERTEX_TILER);
+    else
+-- 
+2.53.0
+

@@ -24,7 +24,7 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 - **1.0.0:** five games look right and run without crashes, three of them Windows games through DXVK, the gate passes, and someone has tested it
   on a second phone
 
-Every version passes `check.sh` in both modes and is looked at in a game before it is released. v0.1.0-dev1 to v0.1.0-dev25 were development
+Every main version passes `check.sh` in both modes, a minor version after v0.6.0 a smaller part of it (see [WORKFLOW.md](../WORKFLOW.md)). Each is looked at in a game before it is released. v0.1.0-dev1 to v0.1.0-dev25 were development
 builds, before this rule. The v2.0.0-g1fix packages are faux123's driver with small fixes, not these builds, even if their number is higher.
 
 ## vktest on the Find X9, 2026-12-13

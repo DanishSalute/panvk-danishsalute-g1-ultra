@@ -9,7 +9,7 @@
 3. **Measure before guessing.** After two wrong guesses, stop and collect data: counters (`tools/gpucount`), logs, or a comparison with the stock driver.
 4. **One change, one patch, one commit.** To undo it, revert the commit and build again.
 5. **First make it work, then the gate.** A patch has to show its effect in the small test and in a game. Only then it goes through `driver/check.sh`. Nothing is committed or released
-   as a version without passing it.
+   as a version without passing it, in the size that fits the version (see "The gate").
 6. **Done needs proof.** A goal is finished when a test, a tag or a recorded result shows it.
 
 ## Branches
@@ -43,6 +43,17 @@ Known gap: the gate does not catch stalls that only show up in a real game.
 It runs once for each finished patch, after the game, the way games run the driver (`SWITCH=PAN_USE_KRAID=none`). The run with the new shader compiler
 (`SWITCH=PAN_USE_KRAID=all`) is only needed before a release, or when a patch changes the shader compiler. `QUICK=1` only runs the first
 checks, so that a patch does not go into a game with a broken screen or picture. It is not a pass.
+
+Betas and minor versions get a smaller gate: `ONLY="shaders vktest" driver/check.sh kraid 0.3.1` runs the first checks and then only the named parts.
+
+| For | What runs |
+|---|---|
+| Beta | the first checks and the parts that fit the patch |
+| Minor version, like 0.6.1 | the same and `vktest` |
+| Main version, like 0.7.0 | everything, in both modes |
+| A patch for memory, waiting between jobs or geometry memory | everything, without the new shader compiler, in a minor version too |
+
+The release text says which parts were left out. The small gate leaves the list of vktest results as it is.
 
 It takes about 10 minutes and shows nothing on the phone's screen.
 Set `NDK` to your Android NDK folder first.

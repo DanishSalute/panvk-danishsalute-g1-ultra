@@ -1,0 +1,79 @@
+From 8b309881c4937e5062fc28c7c30dfb4bc139a05a Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 22 Dec 2026 12:15:06 +0000
+Subject: [PATCH] panvk: do not fold a resolve into a multi-sample store for
+ partial tiles
+
+A direct colour resolve has the render target in bounds and the
+resolve image on the border. Folding it into the store (AVERAGE)
+leaves the border pixels to the post-frame resolve shader, which
+only writes sample 0. When the resolve target is AFBC, the tiling
+area is aligned to the blocks, so border pixels are stored, and the
+AVERAGE store mixes the post result with the untouched preloaded
+samples: border pixels got the resolved content instead of their
+old content. Depth folded to SAMPLE_0 and was unaffected.
+
+Keep the resolve in the shader when there are partial tiles, the
+two sides come from different sources, and the folded store would
+combine samples. Aligned and full-area resolves still fold.
+---
+ src/panfrost/lib/pan_fb.c | 25 +++++++++++++++++++++++--
+ 1 file changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/lib/pan_fb.c b/src/panfrost/lib/pan_fb.c
+index 8fa4cac9..222ff112 100644
+--- a/src/panfrost/lib/pan_fb.c
++++ b/src/panfrost/lib/pan_fb.c
+@@ -191,6 +191,7 @@ resolve_msaa_can_fold(struct pan_fb_resolve_op_msaa rm,
+ static void
+ fold_resolve_into_store_target(enum pipe_format format,
+                                uint8_t fb_sample_count,
++                               bool has_partial_tiles,
+                                enum pan_fb_resolve_op self_op,
+                                struct pan_fb_resolve_target *resolve,
+                                struct pan_fb_store_target *store)
+@@ -237,6 +238,21 @@ fold_resolve_into_store_target(enum pipe_format format,
+    if (msaa == PAN_FB_MSAA_COPY_IDENTICAL)
+       msaa = PAN_FB_MSAA_COPY_SAMPLE_0;
+ 
++   /* With partial tiles (e.g. an AFBC resolve target whose blocks extend
++    * past the render area), the IMAGE side is handled by the post-frame
++    * resolve shader, which only writes sample 0. Folding the other side
++    * into a multi-sample store would average that result with the
++    * untouched preloaded samples, so border pixels would get the
++    * resolved content instead of their old content. Keep the resolve
++    * in the shader in that case. */
++   if (has_partial_tiles &&
++       ((resolve->in_bounds.resolve == PAN_FB_RESOLVE_IMAGE) !=
++        (resolve->border.resolve == PAN_FB_RESOLVE_IMAGE)) &&
++       (msaa == PAN_FB_MSAA_COPY_AVERAGE ||
++        msaa == PAN_FB_MSAA_COPY_MIN ||
++        msaa == PAN_FB_MSAA_COPY_MAX))
++      return;
++
+    /* At this point, we know we can fold the resolve */
+    store->msaa = msaa;
+ 
+@@ -259,12 +275,17 @@ GENX(pan_fb_fold_resolve_into_store)(const struct pan_fb_layout *fb,
+    if (fb->sample_count == 1)
+       return;
+ 
++   const bool has_partial_tiles = pan_fb_has_partial_tiles(fb);
++
+    fold_resolve_into_store_target(fb->z_format, fb->sample_count,
+-                                  PAN_FB_RESOLVE_Z, &resolve->z, &store->zs);
++                                  has_partial_tiles, PAN_FB_RESOLVE_Z,
++                                  &resolve->z, &store->zs);
+    fold_resolve_into_store_target(fb->s_format, fb->sample_count,
+-                                  PAN_FB_RESOLVE_S, &resolve->s, &store->s);
++                                  has_partial_tiles, PAN_FB_RESOLVE_S,
++                                  &resolve->s, &store->s);
+    for (unsigned rt = 0; rt < fb->rt_count; rt++) {
+       fold_resolve_into_store_target(fb->rt_formats[rt], fb->sample_count,
++                                     has_partial_tiles,
+                                      PAN_FB_RESOLVE_RT(rt),
+                                      &resolve->rts[rt], &store->rts[rt]);
+    }
+-- 
+2.53.0
+

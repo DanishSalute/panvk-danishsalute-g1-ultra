@@ -1,0 +1,70 @@
+From a10aebf8e18bf94d8a7c5e3419e7b39135baa914 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Mon, 21 Dec 2026 15:42:57 +0000
+Subject: [PATCH] panvk/csf: a secondary that continues a pass must not claim a
+ linear write
+
+A game shows its picture in a linear image, so dev->linear_targets is set
+for the whole device. BeginCommandBuffer then started every command
+buffer, secondaries too, with frag_wrote_linear and the memory mark on
+the vertex queue. A secondary that continues a render pass has no
+barrier that clears it, vkCmdExecuteCommands ORed it into the primary,
+and the next pass waited at once: with PANVK_VERTEX_AHEAD=1 the vertex
+queue waited for pixels in every pass (72 atonce_memflag per submit in
+the recorded Fallout 4 frame, task 009 log build).
+
+Such a secondary cannot know the attachments of the pass it continues.
+Start it with neither mark. The primary knows its attachments and sets
+frag_wrote_linear for the pass in issue_fragment_jobs, as before; drop
+the inherits_render_ctx() clause there that claimed the write for a
+continuing secondary. A primary still starts with the careful
+assumption once; its first wait for pixels clears it.
+
+Secondaries with a render pass of their own keep the old behaviour, and
+frag_writes_memory is untouched. The default (PANVK_VERTEX_AHEAD off)
+still waits for render passes everywhere (0062).
+
+Test: none on the phone yet. tools/synctest.c with SECOND=1 NOSTORE=1
+PANVK_DVS=0 (its secondaries have passes of their own, no CONTINUE) and
+the recorded Fallout 4 frame with the 009 counters, PANVK_VERTEX_AHEAD=1:
+atonce_memflag should fall from 72 per submit to nearly 0.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c | 5 ++++-
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c   | 5 +++--
+ 2 files changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+index 1f5a69e8..5a304c3f 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -1901,7 +1901,10 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+     * command buffer waits at its end, and only the caches are left. */
+    if (use_lazy_sync(cmdbuf)) {
+       struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+-      const bool linear = p_atomic_read(&dev->linear_targets);
++      const bool linear = p_atomic_read(&dev->linear_targets) &&
++                          !(cmdbuf->vk.level == VK_COMMAND_BUFFER_LEVEL_SECONDARY &&
++                            (cmdbuf->flags &
++                             VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT));
+ 
+       cmdbuf->state.frag_wrote_linear = linear;
+       cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].lazy =
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index d3c0b88c..ed861f91 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -8123,8 +8123,9 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+       cmdbuf->state.gfx.frag_written.overflow = true;
+ 
+    if (p_atomic_read(&dev->linear_targets) &&
+-       (inherits_render_ctx(cmdbuf) ||
+-        panvk_per_arch(cmd_renders_to_linear)(cmdbuf)))
++       !(cmdbuf->vk.level == VK_COMMAND_BUFFER_LEVEL_SECONDARY &&
++         (cmdbuf->flags & VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT)) &&
++       panvk_per_arch(cmd_renders_to_linear)(cmdbuf))
+       cmdbuf->state.frag_wrote_linear = true;
+ 
+    /* Now initialize the fragment bits. */
+-- 
+2.53.0
+

@@ -3,6 +3,20 @@
 What still needs fixing, most important first. State of v0.5.1, 2026-12-21. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
+## Warning: flashes of pure colour are possible in some programs
+
+- **What:** single frames with bright yellow, red or blue areas. Since patch 0078, in every version after v0.5.1, vertex work starts before the pixels
+  of earlier render passes are done. That is faster, 13% more fps in Fallout 4, but an emulator showed these flashes with it.
+- **Turn it off:** set `PANVK_VERTEX_AHEAD=0` for the program before it starts. Do this first if you are sensitive to flashing light.
+- **Off by itself** in programs whose name starts with `dev.nxnative.` (flashes seen) or `dev.eldennative.` (same base, not tested), and when the driver
+  cannot read the program's name. `PANVK_VERTEX_AHEAD=1` turns it on there too. The log says once what applies, `panvk: vertex ahead on (default)`
+  or `off (known to flash: ...)`.
+- **Seen without flashes:** short runs of Fallout 4, GTA 5, Fallout: New Vegas and a Batman game, a few minutes each. Other programs can still flash. Please report them.
+- **Cause not known.** Waiting for fragments stops the flashes; waiting for earlier vertex work or emptying the texture caches does not. Also ruled out:
+  deferred vertex shading, linear images that are also buffers (patch 0058), fragment shaders that write memory, command buffers that do not know
+  about waits of the one before, and geometry memory that is used again too early (`tools/aheadtest.c`).
+- **Next:** find out whether the vertex stages read something too early or overwrite something too early.
+
 ## Tessellated draws are slower than on the phone's own driver
 
 - **Measured** with `tools/tesstest`, 300 draws per frame with one control point per patch. Patch 0068 made small draws
@@ -74,16 +88,6 @@ What still needs fixing, most important first. State of v0.5.1, 2026-12-21. Solv
   0032). Patch 0050 made it worse for 18 shaders and better for 5. Trying 1000 random instruction orders finds only about 20 more, so the rest needs changes before instruction ordering.
 - **Clip distances:** with patch 0059 a pixel shader only looks for them when the vertex shader writes them. Draws that do use them still cost extra
   loads and a discard, because the GPU has no hardware for it.
-
-## Vertex work waits for earlier render passes, which costs speed
-
-- Patch 0038 let vertex work start early, and an emulator showed short flashes of pure colour. Patch 0062 makes it wait again, and the flashes are
-  gone since v0.3.0. With 120 render passes per picture, the worst case, that costs 11 to 25%, with millions of small triangles 13 to 22%.
-- **Cause not known.** Waiting for fragments stops the flashes; waiting for earlier vertex work or emptying the texture caches does not. Also ruled out:
-  deferred vertex shading, linear images that are also buffers (patch 0058), fragment shaders that write memory, command buffers that do not know
-  about waits of the one before, and geometry memory that is used again too early (`tools/aheadtest.c`).
-- **Next:** find out whether the vertex stages read something too early or overwrite something too early. `PANVK_VERTEX_AHEAD=1` brings the early start
-  and the flashes back.
 
 ## The GPU is lost with 8 MB of geometry memory and early vertex shading (parked)
 

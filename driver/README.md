@@ -208,6 +208,8 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0077: a secondary command buffer that continues a render pass no longer claims that it wrote a linear image. Without it `PANVK_VERTEX_AHEAD=1` had no effect
   in DirectX 11 games. With it vertex and pixel work overlap: 13% more fps in Fallout 4 at the same GPU clock. The switch still shows coloured flashes in an
   emulator, see [KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
+- 0078: vertex work starts early by default. It still waits in programs known to flash, and when the program's name cannot be read. `PANVK_VERTEX_AHEAD=0` or
+  `=1` always wins. One log line says which case applies.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

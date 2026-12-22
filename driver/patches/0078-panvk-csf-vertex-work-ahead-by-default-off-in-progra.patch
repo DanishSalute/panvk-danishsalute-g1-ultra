@@ -1,0 +1,191 @@
+From 983bfff9040e914a9354c831d32e3fa8d265a83c Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 22 Dec 2026 04:27:25 +0000
+Subject: [PATCH] panvk/csf: vertex work ahead by default, off in programs
+ known to flash
+
+Vertex work can now start before earlier pixel work is done by default
+(PANVK_VERTEX_AHEAD). That is faster because the vertex and pixel work
+overlap instead of waiting for each other. With patches 0076 and 0077 a
+recorded frame takes 16% less time than with v0.5.1, of that about 11%
+through this switch; in the game it is 13% more fps at the same GPU
+clock, all patches together.
+
+It can show coloured flashes in some programs, and the cause is not
+known. Vertex work waits as before in programs whose name starts with
+dev.nxnative. or dev.eldennative. (case-insensitive, suffixes such as
+:game included): the proven case is an emulator, apps built on the same
+base are included as a precaution, not tested. It also waits when no
+program name can be read from /proc/self/cmdline.
+
+The user always wins: PANVK_VERTEX_AHEAD=1 or =0 (also through the
+debug.g1.env property of the wrapper) overrides the default and the
+list. PANVK_VERTEX_AHEAD=0 turns the early start off everywhere.
+
+One log line at the first use says which case applied: on (default),
+off (known to flash: <name>), on/off (set by the user), or off (no
+program name). The decision is worked out once and cached;
+panvk_vertex_ahead() only asks for the cached value.
+
+Not tested on the phone yet. tools/aheadtest.c started with a listed
+name prefix should log the known-to-flash line and show no wrong
+pixels; under its own name it should log the default line.
+---
+ src/panfrost/vulkan/csf/panvk_cmd_buffer.h | 18 ++--
+ src/panfrost/vulkan/meson.build            |  1 +
+ src/panfrost/vulkan/panvk_vertex_ahead.c   | 99 ++++++++++++++++++++++
+ 3 files changed, 107 insertions(+), 11 deletions(-)
+ create mode 100644 src/panfrost/vulkan/panvk_vertex_ahead.c
+
+diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+index 30501041..f98061ed 100644
+--- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
+@@ -834,20 +834,16 @@ panvk_end_tess_batch(struct panvk_cmd_buffer *cmdbuf)
+ }
+ 
+ /* Whether vertex work that reads no images may start before render passes it
+- * should wait for are done. Faster, but an emulator then shows spots of pure
+- * colour for a few frames. Waiting for fragments alone stops that. What the
+- * vertex stages need from them is not known, so this is off. */
++ * should wait for are done. Faster, but in some programs it shows spots of
++ * pure colour for a few frames; the cause is not known. On by default, off in
++ * programs known to flash, and PANVK_VERTEX_AHEAD=0 turns it off everywhere.
++ * The value is worked out once in panvk_vertex_ahead.c. */
++bool panvk_vertex_ahead_cached(void);
++
+ static inline bool
+ panvk_vertex_ahead(void)
+ {
+-   static int cached = -1;
+-   int v = p_atomic_read(&cached);
+-
+-   if (v < 0) {
+-      v = debug_get_bool_option("PANVK_VERTEX_AHEAD", false);
+-      p_atomic_set(&cached, v);
+-   }
+-   return v;
++   return panvk_vertex_ahead_cached();
+ }
+ 
+ /* A secondary that has nothing for a subqueue leaves its pending waits and its
+diff --git a/src/panfrost/vulkan/meson.build b/src/panfrost/vulkan/meson.build
+index 947ee796..917bc905 100644
+--- a/src/panfrost/vulkan/meson.build
++++ b/src/panfrost/vulkan/meson.build
+@@ -65,6 +65,7 @@ libpanvk_files = files(
+   'panvk_physical_device.c',
+   'panvk_priv_bo.c',
+   'panvk_utrace.c',
++  'panvk_vertex_ahead.c',
+   'panvk_wsi.c',
+ )
+ libpanvk_files += [sha1_h]
+diff --git a/src/panfrost/vulkan/panvk_vertex_ahead.c b/src/panfrost/vulkan/panvk_vertex_ahead.c
+new file mode 100644
+index 00000000..c631adbb
+--- /dev/null
++++ b/src/panfrost/vulkan/panvk_vertex_ahead.c
+@@ -0,0 +1,99 @@
++/*
++ * Copyright (c) 2026 DanishSalute
++ * SPDX-License-Identifier: MIT
++ */
++
++#include <fcntl.h>
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include <unistd.h>
++
++#include "util/log.h"
++#include "util/u_atomic.h"
++#include "util/u_debug.h"
++
++/* Programs known to show coloured flashes when vertex work runs ahead of
++ * pixels. The proven case is an emulator; apps built on the same base are
++ * included as a precaution, not tested. Compared case-insensitively
++ * against the start of the program name, because an Android process name
++ * can carry a suffix (such as :game). */
++static const char *const flash_programs[] = {
++   "dev.nxnative.",
++   "dev.eldennative.",
++};
++
++/* First part of /proc/self/cmdline, up to the first zero byte, with any
++ * directory part removed. NULL when the name cannot be read. */
++static const char *
++process_name(void)
++{
++   static char buf[256];
++   const char *base = buf;
++   const char *p;
++   int fd = open("/proc/self/cmdline", O_RDONLY);
++   ssize_t n;
++
++   if (fd < 0)
++      return NULL;
++   n = read(fd, buf, sizeof(buf) - 1);
++   close(fd);
++   if (n <= 0)
++      return NULL;
++   buf[n] = '\0';
++   if (buf[0] == '\0')
++      return NULL;
++   for (p = buf; *p; p++) {
++      if (*p == '/' || *p == '\\')
++         base = p + 1;
++   }
++   return *base ? base : NULL;
++}
++
++/* Worked out once: the user's PANVK_VERTEX_AHEAD always wins; otherwise off
++ * in programs known to flash (and when no program name can be read), on in
++ * everything else. One log line says which case it was. The prototype is
++ * also in csf/panvk_cmd_buffer.h, for the per-arch files that call it. */
++bool panvk_vertex_ahead_cached(void);
++
++bool
++panvk_vertex_ahead_cached(void)
++{
++   static int cached = -1;
++   int v = p_atomic_read(&cached);
++
++   if (v < 0) {
++      if (getenv("PANVK_VERTEX_AHEAD")) {
++         v = debug_get_bool_option("PANVK_VERTEX_AHEAD", false);
++         mesa_logi("panvk: vertex ahead %s (set by the user)",
++                   v ? "on" : "off");
++      } else {
++         const char *name = process_name();
++         bool known_to_flash = false;
++
++         if (name) {
++            for (size_t i = 0; i < ARRAY_SIZE(flash_programs); i++) {
++               if (!strncasecmp(name, flash_programs[i],
++                                strlen(flash_programs[i]))) {
++                  known_to_flash = true;
++                  break;
++               }
++            }
++         }
++         if (!name) {
++            v = false;
++            mesa_logi("panvk: vertex ahead off (no program name)");
++         } else if (known_to_flash) {
++            v = false;
++            mesa_logi("panvk: vertex ahead off (known to flash: %s)", name);
++         } else {
++            v = true;
++            mesa_logi("panvk: vertex ahead on (default)");
++         }
++      }
++      p_atomic_set(&cached, v);
++   }
++   return v;
++}
+-- 
+2.53.0
+

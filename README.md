@@ -140,6 +140,10 @@ To undo it, select another driver. Your system driver is not changed. If the scr
 
 ## Known problems
 
+- **Warning, flashing colours are possible in every version after v0.5.1.** The driver then starts vertex work earlier, which makes games faster (13% more
+  fps in Fallout 4). In some programs it can show short, bright flashes of pure colour. The cause is not known. It is off by itself in programs whose
+  name starts with `dev.nxnative.` or `dev.eldennative.`. **If you are sensitive to flashing light, turn it off before you start a game:** set the
+  environment variable `PANVK_VERTEX_AHEAD=0` in the settings of the game or container. That costs some speed and nothing else.
 - PC (BC) textures are converted, because the GPU cannot read them. BC1 and BC3 colours are within a few levels, but BC3 alpha that varies
   inside a 4x4 block can be off by up to about 30 of 255.
 - One night scene in Outlast 2 shows black rectangles.

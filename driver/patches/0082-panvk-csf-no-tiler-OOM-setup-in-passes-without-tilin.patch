@@ -1,0 +1,109 @@
+From 5d583f38175beb12d66956898db214c22bb58ade Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 22 Dec 2026 13:16:37 +0000
+Subject: [PATCH] panvk/csf: no tiler OOM setup in passes without tiling
+
+A pass that only clears has no tiler descriptors, so it cannot run out of
+tiler memory. Do not fill the OOM context for it and do not switch the
+handler on and off.
+
+The wait for the vertex/tiler subqueue stays: barriers rely on it, see
+add_execution_dependency().
+
+Passes of 5x3 pixels that only clear: 17.5 to 15.0 us, with a wait for the
+pass before 25.3 to 20.2 us. Passes with draws do not change.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 66 ++++++++++++---------
+ 1 file changed, 39 insertions(+), 27 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index 0dc5dad3..6c279760 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -8165,37 +8165,48 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+                               MAX_LAYERS_PER_TILER_DESC);
+    }
+ 
+-   /* Update the Tiler OOM context */
+-   setup_tiler_oom_ctx(cmdbuf);
+-
+-   /* Enable the oom handler before waiting for the vertex/tiler work.
+-    * At this point, the tiler oom context has been set up with the correct
+-    * state for this renderpass, so it's safe to enable. */
++   /* A pass without tiling, such as one that only clears, cannot run out of
++    * tiler memory, so it needs neither the OOM context nor the handler. The
++    * handler is only on around the wait below, so it is off here, and the next
++    * pass with tiling writes its own context before it switches it on. */
+    struct cs_index addr_reg = cs_scratch_reg64(b, 0);
+    struct cs_index length_reg = cs_scratch_reg32(b, 2);
+-   uint32_t handler_idx = calc_tiler_oom_handler_idx(cmdbuf);
+-   uint64_t handler_addr = dev->tiler_oom.handlers_bo->addr.dev +
+-                           handler_idx * dev->tiler_oom.handler_stride;
+-   cs_move64_to(b, addr_reg, handler_addr);
+-   cs_move32_to(b, length_reg, dev->tiler_oom.handler_stride);
+-   cs_set_exception_handler(b, MALI_CS_EXCEPTION_TYPE_TILER_OOM, addr_reg,
+-                            length_reg);
+-
+-   /* Wait for the tiling to be done before submitting the fragment job. */
++
++   if (needs_tiling) {
++      /* Update the Tiler OOM context */
++      setup_tiler_oom_ctx(cmdbuf);
++
++      /* Enable the oom handler before waiting for the vertex/tiler work.
++       * At this point, the tiler oom context has been set up with the correct
++       * state for this renderpass, so it's safe to enable. */
++      uint32_t handler_idx = calc_tiler_oom_handler_idx(cmdbuf);
++      uint64_t handler_addr = dev->tiler_oom.handlers_bo->addr.dev +
++                              handler_idx * dev->tiler_oom.handler_stride;
++      cs_move64_to(b, addr_reg, handler_addr);
++      cs_move32_to(b, length_reg, dev->tiler_oom.handler_stride);
++      cs_set_exception_handler(b, MALI_CS_EXCEPTION_TYPE_TILER_OOM, addr_reg,
++                               length_reg);
++   }
++
++   /* Wait for the tiling to be done before submitting the fragment job. Also
++    * without tiling: add_execution_dependency() leaves out waits for the
++    * vertex/tiler subqueue because this one is always there. */
+    wait_finish_tiling(cmdbuf);
+ 
+-   /* Disable the oom handler once the vertex/tiler work has finished.
+-    * We need to disable the handler at this point as the vertex/tiler subqueue
+-    * might continue on to the next renderpass and hit an out-of-memory
+-    * exception prior to the fragment subqueue setting up the tiler oom context
+-    * for the next renderpass.
+-    * By disabling the handler here, any exception will be left pending until a
+-    * new hander is registered, at which point the correct state has been set
+-    * up. */
+-   cs_move64_to(b, addr_reg, 0);
+-   cs_move32_to(b, length_reg, 0);
+-   cs_set_exception_handler(b, MALI_CS_EXCEPTION_TYPE_TILER_OOM, addr_reg,
+-                            length_reg);
++   if (needs_tiling) {
++      /* Disable the oom handler once the vertex/tiler work has finished.
++       * We need to disable the handler at this point as the vertex/tiler
++       * subqueue might continue on to the next renderpass and hit an
++       * out-of-memory exception prior to the fragment subqueue setting up the
++       * tiler oom context for the next renderpass.
++       * By disabling the handler here, any exception will be left pending
++       * until a new hander is registered, at which point the correct state has
++       * been set up. */
++      cs_move64_to(b, addr_reg, 0);
++      cs_move32_to(b, length_reg, 0);
++      cs_set_exception_handler(b, MALI_CS_EXCEPTION_TYPE_TILER_OOM, addr_reg,
++                               length_reg);
++   }
+ 
+    /* Applications tend to forget to describe subpass dependencies, especially
+     * when it comes to write -> read dependencies on attachments. The
+@@ -8204,6 +8215,7 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+     * v13+. We don't do that in panvk, but we provide a debug flag to help
+     * identify those issues. */
+    if (PANVK_DEBUG(IMPLICIT_OTHERS_INV)) {
++      cs_move32_to(b, length_reg, 0);
+       cs_flush_caches(b, MALI_CS_FLUSH_MODE_NONE, MALI_CS_FLUSH_MODE_NONE,
+                       MALI_CS_OTHER_FLUSH_MODE_INVALIDATE, length_reg,
+                       cs_defer(0x0, SB_ID(IMM_FLUSH)));
+-- 
+2.53.0
+

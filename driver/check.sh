@@ -8,7 +8,7 @@
 # changes the shader compiler.
 # QUICK=1 stops after the first checks (screen, picture, memory) and copies the package to the phone, to try a patch in a game. That is not a pass.
 # ONLY="<names>" is the small gate for betas and minor versions: the first checks always run, after them only the parts named here, for example
-# ONLY="shaders vktest". Names: triangles passes waits shaders links hidden blend tess clip depth texdata empty scratch oom stalls vktest.
+# ONLY="shaders vktest". Names: triangles passes waits shaders links hidden blend tess clip depth texdata empty scratch compute oom stalls vktest.
 # It copies the package to the phone, but keeps progress/vktest.txt and the reference driver as they are. That is not a pass either.
 # On a pass it updates progress/vktest.txt and copies the package to the phone's Downloads.
 set -uo pipefail
@@ -16,7 +16,7 @@ export MSYS_NO_PATHCONV=1; cd "$(dirname "$0")/.." || exit 1
 V=$1; VER=$2; T=/data/local/tmp/vkt; R=$(pwd -W 2>/dev/null || pwd); O="$R/driver/out"; NDK=${NDK:?set NDK to your Android NDK folder}; SWITCH=${SWITCH:-A=1}; [ -n "${QUICK:-}" ] && NOCOOL=1
 deliver() { local F=/storage/emulated/0/Download/$(basename "$Z"); adb push "$Z" "$F" > /dev/null && adb shell "content call --uri content://media --method scan_file --arg '$F'" > /dev/null; }
 fail() { echo "STOP: $1"; exit 1; }
-PARTS="triangles passes waits shaders links hidden blend tess clip depth texdata empty scratch oom stalls vktest"
+PARTS="triangles passes waits shaders links hidden blend tess clip depth texdata empty scratch compute oom stalls vktest"
 want() { [ -z "${ONLY:-}" ] || [[ " $ONLY " == *[[:space:]]"$1"[[:space:]]* ]]; }
 [ -z "${ONLY:-}" ] || [ -z "${QUICK:-}" ] || fail "use QUICK or ONLY, not both"
 for p in ${ONLY:-}; do case " $PARTS " in *" $p "*) ;; *) fail "unknown name $p in ONLY, valid names: $PARTS";; esac; done
@@ -24,7 +24,7 @@ bash driver/all.sh "$V" | grep -E 'exit|applied|ours|error' ; [ "${PIPESTATUS[0]
 python driver/package.py "$V" "$VER" "$NDK" || fail "packing failed"
 Z="$O/panvk_danishsalute_v${VER}_mali-g1.adpkg.zip"; rm -rf "$O/check"; mkdir -p "$O/check"; unzip -q "$Z" -d "$O/check" || fail "cannot open the package"
 C=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/clang* | grep -E '/clang(\.exe)?$' | head -1)
-for t in anbtest imagetest swaptest drawtest scratchtest displaytest aliastest usagetest miptest memtest submittest regtest synctest linktest leaktest depthtest resubmittest cliptest biastest aheadtest emptytest zsloadtest stalecache tesstest tessrandom pixeltest blendtest hosttest fartest; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -lm -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
+for t in anbtest imagetest swaptest drawtest scratchtest displaytest aliastest usagetest miptest memtest submittest regtest synctest linktest leaktest depthtest resubmittest cliptest biastest aheadtest emptytest zsloadtest stalecache threadtest tesstest tessrandom pixeltest blendtest hosttest fartest; do "$C" --target=aarch64-linux-android30 -O1 -w "$R/tools/$t.c" -o "$O/check/$t" -ldl -lm -landroid -lnativewindow || fail "cannot compile $t"; adb push "$O/check/$t" $T/ > /dev/null; done
 adb shell "rm -rf $T/check; mkdir -p $T/check"; adb push "$O/check/libvulkan_g1real.so" "$O/check/libvulkan_panfrost.so" "$R/tools/vksuite.sh" $T/check/ > /dev/null || fail "is the phone connected?"
 adb shell "setprop debug.g1.mask ''; setprop debug.g1.env ''; chmod 755 $T/anbtest $T/imagetest $T/swaptest $T/drawtest $T/scratchtest $T/displaytest $T/aliastest $T/usagetest $T/miptest $T/memtest $T/submittest"; E=$(echo "$SWITCH" | tr ';' ' ')
 # A hot phone can slow its GPU down by half, then every time below is wrong. Waits up to 3 minutes for Android to report no throttling and
@@ -129,6 +129,12 @@ echo "== passes without attachments"; S=$(adb shell "cd $T; chmod 755 emptytest;
 fi
 if want scratch; then
 echo "== scratch memory"; for x in A=1 ONE=1; do S=$(adb shell "cd $T; $E $x timeout 60 ./scratchtest $T/check/libvulkan_panfrost.so 40 2>/dev/null" | tr -d '\r' | tail -2); echo "$S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "scratch memory"; done
+fi
+# Compute shaders with small workgroups. Every value is known. Up to v0.6.0 a workgroup of one thread took 14 times as long as it should, because
+# the GPU was not allowed to put several workgroups into one warp (patches 0084 to 0086).
+if want compute; then
+echo "== compute with small workgroups"; adb shell "chmod 755 $T/threadtest"; for x in A=1 ROBUST=1; do S=$(adb shell "cd $T; $E $x timeout 60 ./threadtest $T/check/libvulkan_panfrost.so values 2>/dev/null | tail -2" | tr -d '\r'); echo "$x: $(echo "$S" | head -1)"; [ "$(echo "$S" | tail -1)" = OK ] || fail "wrong values in compute shaders"; done
+S=$(adb shell "cd $T; $E ONLY=arithmetic timeout 60 ./threadtest $T/check/libvulkan_panfrost.so 5 2>/dev/null" | tr -d '\r' | awk '/^arithmetic, (1 thread|256)/ {for (i=1;i<NF;i++) if ($i=="best") print $(i+1)}' | tr '\n' ' '); echo "1 thread per workgroup and 256: $S ms"; echo "$S" | awk '{exit !(NF==2 && $1>0 && $1<3*$2)}' || fail "small workgroups are slow"
 fi
 # Geometry that does not fit into 8 MB is rendered in parts. With deferred vertex shading, which is how games run, that has to work. With early shading
 # the GPU is lost in anything from none to all runs, depending on the state of the phone. That is a known bug, so it is only reported.

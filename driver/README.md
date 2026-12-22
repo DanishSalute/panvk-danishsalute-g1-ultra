@@ -230,6 +230,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   itself has closed the shared memory gap since (b237565114). Not covered by a test on the phone: masks, derivatives, matrices.
   Tried and left out: Mesa a0d593804d (larger compute tasks). Arithmetic in workgroups of 64 gets 25% faster, but copying a large buffer takes 1.5 to 2 times
   as long.
+- 0087: the buffer that carries vertex positions to the tiler has 128 KiB instead of 64, on v14 only. In Fallout 4 it was full for 57% of the
+  tiler's time, now 21%. In the same place: 10 to 17% fewer tiler cycles and about 2.5% fewer GPU cycles per frame (one pair of runs). 256 KiB was not
+  better. With 512 KiB and more nothing is drawn, the reason is not known. `PANVK_GEOM_BUF_KB=64` brings the old size back.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -310,3 +313,5 @@ The stalls have not been measured in a game yet.
 | **v0.6.0** | none | the same driver as v0.6.0-beta2 under its release name |
 | v0.6.1-beta1 | patches 0084 to 0086 | compute shaders with fewer than 16 threads per workgroup are up to 11 times faster, larger ones the same. Passes the small gate (random waits, shaders, links, tessellation, old texture data, scratch memory, compute, vktest) without Kraid. A run of Fallout 4 of two and a half minutes looks right, fps as with v0.6.0. No gain in a game measured |
 | **v0.6.1** | none | the same driver as v0.6.1-beta1 under its release name |
+| v0.6.2-beta1 | patch 0087 as a test build | the size of the position buffer can be chosen, 64 KiB by default. Fallout 4 ran on it with 64 and 128 KiB |
+| v0.6.2-beta2 | patch 0087 | position buffer of 128 KiB by default. Passes the gate without Kraid. No game run with this build yet |

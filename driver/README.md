@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.5.1 (Mali-G1) |
-| File | `panvk_danishsalute_v0.5.1_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.5.1` |
+| In the app's driver list | PanVK DanishSalute v0.5.2 (Mali-G1) |
+| File | `panvk_danishsalute_v0.5.2_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.5.2` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -284,3 +284,5 @@ The stalls have not been measured in a game yet.
 | v0.5.1-beta2 | patches 0073 to 0075 | no more holes in the sky of Fallout 4 in our tests, steady in a first game run. A recorded frame takes the same GPU time as with v0.5.0 (17.1 ms, three rounds in turn). Passes the gate with and without Kraid. Khronos CTS, depth and clipping: 1655 pass, 4 fail, the same 4 as with v0.5.0 |
 | **v0.5.1** | none | the same driver as v0.5.1-beta2 under its release name |
 | v0.5.2-beta1 | patches 0076 and 0077 | passes the gate without Kraid. Fallout 4 looks right, an emulator shows no flashes with the default settings. A recorded frame takes about 6% less time than with v0.5.1 |
+| v0.5.2-beta4 | patch 0078 | vertex work starts early by default, 13% more fps in Fallout 4. Short runs of Fallout 4, GTA 5, Fallout: New Vegas and Batman without flashes, Batman froze three times for about 5 seconds. Passes the gate with and without Kraid |
+| **v0.5.2** | none | the same driver as v0.5.2-beta4 under its release name |

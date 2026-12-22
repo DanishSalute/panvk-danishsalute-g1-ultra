@@ -1,11 +1,11 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.5.1, 2026-12-21. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.5.2, 2026-12-22. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Warning: flashes of pure colour are possible in some programs
 
-- **What:** single frames with bright yellow, red or blue areas. Since patch 0078, in every version after v0.5.1, vertex work starts before the pixels
+- **What:** single frames with bright yellow, red or blue areas. Since v0.5.2 (patch 0078) vertex work starts before the pixels
   of earlier render passes are done. That is faster, 13% more fps in Fallout 4, but an emulator showed these flashes with it.
 - **Turn it off:** set `PANVK_VERTEX_AHEAD=0` for the program before it starts. Do this first if you are sensitive to flashing light.
 - **Off by itself** in programs whose name starts with `dev.nxnative.` (flashes seen) or `dev.eldennative.` (same base, not tested), and when the driver
@@ -16,6 +16,12 @@ What still needs fixing, most important first. State of v0.5.1, 2026-12-21. Solv
   deferred vertex shading, linear images that are also buffers (patch 0058), fragment shaders that write memory, command buffers that do not know
   about waits of the one before, and geometry memory that is used again too early (`tools/aheadtest.c`).
 - **Next:** find out whether the vertex stages read something too early or overwrite something too early.
+
+## Batman: Arkham Asylum freezes for about 5 seconds
+
+- **Seen** in one session with v0.5.2: three freezes of about 5.07 s each, and uneven frames near 30 fps. The log shows no GPU error.
+- **Not known:** the cause, and whether v0.5.1 or the phone's own driver do it too.
+- **Next:** the same place with `PANVK_VERTEX_AHEAD=0`.
 
 ## Tessellated draws are slower than on the phone's own driver
 

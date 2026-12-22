@@ -1,0 +1,88 @@
+From f3fc6026cfca42a2859bab8cc324da4995973e01 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 22 Dec 2026 11:52:58 +0000
+Subject: [PATCH] panvk/csf: load old depth only in tiles that are drawn (v14)
+
+cmd_preload_zs_attachments set PREPASS_ALWAYS on v13+, so the depth
+preload shader ran in every tile even when a pass draws into only a
+few tiles. On v14 use PREPASS_INTERSECT instead, under the same
+always_load() condition v9-v11 already use: when a target must be
+written in empty tiles too (for example a CLEAR), keep
+PREPASS_ALWAYS. PANVK_ZS_PRELOAD_ALWAYS=1 restores the old behaviour.
+
+pan_fix_frame_shader_mode (TSIX-2033) did not know PREPASS_INTERSECT;
+when a clean tile write is forced on any target, switch it to
+PREPASS_ALWAYS like INTERSECT. Whether the erratum also applies to
+PREPASS_INTERSECT is not known, so this stays conservative.
+
+An undrawn tile now skips the preload and is not written back, so its
+depth in memory is unchanged. Needs an on-device picture test
+(zsloadtest) before this can be trusted.
+---
+ src/panfrost/lib/pan_desc.h                      | 11 +++++++++--
+ src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c | 16 ++++++++++++++--
+ 2 files changed, 23 insertions(+), 4 deletions(-)
+
+diff --git a/src/panfrost/lib/pan_desc.h b/src/panfrost/lib/pan_desc.h
+index 27bf80ce..3eeaa2e0 100644
+--- a/src/panfrost/lib/pan_desc.h
++++ b/src/panfrost/lib/pan_desc.h
+@@ -405,10 +405,17 @@ static enum mali_pre_post_frame_shader_mode
+ pan_fix_frame_shader_mode(enum mali_pre_post_frame_shader_mode mode,
+                           bool force_clean_tile)
+ {
++   /* PREPASS_INTERSECT (v13+) is treated like INTERSECT here: whether
++    * TSIX-2033 also applies to it is not known, so stay conservative and
++    * use PREPASS_ALWAYS whenever a clean tile write is forced. */
+    if (force_clean_tile && mode == MALI_PRE_POST_FRAME_SHADER_MODE_INTERSECT)
+       return MALI_PRE_POST_FRAME_SHADER_MODE_ALWAYS;
+-   else
+-      return mode;
++#if PAN_ARCH >= 13
++   if (force_clean_tile &&
++       mode == MALI_PRE_POST_FRAME_SHADER_MODE_PREPASS_INTERSECT)
++      return MALI_PRE_POST_FRAME_SHADER_MODE_PREPASS_ALWAYS;
++#endif
++   return mode;
+ }
+ #endif
+ 
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c b/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
+index 4ca5545d..b3bc1afd 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_frame_shaders.c
+@@ -795,7 +795,7 @@ always_load(const struct pan_fb_load *load,
+           (pan_fb_shader_key_target_written(&key->key.s) && load->s.always);
+ }
+ 
+-#if PAN_ARCH >= 9 && PAN_ARCH <= 11
++#if PAN_ARCH >= 13 || (PAN_ARCH >= 9 && PAN_ARCH <= 11)
+ DEBUG_GET_ONCE_BOOL_OPTION(zs_preload_always, "PANVK_ZS_PRELOAD_ALWAYS", false)
+ #endif
+ 
+@@ -831,9 +831,21 @@ cmd_preload_zs_attachments(struct panvk_cmd_buffer *cmdbuf,
+     * PANVK_ZS_PRELOAD_ALWAYS=1 restores EARLY_ZS_ALWAYS.
+     *
+     * On v13+, we don't have EARLY_ZS_ALWAYS instead we use PREPASS_ALWAYS.
++    * On v14, use PREPASS_INTERSECT like the colour preload, unless the
++    * target has to be written for empty tiles too (always_load()), in
++    * which case the load must happen in every tile. PANVK_ZS_PRELOAD_ALWAYS=1
++    * restores PREPASS_ALWAYS on v14 too.
+     */
+ #if PAN_ARCH >= 13
+-   fs->modes[dcd_idx] = MALI_PRE_POST_FRAME_SHADER_MODE_PREPASS_ALWAYS;
++   if (always_load(load, &key) || debug_get_option_zs_preload_always())
++      fs->modes[dcd_idx] = MALI_PRE_POST_FRAME_SHADER_MODE_PREPASS_ALWAYS;
++   else
++      fs->modes[dcd_idx] =
++#if PAN_ARCH >= 14
++         MALI_PRE_POST_FRAME_SHADER_MODE_PREPASS_INTERSECT;
++#else
++         MALI_PRE_POST_FRAME_SHADER_MODE_PREPASS_ALWAYS;
++#endif
+ #elif PAN_ARCH >= 9 && PAN_ARCH <= 11
+    fs->modes[dcd_idx] = (always_load(load, &key) ||
+                          debug_get_option_zs_preload_always())
+-- 
+2.53.0
+

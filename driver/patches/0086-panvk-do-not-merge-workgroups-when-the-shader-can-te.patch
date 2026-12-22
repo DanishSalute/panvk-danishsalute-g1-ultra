@@ -1,0 +1,95 @@
+From d6d33da686b0a2be2c6aadd1d8797b4fad4ab570 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 22 Dec 2026 16:40:36 +0000
+Subject: [PATCH 87/87] panvk: do not merge workgroups when the shader can tell
+
+A few cases slipped through the check, which had no effect as long as
+compute shaders were never merged:
+
+- Shared memory without a barrier. The check runs before the shared
+  variables get their addresses, so shared_size was still 0.
+- Cooperative matrices, which are lowered to subgroup code after the check.
+- Subgroup masks, which are made from the lane number later.
+- Compute shaders with derivatives. The four threads of a quad have to stay
+  together, and it is not known if merging guarantees that.
+
+Also mark the size query of a storage buffer as non-uniform, like the other
+buffer accesses. If the buffer is chosen by the workgroup, the size differs
+between the threads of a warp. The mark is taken off again where the buffer
+is the same for all threads.
+---
+ src/compiler/nir/nir_opt_non_uniform_access.c |  2 ++
+ src/panfrost/compiler/bifrost/bifrost_nir.c   | 24 +++++++++++++++++++
+ src/panfrost/vulkan/panvk_vX_shader.c         |  1 +
+ 3 files changed, 27 insertions(+)
+
+diff --git a/src/compiler/nir/nir_opt_non_uniform_access.c b/src/compiler/nir/nir_opt_non_uniform_access.c
+index df615aae..fc799c8d 100644
+--- a/src/compiler/nir/nir_opt_non_uniform_access.c
++++ b/src/compiler/nir/nir_opt_non_uniform_access.c
+@@ -309,6 +309,8 @@ nir_opt_non_uniform_access_instr(nir_builder *b, nir_instr *instr, UNUSED void *
+             handle_src = 1;
+          return opt_non_uniform_access_intrin(intrin, handle_src);
+       }
++      if (intrin->intrinsic == nir_intrinsic_get_ssbo_size)
++         return opt_non_uniform_access_intrin(intrin, 0);
+       break;
+    }
+ 
+diff --git a/src/panfrost/compiler/bifrost/bifrost_nir.c b/src/panfrost/compiler/bifrost/bifrost_nir.c
+index 57012fe9..5ca9d14b 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_nir.c
++++ b/src/panfrost/compiler/bifrost/bifrost_nir.c
+@@ -533,6 +533,22 @@ valhall_can_merge_workgroups(nir_shader *nir)
+    if (nir->info.shared_size != 0)
+       return false;
+ 
++   /* shared_size is still 0 before the shared variables got their addresses,
++    * and a shader can use shared memory without a barrier. */
++   nir_foreach_variable_with_modes(var, nir, nir_var_mem_shared)
++      return false;
++
++   if (nir->info.stage == MESA_SHADER_COMPUTE) {
++      /* Will be lowered to code that uses load_subgroup_invocation. */
++      if (nir->info.cs.has_cooperative_matrix)
++         return false;
++   }
++
++   /* Texture instructions with implicit derivatives compare the four threads
++    * of a quad. It is not known if merging keeps a quad together. */
++   if (nir->info.derivative_group != DERIVATIVE_GROUP_NONE)
++      return false;
++
+    nir_foreach_function_impl(impl, nir) {
+       nir_foreach_block(block, impl) {
+          nir_foreach_instr(instr, block) {
+@@ -565,6 +581,14 @@ valhall_can_merge_workgroups(nir_shader *nir)
+              * subgroup threads. */
+             if (intrin->intrinsic == nir_intrinsic_load_subgroup_invocation)
+                return false;
++
++            /* The masks are made from load_subgroup_invocation later. */
++            if (intrin->intrinsic == nir_intrinsic_load_subgroup_eq_mask ||
++                intrin->intrinsic == nir_intrinsic_load_subgroup_ge_mask ||
++                intrin->intrinsic == nir_intrinsic_load_subgroup_gt_mask ||
++                intrin->intrinsic == nir_intrinsic_load_subgroup_le_mask ||
++                intrin->intrinsic == nir_intrinsic_load_subgroup_lt_mask)
++               return false;
+          }
+       }
+    }
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index a52b0b70..a62013ae 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -364,6 +364,7 @@ mark_all_access_non_uniform(nir_builder *b, nir_instr *instr, void *data)
+       case nir_intrinsic_store_ssbo:
+       case nir_intrinsic_ssbo_atomic:
+       case nir_intrinsic_ssbo_atomic_swap:
++      case nir_intrinsic_get_ssbo_size:
+       case nir_intrinsic_image_load:
+       case nir_intrinsic_image_sparse_load:
+       case nir_intrinsic_image_store:
+-- 
+2.53.0
+

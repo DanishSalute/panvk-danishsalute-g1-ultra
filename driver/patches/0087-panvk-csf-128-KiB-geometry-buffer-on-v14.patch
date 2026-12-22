@@ -1,0 +1,207 @@
+From c6cdb8ac21b4c0091896ddf46fd42daf7f425ffa Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 22 Dec 2026 18:07:06 +0000
+Subject: [PATCH] panvk/csf: 128 KiB geometry buffer on v14
+
+The tiler gets the positions of the vertices through a buffer of 64 KiB.
+In Fallout 4 on a Mali-G1 Ultra it was full for 57% of the tiler's time,
+so vertex work had to wait. With 128 KiB it is full for 21%.
+
+Measured in the same place of the game: 10 to 17% fewer tiler cycles per
+frame, about 2.5% fewer GPU cycles per frame. 256 KiB was not better than
+128. With 512 KiB and more nothing is drawn, the reason is not known.
+
+A buffer over 64 KiB gets its own allocation. PANVK_GEOM_BUF_KB=64 brings
+the old size back, 128 and 256 work too. Older GPUs keep 64 KiB, they
+were not measured.
+---
+ src/panfrost/vulkan/csf/panvk_queue.h        |  5 ++
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c | 94 ++++++++++++++++++--
+ 2 files changed, 90 insertions(+), 9 deletions(-)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_queue.h b/src/panfrost/vulkan/csf/panvk_queue.h
+index a20120ba..04a7707e 100644
+--- a/src/panfrost/vulkan/csf/panvk_queue.h
++++ b/src/panfrost/vulkan/csf/panvk_queue.h
+@@ -33,6 +33,11 @@ struct panvk_tiler_heap {
+    struct panvk_priv_mem desc;
+    struct panvk_priv_mem oom_fbd;
+    struct panvk_priv_mem oom_final_fbds;
++   /* Geometry buffer, only when it gets its own allocation (size over
++    * 64 KiB, PANVK_GEOM_BUF_KB in panvk_vX_gpu_queue.c). Zeroed at
++    * 64 KiB, where the buffer stays at desc+4096. */
++   struct panvk_priv_mem geom;
++   uint32_t geom_size; /* bytes */
+    struct {
+       uint32_t handle;
+       uint64_t dev_addr;
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index b7d1147f..0aeaaaa7 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -4,6 +4,8 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include <stdlib.h>
++
+ #include "drm-uapi/panthor_drm.h"
+ 
+ #include "genxml/cs_builder.h"
+@@ -532,7 +534,8 @@ kbase_subqueue_reserve_ring(struct panvk_gpu_queue *queue,
+ }
+ 
+ /* PANVK_KBASE_HEAP_SLOTS TILER_HEAP descriptors live at the start of
+- * tiler_heap.desc (the geometry buffer starts at +4096). */
++ * tiler_heap.desc (a 64 KiB geometry buffer starts at +4096,
++ * larger ones are separate allocations, see init_tiler). */
+ #define KBASE_HEAP_DESC_SLOT_STRIDE 64
+ static_assert(PANVK_KBASE_HEAP_SLOTS * KBASE_HEAP_DESC_SLOT_STRIDE <= 4096,
+               "heap descriptor slots overlap the geometry buffer");
+@@ -1838,6 +1841,51 @@ get_resource_mask(enum panvk_subqueue_id subqueue)
+    }
+ }
+ 
++/* Size of the tiler geometry (position) buffer, in KiB.
++ * With 64 KiB
++ * it was full for 57% of the tiler's time in a game on a Mali-G1, with
++ * 128 KiB for 21%. 256 KiB was not faster than 128, and with 512 KiB or
++ * more nothing was drawn. Older GPUs were not measured and keep 64.
++ * PANVK_GEOM_BUF_KB=64|128|256 overrides it, read once per process. */
++#define PANVK_GEOM_BUF_DEFAULT_KB (PAN_ARCH >= 14 ? 128 : 64)
++
++static uint32_t panvk_geom_buf_kb_cached;
++static uint32_t panvk_geom_buf_env_set;
++
++static uint32_t
++panvk_geom_buf_kb(void)
++{
++   if (!p_atomic_read(&panvk_geom_buf_kb_cached)) {
++      uint32_t v = PANVK_GEOM_BUF_DEFAULT_KB;
++      const char *e = os_get_option("PANVK_GEOM_BUF_KB");
++
++      if (e && e[0]) {
++         char *end;
++         unsigned long parsed = strtoul(e, &end, 10);
++
++         p_atomic_set(&panvk_geom_buf_env_set, 1);
++         if (*end == '\0' && (parsed == 64 || parsed == 128 || parsed == 256)) {
++            v = (uint32_t)parsed;
++         } else {
++            mesa_loge("panvk: PANVK_GEOM_BUF_KB=%s refused, want "
++                      "64, 128 or 256; using %u", e, v);
++         }
++      }
++      p_atomic_set(&panvk_geom_buf_kb_cached, v);
++   }
++   return p_atomic_read(&panvk_geom_buf_kb_cached);
++}
++
++/* Effective geometry buffer address: the separate allocation when the
++ * size is over 64 KiB, else desc+4096 inside the combined allocation. */
++static uint64_t
++tiler_geom_buf_addr(const struct panvk_tiler_heap *tiler_heap)
++{
++   if (tiler_heap->geom_size > 64 * 1024)
++      return panvk_priv_mem_dev_addr(tiler_heap->geom);
++   return panvk_priv_mem_dev_addr(tiler_heap->desc) + 4096;
++}
++
+ static VkResult
+ init_subqueue(struct panvk_gpu_queue *queue, enum panvk_subqueue_id subqueue)
+ {
+@@ -1937,11 +1985,13 @@ init_subqueue(struct panvk_gpu_queue *queue, enum panvk_subqueue_id subqueue)
+       if (subqueue != PANVK_SUBQUEUE_COMPUTE) {
+          cs_ctx->render.tiler_heap =
+             panvk_priv_mem_dev_addr(queue->tiler_heap.desc);
+-         /* Our geometry buffer comes 4k after the tiler heap, and we encode the
+-          * size in the lower 12 bits so the address can be copied directly
+-          * to the tiler descriptors. */
++         /* At 64 KiB our geometry buffer comes 4k after the tiler heap;
++          * larger sizes get their own allocation (init_tiler). We encode
++          * the size in the lower 12 bits so the address can be copied
++          * directly to the tiler descriptors. */
+          cs_ctx->render.geom_buf =
+-            (cs_ctx->render.tiler_heap + 4096) | ((64 * 1024) >> 12);
++            tiler_geom_buf_addr(&queue->tiler_heap) |
++            (queue->tiler_heap.geom_size >> 12);
+ #ifdef HAVE_PAN_KMOD_KBASE
+          subq->kbase.heap_desc = cs_ctx->render.tiler_heap;
+ #endif
+@@ -2618,14 +2668,20 @@ init_tiler(struct panvk_gpu_queue *queue)
+    struct panvk_tiler_heap *tiler_heap = &queue->tiler_heap;
+    VkResult result;
+ 
+-   /* We allocate the tiler heap descriptor and geometry buffer in one go,
+-    * so we can pass it through a single 64-bit register to the VERTEX_TILER
+-    * command streams. */
++   /* The tiler heap descriptor sits at the start of desc. At 64 KiB the
++    * geometry buffer follows it at +4096 in the same allocation, so both
++    * pass through a single 64-bit register to the VERTEX_TILER command
++    * streams. For larger sizes the geometry buffer
++    * gets its own allocation; desc keeps its size
++    * either way (the panthor queue-init stream still uses desc+4096 as
++    * scratch, and the heap descriptor slots live in its first page). */
+    struct panvk_pool_alloc_info alloc_info = {
+       .size = (64 * 1024) + 8192,
+       .alignment = 4096,
+    };
+ 
++   tiler_heap->geom_size = panvk_geom_buf_kb() * 1024;
++
+    tiler_heap->desc = panvk_pool_alloc_mem(&dev->mempools.rw, alloc_info);
+    if (!panvk_priv_mem_check_alloc(tiler_heap->desc)) {
+       result = panvk_errorf(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY,
+@@ -2633,6 +2689,24 @@ init_tiler(struct panvk_gpu_queue *queue)
+       goto err_free_desc;
+    }
+ 
++   if (tiler_heap->geom_size > 64 * 1024) {
++      alloc_info.size = tiler_heap->geom_size;
++      tiler_heap->geom = panvk_pool_alloc_mem(&dev->mempools.rw, alloc_info);
++      if (!panvk_priv_mem_check_alloc(tiler_heap->geom)) {
++         result = panvk_errorf(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY,
++                               "Failed to create the geometry buffer");
++         goto err_free_desc;
++      }
++   }
++
++   if (p_atomic_read(&panvk_geom_buf_env_set)) {
++      uint64_t geom_addr = tiler_geom_buf_addr(tiler_heap);
++
++      mesa_logi("panvk: geometry buffer %u KiB at 0x%llx",
++                tiler_heap->geom_size / 1024,
++                (unsigned long long)geom_addr);
++   }
++
+    tiler_heap->chunk_size = phys_dev->csf.tiler.chunk_size;
+ 
+    alloc_info.size = get_fbd_size(true, MAX_RTS);
+@@ -2723,7 +2797,7 @@ init_tiler(struct panvk_gpu_queue *queue)
+                 panvk_priv_mem_dev_addr(tiler_heap->desc), first_heap_chunk,
+                 first_heap_chunk + 64,
+                 first_heap_chunk + tiler_heap->chunk_size,
+-                panvk_priv_mem_dev_addr(tiler_heap->desc) + 4096,
++                tiler_geom_buf_addr(tiler_heap),
+                 panvk_priv_mem_dev_addr(tiler_heap->oom_fbd));
+       kbase_spare_heap_init(queue);
+    }
+@@ -2733,6 +2807,7 @@ init_tiler(struct panvk_gpu_queue *queue)
+ 
+ err_free_desc:
+    panvk_pool_free_mem(&tiler_heap->desc);
++   panvk_pool_free_mem(&tiler_heap->geom);
+    panvk_pool_free_mem(&tiler_heap->oom_fbd);
+    panvk_pool_free_mem(&tiler_heap->oom_final_fbds);
+    return result;
+@@ -2768,6 +2843,7 @@ cleanup_tiler(struct panvk_gpu_queue *queue)
+    }
+ 
+    panvk_pool_free_mem(&tiler_heap->desc);
++   panvk_pool_free_mem(&tiler_heap->geom);
+    panvk_pool_free_mem(&tiler_heap->oom_fbd);
+    panvk_pool_free_mem(&tiler_heap->oom_final_fbds);
+ }
+-- 
+2.53.0
+

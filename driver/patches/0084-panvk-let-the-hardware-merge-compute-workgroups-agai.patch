@@ -1,0 +1,105 @@
+From 108ab312b36aa9806020f4945cc6c69a78158e4f Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Tue, 22 Dec 2026 16:40:35 +0000
+Subject: [PATCH 84/87] panvk: let the hardware merge compute workgroups again
+
+Backport of Mesa cf98950a3f: "allow_merging_workgroups" was written before
+panvk_compile_nir(), which clears variant->info, so compute shaders of an
+app never got it. Keep the value in a variable and write it after the
+compile, as the vertex and geometry paths do.
+
+Without it a warp of 16 threads holds one workgroup. With one thread per
+workgroup, 15 of 16 lanes stay empty: such a job took 14 times as long as
+on the vendor driver of a Mali-G1.
+
+Not in the original: PANVK_CS_MERGE=0 turns merging off, for the dispatch
+and for the compile. The value is part of the shader cache key.
+---
+ src/panfrost/vulkan/panvk_instance.c   |  1 +
+ src/panfrost/vulkan/panvk_perf_knobs.h |  3 +++
+ src/panfrost/vulkan/panvk_vX_shader.c  | 15 +++++++++++----
+ 3 files changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/src/panfrost/vulkan/panvk_instance.c b/src/panfrost/vulkan/panvk_instance.c
+index d2514335..1158f82d 100644
+--- a/src/panfrost/vulkan/panvk_instance.c
++++ b/src/panfrost/vulkan/panvk_instance.c
+@@ -100,6 +100,7 @@ static const struct {
+    {"PANVK_LOGICOP_FPK", PANVK_PERF_LOGICOP_FPK},
+    {"PANVK_V9_JM_MERGE_WG", PANVK_PERF_V9_JM_MERGE_WG},
+    {"PANVK_PRERAST_MERGE_WG", PANVK_PERF_PRERAST_MERGE_WG},
++   {"PANVK_CS_MERGE", PANVK_PERF_CS_MERGE},
+ };
+ 
+ void
+diff --git a/src/panfrost/vulkan/panvk_perf_knobs.h b/src/panfrost/vulkan/panvk_perf_knobs.h
+index 86ed4442..485790af 100644
+--- a/src/panfrost/vulkan/panvk_perf_knobs.h
++++ b/src/panfrost/vulkan/panvk_perf_knobs.h
+@@ -77,6 +77,9 @@ enum panvk_perf_knob {
+     * get a second compile without clip and cull distances, drawn while the
+     * vertex shader writes none. */
+    PANVK_PERF_CLIP_ALT = 1 << 16,
++   /* PANVK_CS_MERGE: v9+ compute shaders of the app are compiled for and
++    * dispatched with "Allow merging workgroups". */
++   PANVK_PERF_CS_MERGE = 1 << 17,
+ };
+ 
+ extern uint32_t panvk_perf_knobs;
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index cc59bb36..e47ab363 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -2722,6 +2722,9 @@ panvk_hash_state(struct vk_physical_device *device,
+    const bool prerast_merge_wg = PANVK_PERF(PRERAST_MERGE_WG);
+    _mesa_blake3_update(&blake3_ctx, &prerast_merge_wg,
+                        sizeof(prerast_merge_wg));
++   const bool cs_merge =
++      (stages & VK_SHADER_STAGE_COMPUTE_BIT) && PANVK_PERF(CS_MERGE);
++   _mesa_blake3_update(&blake3_ctx, &cs_merge, sizeof(cs_merge));
+ #endif
+ #if PAN_ARCH < 9
+    /* jm-v7 108: outside the state != NULL block, like the compile-side
+@@ -5583,16 +5586,17 @@ panvk_compile_shader(struct panvk_device *dev,
+          (struct panvk_shader_variant *)panvk_shader_only_variant(shader);
+ 
+       nir_shader *nir = info->nir;
++      bool allow_merging_workgroups = false;
+ 
+ #if PAN_ARCH >= 9
+       nir_shader_gather_info(nir, nir_shader_get_entrypoint(nir));
+-      variant->info.cs.allow_merging_workgroups =
+-         valhall_can_merge_workgroups(nir);
++      allow_merging_workgroups =
++         PANVK_PERF(CS_MERGE) && valhall_can_merge_workgroups(nir);
+ 
+       /* With merged workgroups, we need to use different divergence analysis
+        * options to take into account that threads from different workgroups
+        * may be in the same subgroup */
+-      if (variant->info.cs.allow_merging_workgroups) {
++      if (allow_merging_workgroups) {
+          nir->options = pan_get_nir_shader_compiler_options(
+             PAN_ARCH, MESA_SHADER_COMPUTE, true);
+          /* Invalidate the old divergence analysis */
+@@ -5603,7 +5607,7 @@ panvk_compile_shader(struct panvk_device *dev,
+ 
+       panvk_lower_nir(dev, nir, info->set_layout_count, info->set_layouts,
+                       info->robustness, state, &shader->desc_info,
+-                      variant->info.cs.allow_merging_workgroups);
++                      allow_merging_workgroups);
+ 
+       variant->own_bin = true;
+ 
+@@ -5614,6 +5618,9 @@ panvk_compile_shader(struct panvk_device *dev,
+          panvk_shader_destroy(&dev->vk, &shader->vk, pAllocator);
+          return result;
+       }
++
++      /* The compile clears variant->info, so this has to come after it. */
++      variant->info.cs.allow_merging_workgroups = allow_merging_workgroups;
+       break;
+    }
+ 
+-- 
+2.53.0
+

@@ -220,6 +220,16 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0083: a barrier before a pass no longer clears the texture caches, the pass does that itself when it starts. The only source for that is a comment in Mesa.
   Small passes that wait for the one before take 0.77 to 0.91 of the time. `PANVK_FRAG_INVAL=1` brings the old way back. Test: `../tools/stalecache.c`, not
   covered there: geometry and tessellation, secondary command buffers, depth and compressed formats.
+- 0084: compute shaders with small workgroups run much faster. The GPU may put the threads of several workgroups into one warp of 16, but our driver lost that
+  permission while compiling, so with one thread per workgroup 15 of 16 lanes stayed empty. Same fix as Mesa cf98950a3f. In `../tools/threadtest.c`: 261 to
+  23 ms with one thread per workgroup (19 on the phone's own driver), 67 to 23 with 2x2, 34 to 23 with 8x1. Workgroups of 16 and more take the same time as
+  before. `PANVK_CS_MERGE=0` turns it off. No gain in a game is measured yet.
+- 0085: backport of Mesa 087e1fe4e6, needed where 0084 is used.
+- 0086: shaders that would notice the merging are left alone: shared memory without a barrier, subgroup masks, derivatives, cooperative matrices. Before
+  this patch the compiler did merge the first three, seen in compiled shaders. A library that merges where it must not gives wrong values in the test. Mesa
+  itself has closed the shared memory gap since (b237565114). Not covered by a test on the phone: masks, derivatives, matrices.
+  Tried and left out: Mesa a0d593804d (larger compute tasks). Arithmetic in workgroups of 64 gets 25% faster, but copying a large buffer takes 1.5 to 2 times
+  as long.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -297,4 +307,5 @@ The stalls have not been measured in a game yet.
 | v0.5.2-beta4 | patch 0078 | vertex work starts early by default, 13% more fps in Fallout 4. Short runs of Fallout 4, GTA 5, Fallout: New Vegas and Batman without flashes, Batman froze three times for about 5 seconds. Passes the gate with and without Kraid |
 | **v0.5.2** | none | the same driver as v0.5.2-beta4 under its release name |
 | v0.6.0-beta2 | patches 0079 to 0083 | less work for passes with old depth and for very small passes, two fixes for resolves. Passes the gate with and without Kraid. A two minute run of Fallout 4 looks right: 51 to 60 fps, about 38 once the phone is hot. Speed and memory not compared with v0.5.2 in a game |
+| v0.6.1-beta1 | patches 0084 to 0086 | compute shaders with fewer than 16 threads per workgroup are up to 11 times faster, larger ones the same. Passes the small gate (random waits, shaders, links, tessellation, old texture data, scratch memory, compute, vktest) without Kraid. A run of Fallout 4 of two and a half minutes looks right, fps as with v0.6.0. No gain in a game measured |
 | **v0.6.0** | none | the same driver as v0.6.0-beta2 under its release name |

@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.6.0, 2026-12-22. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.6.1, 2026-12-23. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Warning: flashes of pure colour are possible in some programs
@@ -20,7 +20,7 @@ What still needs fixing, most important first. State of v0.6.0, 2026-12-22. Solv
 ## Batman: Arkham Asylum freezes for about 5 seconds
 
 - **Seen** in one session with v0.5.2: three freezes of about 5.07 s each, and uneven frames near 30 fps. The log shows no GPU error.
-- **Not known:** the cause, and whether v0.5.1, v0.6.0 or the phone's own driver do it too.
+- **Not known:** the cause, and whether v0.5.1, v0.6.0, v0.6.1 or the phone's own driver do it too.
 - **Next:** the same place with `PANVK_VERTEX_AHEAD=0`.
 
 ## Tessellated draws are slower than on the phone's own driver

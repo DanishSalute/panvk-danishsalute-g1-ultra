@@ -67,8 +67,8 @@ Every time, when the work is finished and before anything is published:
    lesson that is still useful, move it to the patch notes in [driver/README.md](driver/README.md). Never remove an open problem to make the list
    shorter. Add problems that were found and not written down yet.
 2. **Do the same** with "Known problems" in [README.md](README.md), and update the version and date at the top of KNOWN-ISSUES.md.
-3. **Run the gate with Kraid** (`SWITCH=PAN_USE_KRAID=all`), if this library has not passed it yet. Never at the same time as another phone test.
-4. **Same library.** A release is the last beta under its release name, with the library that passed the gate in both modes and ran in a game. Compare the
+3. **Run the gate** that fits the version, see the table above, if this library has not passed it yet. A main version also with Kraid (`SWITCH=PAN_USE_KRAID=all`). Never at the same time as another phone test.
+4. **Same library.** A release is the last beta under its release name, with the library that passed that gate and ran in a game. Compare the
    checksums. Anything else goes through the gate again.
 5. **Update** the version in `progress/milestones.json`, `progress/updates.json` and the README files, and run `python progress/build.py`.
 6. **Commit, tag, push, publish.** Now `main` moves to the tagged commit. The notes say what changed, what was tested and what is still wrong. Then download the published package and compare its

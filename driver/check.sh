@@ -8,7 +8,7 @@
 # changes the shader compiler.
 # QUICK=1 stops after the first checks (screen, picture, memory) and copies the package to the phone, to try a patch in a game. That is not a pass.
 # ONLY="<names>" is the small gate for betas and minor versions: the first checks always run, after them only the parts named here, for example
-# ONLY="shaders vktest". Names: triangles passes waits shaders links hidden blend tess clip depth texdata empty scratch compute oom stalls vktest.
+# ONLY="shaders vktest". Names: triangles passes waits shaders links hidden blend tess clip depth texdata readback empty scratch compute oom stalls vktest.
 # It copies the package to the phone, but keeps progress/vktest.txt and the reference driver as they are. That is not a pass either.
 # PAUSE=<seconds> lets the phone rest that long whenever the gate has worked for 90 seconds or the skin sensor shows 37 degrees or more (COOL=<degrees>),
 # and goes on only when it is cooler. The gate then takes about 2 hours, but the phone stays cool.
@@ -18,7 +18,7 @@ export MSYS_NO_PATHCONV=1; cd "$(dirname "$0")/.." || exit 1
 V=$1; VER=$2; T=/data/local/tmp/vkt; R=$(pwd -W 2>/dev/null || pwd); O="$R/driver/out"; NDK=${NDK:?set NDK to your Android NDK folder}; SWITCH=${SWITCH:-A=1}; [ -n "${QUICK:-}" ] && NOCOOL=1
 deliver() { local F=/storage/emulated/0/Download/$(basename "$Z"); adb push "$Z" "$F" > /dev/null && adb shell "content call --uri content://media --method scan_file --arg '$F'" > /dev/null; }
 fail() { echo "STOP: $1"; exit 1; }
-PARTS="triangles passes waits shaders links hidden blend tess clip depth texdata empty scratch compute oom stalls vktest"
+PARTS="triangles passes waits shaders links hidden blend tess clip depth texdata readback empty scratch compute oom stalls vktest"
 want() { [ -z "${ONLY:-}" ] || [[ " $ONLY " == *[[:space:]]"$1"[[:space:]]* ]]; }
 [ -z "${ONLY:-}" ] || [ -z "${QUICK:-}" ] || fail "use QUICK or ONLY, not both"
 for p in ${ONLY:-}; do case " $PARTS " in *" $p "*) ;; *) fail "unknown name $p in ONLY, valid names: $PARTS";; esac; done
@@ -132,6 +132,16 @@ fi
 # A pixel shader must see what the pass or the compute work before it wrote (patch 0083).
 if want texdata; then
 cool; echo "== old texture data"; S=$(adb shell "cd $T; chmod 755 stalecache; $E SECS=1 timeout 60 ./stalecache $T/check/libvulkan_panfrost.so 2>/dev/null | tail -2" | tr -d '\r'); echo "$S" | head -1; [ "$(echo "$S" | tail -1)" = OK ] || fail "pixel shaders read old texture data"
+fi
+# The processor must see what the GPU wrote as soon as the fence says so, also when its caches still hold the old values. Checked with coherent pools (patch
+# 0088) and without. The control expects 5 wrong words per frame and must find exactly those.
+if want readback; then
+cool; echo "== data from the GPU"; adb shell "chmod 755 $T/hosttest"; for x in A=1 PANVK_KBASE_COHERENT_POOLS=0; do S=$(adb shell "cd $T; $E $x READ=1 timeout 60 ./hosttest $T/check/libvulkan_panfrost.so 200 2>/dev/null" | tr -d '\r'); echo "$x: $(echo "$S" | tail -2 | head -1)"; [ "$(echo "$S" | tail -1)" = OK ] || { echo "$S" | head -5; fail "the processor reads old data"; }; done
+S=$(adb shell "cd $T; $E READ=1 CONTROL=1 timeout 60 ./hosttest $T/check/libvulkan_panfrost.so 20 2>/dev/null" | tr -d '\r'); echo "control: $(echo "$S" | tail -2 | head -1)"; echo "$S" | awk '/words wrong/ {n++; if (/: 100 of .* 0 of them old, in 20 of 20 frames$/) k++} {last=$0} END {exit !(n>0 && k==n && last=="FAIL")}' || fail "the test for old data does not find wrong words"
+# The same at addresses the program chooses, as emulators map their memory, in both directions. The type that is cached and coherent must be among them.
+# Then two tests that must fail: memory from the cached heap without coherence, and data that is overwritten after the submit.
+for x in A=1 READ=1; do S=$(adb shell "cd $T; $E PLACED=1 $x timeout 60 ./hosttest $T/check/libvulkan_panfrost.so 100 2>/dev/null" | tr -d '\r'); echo "placed, $x:"; echo "$S" | grep -E "(words|frames) wrong"; [ "$(echo "$S" | tail -1)" = OK ] || { echo "$S" | head -5; fail "memory at a chosen address"; }; echo "$S" | grep -q ", cached, coherent" || fail "no memory type is cached and coherent"; done
+for x in "KIND=7 PANVK_KBASE_UNCACHED_HEAP=0" "KIND=7 PANVK_KBASE_UNCACHED_HEAP=0 READ=1" "KIND=15 BREAK=1"; do S=$(adb shell "cd $T; $E PLACED=1 $x timeout 60 ./hosttest $T/check/libvulkan_panfrost.so 20 2>/dev/null" | tr -d '\r'); echo "control, $x: $(echo "$S" | tail -2 | head -1)"; echo "$S" | grep -qE "[1-9][0-9]* of [0-9]+ (words|frames) wrong" || fail "the test at chosen addresses does not find wrong data"; done
 fi
 # Passes without attachments, as large as the driver allows. They must only cost what is drawn. v0.2.0 needed 3.9 seconds for one, stock 0.09.
 if want empty; then

@@ -253,6 +253,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0093: a texture read takes its handle as one pair of constants. The two halves of a constant handle rarely ended up side by side, so both were copied to
   registers before every read. Now they get one slot together. It saves instructions, but no gain in time could be measured on the phone.
   `BIFROST_MESA_DEBUG=notexfau` brings the copies back.
+- 0094: 32 vertex buffers and vertex inputs instead of 16. DXVK binds up to 32 without looking at the limit. The driver wrote past its list then, and
+  inputs from 16 on read wrong data. In `tools/attribtest` every picture with 17 or more inputs was completely wrong before. Now all are exact, with 1 to
+  32 inputs, instances, indirect draws and geometry shaders. A draw costs the processor the same as before.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

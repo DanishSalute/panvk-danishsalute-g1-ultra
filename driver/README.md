@@ -249,7 +249,8 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   that never sets its event now hangs until the time limit, as Vulkan allows. No game measured yet.
 - 0092: a thread that waits for the GPU could sleep up to 20 ms too long, because another thread had taken the notification. Now one thread reads the
   notifications and wakes all others. In `tools/waittest` with 3 waiting threads 28 to 60% of the waits were more than 5 ms late before (up to 28 ms), none
-  after (at most 2.8 ms). `PANVK_KBASE_ONE_READER=0` brings the old way back. How much a game gains is not measured yet.
+  after (at most 2.8 ms). `PANVK_KBASE_ONE_READER=0` brings the old way back. In Fallout 4,
+  standing still with a limit of 40 fps, 88% of the frames came exactly on time instead of 54%, and none took more than 40 ms instead of 12%.
 - 0093: a texture read takes its handle as one pair of constants. The two halves of a constant handle rarely ended up side by side, so both were copied to
   registers before every read. Now they get one slot together. It saves instructions, but no gain in time could be measured on the phone.
   `BIFROST_MESA_DEBUG=notexfau` brings the copies back.

@@ -1,0 +1,42 @@
+From 8443a5fdc4d6f9e12432c6fe9766194b0727155d Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Wed, 23 Dec 2026 14:04:57 +0000
+Subject: [PATCH] panvk/csf: wait for events that the host sets
+
+vkCmdWaitEvents() with VK_PIPELINE_STAGE_HOST_BIT as its only first stage,
+which is what Vulkan asks for when vkSetEvent() sets the event, waited for
+nothing. The GPU ran on and read data the application had not written yet.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_event.c | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_event.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_event.c
+index c9e40d04..d50593d2 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_event.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_event.c
+@@ -218,6 +218,22 @@ cmd_wait_event(struct panvk_cmd_buffer *cmdbuf, struct panvk_event *event,
+    uint32_t dst_mask = vk_stages_to_subqueue_mask(
+       vk_collect_dependency_info_dst_stages(info), SYNC_SCOPE_SECOND);
+ 
++   /* add_cs_deps() finds no subqueue behind the host stage and lets nobody
++    * wait, so the GPU would run on before vkSetEvent(). The host sets the
++    * event for every subqueue, so each one can look at its own. */
++   if (vk_collect_dependency_info_src_stages(info) &
++       VK_PIPELINE_STAGE_2_HOST_BIT) {
++      struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++
++      /* Vertex shaders can run as compute work. */
++      if ((dst_mask & BITFIELD_BIT(PANVK_SUBQUEUE_VERTEX_TILER)) &&
++          (dev->gpu_prerast_wanted || dev->gpu_prerast_tess_wanted))
++         dst_mask |= BITFIELD_BIT(PANVK_SUBQUEUE_COMPUTE);
++
++      u_foreach_bit(i, dst_mask)
++         deps.dst[i].wait_subqueue_mask |= BITFIELD_BIT(i);
++   }
++
+    bool has_wait_ops = crc.count || !panvk_cache_flush_is_nop(&cache_flush);
+ 
+    uint32_t exec_mask = dst_mask;
+-- 
+2.53.0
+

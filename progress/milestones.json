@@ -1,81 +1,522 @@
 {
-  "version": "v0.6.2",
-  "milestones": [
-    {"id": "M1", "name": "Build our own driver", "goal": "Anyone can build the driver from source and undo any change.", "items": [
-      {"t": "Builds from source with one command", "s": "done", "proof": "driver/all.sh"},
-      {"t": "Every build starts clean and replays our patches", "s": "done", "proof": "driver/build.sh"},
-      {"t": "Packages with a public name and version", "s": "done", "proof": "driver/package.py"},
-      {"t": "New shader compiler (Kraid) built in, no new test failures", "s": "done", "proof": "driver/README.md"},
-      {"t": "Tested builds are tagged", "s": "done", "proof": "tag v0.1.0-dev3"}
-    ]},
-    {"id": "M2", "name": "Run a game cleanly", "goal": "A 3D game starts, looks right, and keeps running.", "items": [
-      {"t": "Screen buffers can be imported", "s": "done", "proof": "patch 0001, tools/anbtest.c"},
-      {"t": "Finished frames reach the screen", "s": "done", "proof": "patch 0002, tools/anbtest.c"},
-      {"t": "A 3D game starts and draws its scene", "s": "done", "proof": "v0.1.0-dev3"},
-      {"t": "No artifacts on screen", "s": "doing", "proof": "A 3D game looks right since v0.1.0-dev25. An emulator has no flashes of pure colour any more with v0.3.0-beta2. Windows games still to be looked at"},
-      {"t": "All GPU queues run in one shared group", "s": "done", "proof": "patches 0005 and 0006, tools/stalltest.sh"},
-      {"t": "No frame waits more than 50 ms on a fence in a game (was up to 1311 ms on v0.1.0-dev4)", "s": "doing", "proof": ""},
-      {"t": "30 minutes without a crash", "s": "todo", "proof": ""}
-    ]},
-    {"id": "M3", "name": "Pass the driver tests", "goal": "Every vktest check the GPU supports passes.", "vktest": {"target": 118, "not_counted": "depth.bias_float", "why": "vktest 1.39 has 119 checks, and the GPU has no hardware for one of them. With 1.36, 107 of 108 passed on g1fix2, the best result on this GPU"}},
-    {"id": "M4", "name": "Keep the GPU busy", "goal": "The GPU always has work while a frame is drawn, as on the stock driver.", "items": [
-      {"t": "Know where the GPU time goes, against stock", "s": "done", "proof": "hardware counters, tools/gpucount"},
-      {"t": "Full benchmark run on our own build, as the new baseline", "s": "done", "proof": "v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame"},
-      {"t": "Queues wait for each other on the GPU, without the CPU (6 interrupts per frame, 331 on g1fix2, stock 13)", "s": "done", "proof": "v0.1.0-dev25, measured in a 3D game"},
-      {"t": "At most 15 cache flushes per frame (15, 104 on g1fix2, stock 9)", "s": "done", "proof": "v0.1.0-dev25, measured in a 3D game"},
-      {"t": "No queue has work for under 8% of GPU time (16% with v0.5.0-beta1, was 20%, stock 8%)", "s": "todo", "proof": ""}
-    ]},
-    {"id": "M5", "name": "Speed up the vertex stage", "goal": "Vertex work costs no more than on the stock driver.", "items": [
-      {"t": "Find why the tiler waits for vertex positions (4.1 M cycles per frame with v0.5.0-beta1, was 10.5 M, stock 2.7 M)", "s": "todo", "proof": ""},
-      {"t": "Vertex stage under 6 M cycles per frame (was 15.2 M on g1fix2, stock 4.0 M)", "s": "done", "proof": "v0.5.0-beta1: 5.7 M in a 3D game's benchmark, one run"},
-      {"t": "Deferred vertex shading works", "s": "done", "proof": "patch 0027, tools/drawtest.c: 10.6 ms down to 5.1 ms"},
-      {"t": "Deferred vertex shading covers 90% of triangles (84% with v0.5.0-beta1, stock 96%)", "s": "doing", "proof": ""},
-      {"t": "300 small tessellated draws in at most 10 ms (8 to 14 ms with v0.4.0-beta1, was 41 ms, stock 5 ms)", "s": "doing", "proof": ""},
-      {"t": "Vertex stage at 4 M cycles per frame", "s": "todo", "proof": ""}
-    ]},
-    {"id": "M6", "name": "Use less memory", "goal": "Games fit in memory, and each frame moves no more data than on the stock driver.", "items": [
-      {"t": "PC textures use no more than 1.5 times their PC memory", "s": "done", "proof": "tools/memtest.c: at most 1.08 times with v0.1.0-dev15"},
-      {"t": "The tiler recovers when its memory runs out, instead of crashing the GPU", "s": "doing", "proof": ""},
-      {"t": "Destroyed textures and buffers give their memory back", "s": "done", "proof": "patch 0048, tools/leaktest.c"},
-      {"t": "Screen images are compressed, without artifacts", "s": "done", "proof": "patch 0003, tools/imagetest.c"},
-      {"t": "At most 330 MB moved per frame in the benchmark game (392 MB with v0.5.0-beta1, was 427 MB, stock 326 MB)", "s": "todo", "proof": ""}
-    ]},
-    {"id": "M7", "name": "Speed up pixels and shaders", "goal": "Pixel work costs no more than on the stock driver.", "items": [
-      {"t": "Kraid's effect on speed measured", "s": "todo", "proof": ""},
-      {"t": "Kraid compiles every shader by default", "s": "todo", "proof": ""},
-      {"t": "At most 29 M arithmetic instructions per frame (41 M with v0.5.0-beta1, was 46 M, stock 24 M)", "s": "todo", "proof": ""},
-      {"t": "Hidden pixels are skipped before shading, with correct pictures", "s": "done", "proof": "patches 0049 to 0051, tools/depthtest.c: 22 ms down to 4 to 6 ms"},
-      {"t": "Pixel stage under 11 M cycles per frame (14.2 M with v0.5.0-beta1, was 16.3 M, stock 10.5 M)", "s": "todo", "proof": ""}
-    ]},
-    {"id": "M8", "name": "Cut the CPU cost", "goal": "The driver leaves the processor to the game. It matters most for PC games.", "items": [
-      {"t": "CPU time per draw measured, against stock", "s": "done", "proof": "tools/recordtest.c"},
-      {"t": "CPU time per draw no higher than stock (lower for 5 of 7 kinds of draws, switching pipelines is slower)", "s": "doing", "proof": ""},
-      {"t": "No shader stutter on the second run of a game", "s": "todo", "proof": ""}
-    ]},
-    {"id": "M9", "name": "Smooth frames", "goal": "The benchmark game holds 60 fps, and the slow frames are hard to notice.", "items": [
-      {"t": "60 fps in the benchmark game (56 to 60 with v0.5.0-beta1, one run)", "s": "todo", "proof": ""},
-      {"t": "Slowest 1% of frames under 22 ms, as on stock (34 to 38 ms)", "s": "todo", "proof": ""},
-      {"t": "Slowest 1% of frames under 16.7 ms", "s": "todo", "proof": ""}
-    ]},
-    {"id": "M10", "name": "Run cool", "goal": "The same frame rate for no more power than the stock driver.", "items": [
-      {"t": "Power and temperature measured off the charger, against stock", "s": "todo", "proof": ""},
-      {"t": "60 fps at 1100 MHz or less (39 fps at 1582 MHz, stock 60 fps at 1022 MHz)", "s": "todo", "proof": ""},
-      {"t": "Power at 60 fps no higher than stock", "s": "todo", "proof": ""},
-      {"t": "Less than 5% fps lost over 30 minutes", "s": "todo", "proof": ""}
-    ]},
-    {"id": "M11", "name": "Run PC games", "goal": "Windows games run through DXVK on our own build.", "items": [
-      {"t": "Fallout: New Vegas plays (DirectX 9)", "s": "done", "proof": "v0.3.0-beta2, 58 fps"},
-      {"t": "Batman: Arkham Asylum plays (DirectX 9)", "s": "done", "proof": "v0.3.0-beta2, as fast as the phone's own driver"},
-      {"t": "Outlast 2 plays (DirectX 11)", "s": "done", "proof": "v0.3.0-beta3, 44 to 60 fps, 10 on the phone's own driver"},
-      {"t": "Monster Hunter: World gets in game (DirectX 11)", "s": "todo", "proof": ""},
-      {"t": "Works in GameNative and one more emulator", "s": "done", "proof": "v0.3.1-beta4: Fallout 4 (DirectX 11) plays in Winlator Ludashi"}
-    ]},
-    {"id": "M12", "name": "Release it for others", "goal": "Someone else can install it, and report problems usefully.", "items": [
-      {"t": "Clear names and version numbers", "s": "done", "proof": "driver/README.md"},
-      {"t": "Install guide for our own builds", "s": "done", "proof": "README.md, Install"},
-      {"t": "Beta tested on 3 other phones", "s": "todo", "proof": ""},
-      {"t": "Problem report form", "s": "todo", "proof": ""},
-      {"t": "v1.0.0 released", "s": "todo", "proof": ""}
-    ]}
-  ]
+ "version": "v0.6.2",
+ "counting_since": "2026-12-24",
+ "milestones": [
+  {
+   "id": "M1",
+   "name": "As fast as the phone's own driver",
+   "goal": "Every number of a frame is as low as on the phone's own driver.",
+   "items": [
+    {
+     "t": "GPU work per frame",
+     "unit": "M cycles",
+     "hist": [
+      {
+       "v": "g1fix2",
+       "x": 40.1
+      },
+      {
+       "v": "v0.2.0",
+       "x": 25.1
+      },
+      {
+       "v": "v0.5.0",
+       "x": 24.6
+      },
+      {
+       "v": "v0.6.3",
+       "x": 24.4
+      }
+     ],
+     "goal": 15.4,
+     "how": "benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py`"
+    },
+    {
+     "t": "Vertex work per frame",
+     "unit": "M cycles",
+     "hist": [
+      {
+       "v": "g1fix2",
+       "x": 15.2
+      },
+      {
+       "v": "v0.2.0",
+       "x": 6.0
+      },
+      {
+       "v": "v0.5.0",
+       "x": 5.7
+      },
+      {
+       "v": "v0.6.3",
+       "x": 5.1
+      }
+     ],
+     "goal": 3.5,
+     "how": "benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py`"
+    },
+    {
+     "t": "Pixel work per frame",
+     "unit": "M cycles",
+     "hist": [
+      {
+       "v": "g1fix2",
+       "x": 16.3
+      },
+      {
+       "v": "v0.2.0",
+       "x": 14.9
+      },
+      {
+       "v": "v0.5.0",
+       "x": 14.2
+      },
+      {
+       "v": "v0.6.3",
+       "x": 14.1
+      }
+     ],
+     "goal": 10.4,
+     "how": "benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py`"
+    },
+    {
+     "t": "Arithmetic instructions per frame",
+     "unit": "M",
+     "hist": [
+      {
+       "v": "g1fix2",
+       "x": 46.2
+      },
+      {
+       "v": "v0.2.0",
+       "x": 44.2
+      },
+      {
+       "v": "v0.5.0",
+       "x": 40.8
+      },
+      {
+       "v": "v0.6.3",
+       "x": 40.7
+      }
+     ],
+     "goal": 23.1,
+     "how": "benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py`"
+    },
+    {
+     "t": "Memory moved per frame",
+     "unit": "MB",
+     "hist": [
+      {
+       "v": "g1fix2",
+       "x": 427
+      },
+      {
+       "v": "v0.2.0",
+       "x": 389
+      },
+      {
+       "v": "v0.5.0",
+       "x": 392
+      },
+      {
+       "v": "v0.6.3",
+       "x": 381
+      }
+     ],
+     "goal": 335,
+     "how": "benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py`"
+    },
+    {
+     "t": "300 small tessellated draws",
+     "unit": "ms",
+     "hist": [
+      {
+       "v": "v0.3.1",
+       "x": 41
+      },
+      {
+       "v": "v0.4.0",
+       "x": 13.5
+      },
+      {
+       "v": "v0.6.2",
+       "x": 13.6
+      }
+     ],
+     "goal": 5.0,
+     "how": "`tools/tesstest`, middle of three runs"
+    }
+   ]
+  },
+  {
+   "id": "M2",
+   "name": "Smooth frames",
+   "goal": "No frame that you notice, standing or walking.",
+   "items": [
+    {
+     "t": "Average speed in the benchmark",
+     "unit": "fps",
+     "hist": [
+      {
+       "v": "g1fix2",
+       "x": 39.2
+      },
+      {
+       "v": "v0.2.0",
+       "x": 51.6
+      },
+      {
+       "v": "v0.5.0",
+       "x": 56.3
+      },
+      {
+       "v": "v0.6.3",
+       "x": 56.7
+      }
+     ],
+     "goal": 59.9,
+     "how": "benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py`. The game stops at about 60"
+    },
+    {
+     "t": "99 of 100 frames in the benchmark are faster than",
+     "unit": "ms",
+     "hist": [
+      {
+       "v": "g1fix2",
+       "x": 37.1
+      },
+      {
+       "v": "v0.2.0",
+       "x": 33.5
+      },
+      {
+       "v": "v0.5.0",
+       "x": 25.8
+      },
+      {
+       "v": "v0.6.3",
+       "x": 25.7
+      }
+     ],
+     "goal": 24.3,
+     "how": "benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py`"
+    },
+    {
+     "t": "Fallout 4 standing, limit 40 fps: frames shown exactly on time",
+     "unit": "%",
+     "hist": [
+      {
+       "v": "v0.6.2",
+       "x": 54
+      },
+      {
+       "v": "v0.7.0",
+       "x": 88
+      }
+     ],
+     "goal": 95,
+     "how": "time on the screen of every frame for 35 s, panel at 120 Hz. The value for v0.6.2 is a test build with the fix of v0.7.0 switched off"
+    },
+    {
+     "t": "Fallout 4 walking for 60 s, limit 40 fps: slowest 5 seconds",
+     "unit": "fps",
+     "hist": [],
+     "goal": 36,
+     "how": "not measured yet on a fixed way. First walks dropped to between 13 and 24"
+    }
+   ]
+  },
+  {
+   "id": "M3",
+   "name": "Little processor work",
+   "goal": "The driver leaves the processor to the game.",
+   "items": [
+    {
+     "t": "Update 4 uniform buffers",
+     "unit": "ns",
+     "hist": [
+      {
+       "v": "v0.6.2",
+       "x": 286
+      },
+      {
+       "v": "v0.6.3",
+       "x": 16
+      }
+     ],
+     "goal": 16,
+     "how": "`tools/calltest`, two runs"
+    },
+    {
+     "t": "Begin and end a command buffer",
+     "unit": "ns",
+     "hist": [
+      {
+       "v": "v0.6.2",
+       "x": 924
+      },
+      {
+       "v": "v0.6.3",
+       "x": 502
+      }
+     ],
+     "goal": 49,
+     "how": "`tools/calltest`, two runs"
+    },
+    {
+     "t": "Draw with a new pipeline",
+     "unit": "ns",
+     "hist": [
+      {
+       "v": "v0.6.2",
+       "x": 371
+      }
+     ],
+     "goal": 246,
+     "how": "`tools/recordtest`, two runs"
+    }
+   ]
+  },
+  {
+   "id": "M4",
+   "name": "Stays fast when hot",
+   "goal": "A long session is as good as the first minute.",
+   "items": [
+    {
+     "t": "Fallout 4, limit 60 fps, phone at about 50 degrees",
+     "unit": "fps",
+     "hist": [
+      {
+       "v": "v0.6.3",
+       "x": 43
+      }
+     ],
+     "goal": 54,
+     "how": "one run, 60 fps while cool"
+    },
+    {
+     "t": "Battery power at 60 fps, against the phone's own driver",
+     "unit": "x",
+     "hist": [],
+     "goal": 1.0,
+     "how": "not measured yet. Benchmark off the charger, both drivers on one day"
+    }
+   ]
+  },
+  {
+   "id": "M5",
+   "name": "Right picture, no crashes",
+   "goal": "Every test passes and no fault is known in a game.",
+   "items": [
+    {
+     "t": "vktest checks that pass",
+     "unit": "",
+     "vktest": {
+      "target": 118,
+      "not_counted": "depth.bias_float"
+     },
+     "how": "vktest 1.39 has 119 checks, the GPU has no hardware for one of them"
+    },
+    {
+     "t": "Picture faults found in games that are cured",
+     "unit": "",
+     "from": 0,
+     "hist": [
+      {
+       "v": "v0.6.2",
+       "x": 7
+      }
+     ],
+     "goal": 9,
+     "how": "cured: square patches, black dashes, lost colours, coloured dots, grey screen, black surfaces, missing sky. Open: flashes of pure colour with early vertex work, black rectangles in one scene"
+    },
+    {
+     "t": "Games played for 30 minutes without a crash or freeze",
+     "unit": "",
+     "from": 0,
+     "hist": [
+      {
+       "v": "v0.6.2",
+       "x": 0
+      }
+     ],
+     "goal": 3,
+     "how": "not tried yet, our test runs last a few minutes"
+    }
+   ]
+  },
+  {
+   "id": "M6",
+   "name": "More games, more phones",
+   "goal": "It works for other people, not only here.",
+   "items": [
+    {
+     "t": "Windows games that work",
+     "unit": "",
+     "from": 0,
+     "hist": [
+      {
+       "v": "v0.6.2",
+       "x": 2
+      }
+     ],
+     "goal": 10,
+     "how": "works = gets in game, 30 fps or more on average, no known picture fault, no freeze. Today Fallout 4 and Fallout: New Vegas. Outlast 2 misses it for black rectangles, Batman for freezes"
+    },
+    {
+     "t": "DirectX 12 games that work",
+     "unit": "",
+     "from": 0,
+     "hist": [
+      {
+       "v": "v0.6.2",
+       "x": 0
+      }
+     ],
+     "goal": 1,
+     "how": "the same rule, not tried yet"
+    },
+    {
+     "t": "The heavy game of issue #1",
+     "unit": "fps",
+     "hist": [
+      {
+       "v": "v0.4.1",
+       "x": 9.7
+      },
+      {
+       "v": "v0.5.0",
+       "x": 12.9
+      },
+      {
+       "v": "v0.6.1",
+       "x": 14.1
+      }
+     ],
+     "goal": 30,
+     "how": "logs of a tester on another phone, average. Settings and app version were not always the same"
+    },
+    {
+     "t": "Phones with a test report",
+     "unit": "",
+     "from": 0,
+     "hist": [
+      {
+       "v": "v0.6.2",
+       "x": 2
+      }
+     ],
+     "goal": 4,
+     "how": "Oppo Find X9 and OnePlus Ace 6, both Mali-G1-Ultra"
+    }
+   ]
+  }
+ ],
+ "finished": [
+  {
+   "t": "Builds from source with one command",
+   "proof": "driver/all.sh"
+  },
+  {
+   "t": "Every build starts clean and replays our patches",
+   "proof": "driver/build.sh"
+  },
+  {
+   "t": "Packages with a public name and version",
+   "proof": "driver/package.py"
+  },
+  {
+   "t": "New shader compiler (Kraid) built in, no new test failures",
+   "proof": "driver/README.md"
+  },
+  {
+   "t": "Tested builds are tagged",
+   "proof": "tag v0.1.0-dev3"
+  },
+  {
+   "t": "Screen buffers can be imported",
+   "proof": "patch 0001, tools/anbtest.c"
+  },
+  {
+   "t": "Finished frames reach the screen",
+   "proof": "patch 0002, tools/anbtest.c"
+  },
+  {
+   "t": "A 3D game starts and draws its scene",
+   "proof": "v0.1.0-dev3"
+  },
+  {
+   "t": "All GPU queues run in one shared group",
+   "proof": "patches 0005 and 0006, tools/stalltest.sh"
+  },
+  {
+   "t": "Know where the GPU time goes, against stock",
+   "proof": "hardware counters, tools/gpucount"
+  },
+  {
+   "t": "Full benchmark run on our own build, as the new baseline",
+   "proof": "v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame"
+  },
+  {
+   "t": "Queues wait for each other on the GPU, without the CPU (6 interrupts per frame, 331 on g1fix2, stock 13)",
+   "proof": "v0.1.0-dev25, measured in a 3D game"
+  },
+  {
+   "t": "At most 15 cache flushes per frame (15, 104 on g1fix2, stock 9)",
+   "proof": "v0.1.0-dev25, measured in a 3D game"
+  },
+  {
+   "t": "Vertex stage under 6 M cycles per frame (was 15.2 M on g1fix2, stock 4.0 M)",
+   "proof": "v0.5.0-beta1: 5.7 M in a 3D game's benchmark, one run"
+  },
+  {
+   "t": "Deferred vertex shading works",
+   "proof": "patch 0027, tools/drawtest.c: 10.6 ms down to 5.1 ms"
+  },
+  {
+   "t": "PC textures use no more than 1.5 times their PC memory",
+   "proof": "tools/memtest.c: at most 1.08 times with v0.1.0-dev15"
+  },
+  {
+   "t": "Destroyed textures and buffers give their memory back",
+   "proof": "patch 0048, tools/leaktest.c"
+  },
+  {
+   "t": "Screen images are compressed, without artifacts",
+   "proof": "patch 0003, tools/imagetest.c"
+  },
+  {
+   "t": "Hidden pixels are skipped before shading, with correct pictures",
+   "proof": "patches 0049 to 0051, tools/depthtest.c: 22 ms down to 4 to 6 ms"
+  },
+  {
+   "t": "CPU time per draw measured, against stock",
+   "proof": "tools/recordtest.c"
+  },
+  {
+   "t": "Fallout: New Vegas plays (DirectX 9)",
+   "proof": "v0.3.0-beta2, 58 fps"
+  },
+  {
+   "t": "Batman: Arkham Asylum plays (DirectX 9)",
+   "proof": "v0.3.0-beta2, as fast as the phone's own driver"
+  },
+  {
+   "t": "Outlast 2 plays (DirectX 11)",
+   "proof": "v0.3.0-beta3, 44 to 60 fps, 10 on the phone's own driver"
+  },
+  {
+   "t": "Works in GameNative and one more emulator",
+   "proof": "v0.3.1-beta4: Fallout 4 (DirectX 11) plays in Winlator Ludashi"
+  },
+  {
+   "t": "Clear names and version numbers",
+   "proof": "driver/README.md"
+  },
+  {
+   "t": "Install guide for our own builds",
+   "proof": "README.md, Install"
+  }
+ ]
 }

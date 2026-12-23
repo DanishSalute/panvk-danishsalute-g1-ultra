@@ -4,166 +4,108 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/progress-dark.svg">
-  <img alt="Progress per milestone, same numbers as the table below" src="progress/progress-light.svg">
+  <img alt="Progress per milestone, same numbers as below" src="progress/progress-light.svg">
 </picture>
 
-**50% overall** for v0.6.2: the plain average of the milestones. It counts finished goals, not time. The goals left are mostly the harder ones.
+**29% overall** for v0.6.2. Every goal is a number that we measure. Its progress is how much of the way from the start to the goal is done, a milestone is the average of its goals. Something nobody measured yet counts as 0%.
 
-| Milestone | Progress | Done when |
-|---|---|---|
-| M1 Build our own driver | 100% (5 of 5) | Anyone can build the driver from source and undo any change. |
-| M2 Run a game cleanly | 57% (4 of 7) | A 3D game starts, looks right, and keeps running. |
-| M3 Pass the driver tests | 95% (113 of 118) | Every vktest check the GPU supports passes. |
-| M4 Keep the GPU busy | 80% (4 of 5) | The GPU always has work while a frame is drawn, as on the stock driver. |
-| M5 Speed up the vertex stage | 33% (2 of 6) | Vertex work costs no more than on the stock driver. |
-| M6 Use less memory | 60% (3 of 5) | Games fit in memory, and each frame moves no more data than on the stock driver. |
-| M7 Speed up pixels and shaders | 20% (1 of 5) | Pixel work costs no more than on the stock driver. |
-| M8 Cut the CPU cost | 33% (1 of 3) | The driver leaves the processor to the game. It matters most for PC games. |
-| M9 Smooth frames | 0% (0 of 3) | The benchmark game holds 60 fps, and the slow frames are hard to notice. |
-| M10 Run cool | 0% (0 of 4) | The same frame rate for no more power than the stock driver. |
-| M11 Run PC games | 80% (4 of 5) | Windows games run through DXVK on our own build. |
-| M12 Release it for others | 40% (2 of 5) | Someone else can install it, and report problems usefully. |
+This way of counting is new since 2026-12-24. Before, a goal counted only when it was finished, so percentages of older versions cannot be compared with these.
 
-## M1 Build our own driver: 100%
+## M1 As fast as the phone's own driver: 52%
 
-Anyone can build the driver from source and undo any change.
+Every number of a frame is as low as on the phone's own driver.
 
-| Goal | Status | Proof |
-|---|---|---|
-| Builds from source with one command | Done | driver/all.sh |
-| Every build starts clean and replays our patches | Done | driver/build.sh |
-| Packages with a public name and version | Done | driver/package.py |
-| New shader compiler (Kraid) built in, no new test failures | Done | driver/README.md |
-| Tested builds are tagged | Done | tag v0.1.0-dev3 |
+| Goal | Start | Now | Goal | Progress | Version | How it is measured |
+|---|---|---|---|---|---|---|
+| GPU work per frame | 40.1 M cycles | **24.6 M cycles** | 15.4 M cycles | 62% | v0.5.0 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| Vertex work per frame | 15.2 M cycles | **5.7 M cycles** | 3.5 M cycles | 81% | v0.5.0 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| Pixel work per frame | 16.3 M cycles | **14.2 M cycles** | 10.4 M cycles | 35% | v0.5.0 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| Arithmetic instructions per frame | 46.2 M | **40.8 M** | 23.1 M | 23% | v0.5.0 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| Memory moved per frame | 427 MB | **392 MB** | 335 MB | 38% | v0.5.0 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| 300 small tessellated draws | 41 ms | **13.6 ms** | 5 ms | 76% | v0.6.2 | `tools/tesstest`, middle of three runs |
 
-## M2 Run a game cleanly: 57%
+## M2 Smooth frames: 42%
 
-A 3D game starts, looks right, and keeps running.
+No frame that you notice, standing or walking.
 
-| Goal | Status | Proof |
-|---|---|---|
-| Screen buffers can be imported | Done | patch 0001, tools/anbtest.c |
-| Finished frames reach the screen | Done | patch 0002, tools/anbtest.c |
-| A 3D game starts and draws its scene | Done | v0.1.0-dev3 |
-| No artifacts on screen | In progress | A 3D game looks right since v0.1.0-dev25. An emulator has no flashes of pure colour any more with v0.3.0-beta2. Windows games still to be looked at |
-| All GPU queues run in one shared group | Done | patches 0005 and 0006, tools/stalltest.sh |
-| No frame waits more than 50 ms on a fence in a game (was up to 1311 ms on v0.1.0-dev4) | In progress |  |
-| 30 minutes without a crash | To do |  |
+| Goal | Start | Now | Goal | Progress | Version | How it is measured |
+|---|---|---|---|---|---|---|
+| Average speed in the benchmark | 39.2 fps | **56.3 fps** | 59.9 fps | 82% | v0.5.0 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py`. The game stops at about 60 |
+| 99 of 100 frames in the benchmark are faster than | 37.1 ms | **25.8 ms** | 24.3 ms | 88% | v0.5.0 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| Fallout 4 standing, limit 40 fps: frames shown exactly on time | 54% | **54%** | 95% | 0% | v0.6.2 | time on the screen of every frame for 35 s, panel at 120 Hz. The value for v0.6.2 is a test build with the fix of v0.7.0 switched off |
+| Fallout 4 walking for 60 s, limit 40 fps: slowest 5 seconds | not measured | **not measured** | 36 fps | 0% | - | not measured yet on a fixed way. First walks dropped to between 13 and 24 |
 
-## M3 Pass the driver tests: 95%
+## M3 Little processor work: 0%
 
-Every vktest check the GPU supports passes.
+The driver leaves the processor to the game.
 
-113 checks pass. The target is 118: vktest 1.39 has 119 checks, and the GPU has no hardware for one of them. With 1.36, 107 of 108 passed on g1fix2, the best result on this GPU. These don't pass yet:
+| Goal | Start | Now | Goal | Progress | Version | How it is measured |
+|---|---|---|---|---|---|---|
+| Update 4 uniform buffers | 286 ns | **286 ns** | 16 ns | 0% | v0.6.2 | `tools/calltest`, two runs |
+| Begin and end a command buffer | 924 ns | **924 ns** | 49 ns | 0% | v0.6.2 | `tools/calltest`, two runs |
+| Draw with a new pipeline | 371 ns | **371 ns** | 246 ns | 0% | v0.6.2 | `tools/recordtest`, two runs |
 
-| Goal | Status | Proof |
-|---|---|---|
-| `eds3.polygon_mode` | To do | result: unsupported |
-| `bc.bc3_decode` | To do | result: fail |
-| `stage.tess_levels_per_invocation` | To do | result: fail |
-| `compat.texel_buffer_type_punning` | To do | result: warn |
-| `core.gs_side_effect_passthrough` | To do | result: fail |
+## M4 Stays fast when hot: 0%
 
-## M4 Keep the GPU busy: 80%
+A long session is as good as the first minute.
 
-The GPU always has work while a frame is drawn, as on the stock driver.
+| Goal | Start | Now | Goal | Progress | Version | How it is measured |
+|---|---|---|---|---|---|---|
+| Fallout 4, limit 60 fps, phone at about 50 degrees | not measured | **not measured** | 54 fps | 0% | - | one run, 60 fps while cool |
+| Battery power at 60 fps, against the phone's own driver | not measured | **not measured** | 1x | 0% | - | not measured yet. Benchmark off the charger, both drivers on one day |
 
-| Goal | Status | Proof |
-|---|---|---|
-| Know where the GPU time goes, against stock | Done | hardware counters, tools/gpucount |
-| Full benchmark run on our own build, as the new baseline | Done | v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame |
-| Queues wait for each other on the GPU, without the CPU (6 interrupts per frame, 331 on g1fix2, stock 13) | Done | v0.1.0-dev25, measured in a 3D game |
-| At most 15 cache flushes per frame (15, 104 on g1fix2, stock 9) | Done | v0.1.0-dev25, measured in a 3D game |
-| No queue has work for under 8% of GPU time (16% with v0.5.0-beta1, was 20%, stock 8%) | To do |  |
+## M5 Right picture, no crashes: 57%
 
-## M5 Speed up the vertex stage: 33%
+Every test passes and no fault is known in a game.
 
-Vertex work costs no more than on the stock driver.
+| Goal | Start | Now | Goal | Progress | Version | How it is measured |
+|---|---|---|---|---|---|---|
+| vktest checks that pass | 0 | **113** | 118 | 95% | v0.6.2 | vktest 1.39 has 119 checks, the GPU has no hardware for one of them |
+| Picture faults found in games that are cured | 0 | **7** | 9 | 77% | v0.6.2 | cured: square patches, black dashes, lost colours, coloured dots, grey screen, black surfaces, missing sky. Open: flashes of pure colour with early vertex work, black rectangles in one scene |
+| Games played for 30 minutes without a crash or freeze | 0 | **0** | 3 | 0% | v0.6.2 | not tried yet, our test runs last a few minutes |
 
-| Goal | Status | Proof |
-|---|---|---|
-| Find why the tiler waits for vertex positions (4.1 M cycles per frame with v0.5.0-beta1, was 10.5 M, stock 2.7 M) | To do |  |
-| Vertex stage under 6 M cycles per frame (was 15.2 M on g1fix2, stock 4.0 M) | Done | v0.5.0-beta1: 5.7 M in a 3D game's benchmark, one run |
-| Deferred vertex shading works | Done | patch 0027, tools/drawtest.c: 10.6 ms down to 5.1 ms |
-| Deferred vertex shading covers 90% of triangles (84% with v0.5.0-beta1, stock 96%) | In progress |  |
-| 300 small tessellated draws in at most 10 ms (8 to 14 ms with v0.4.0-beta1, was 41 ms, stock 5 ms) | In progress |  |
-| Vertex stage at 4 M cycles per frame | To do |  |
+Checks that do not pass yet: `eds3.polygon_mode` (unsupported), `bc.bc3_decode` (fail), `stage.tess_levels_per_invocation` (fail), `compat.texel_buffer_type_punning` (warn), `core.gs_side_effect_passthrough` (fail).
 
-## M6 Use less memory: 60%
+## M6 More games, more phones: 23%
 
-Games fit in memory, and each frame moves no more data than on the stock driver.
+It works for other people, not only here.
 
-| Goal | Status | Proof |
-|---|---|---|
-| PC textures use no more than 1.5 times their PC memory | Done | tools/memtest.c: at most 1.08 times with v0.1.0-dev15 |
-| The tiler recovers when its memory runs out, instead of crashing the GPU | In progress |  |
-| Destroyed textures and buffers give their memory back | Done | patch 0048, tools/leaktest.c |
-| Screen images are compressed, without artifacts | Done | patch 0003, tools/imagetest.c |
-| At most 330 MB moved per frame in the benchmark game (392 MB with v0.5.0-beta1, was 427 MB, stock 326 MB) | To do |  |
+| Goal | Start | Now | Goal | Progress | Version | How it is measured |
+|---|---|---|---|---|---|---|
+| Windows games that work | 0 | **2** | 10 | 20% | v0.6.2 | works = gets in game, 30 fps or more on average, no known picture fault, no freeze. Today Fallout 4 and Fallout: New Vegas. Outlast 2 misses it for black rectangles, Batman for freezes |
+| DirectX 12 games that work | 0 | **0** | 1 | 0% | v0.6.2 | the same rule, not tried yet |
+| The heavy game of issue #1 | 9.7 fps | **14.1 fps** | 30 fps | 21% | v0.6.1 | logs of a tester on another phone, average. Settings and app version were not always the same |
+| Phones with a test report | 0 | **2** | 4 | 50% | v0.6.2 | Oppo Find X9 and OnePlus Ace 6, both Mali-G1-Ultra |
 
-## M7 Speed up pixels and shaders: 20%
+## Finished earlier
 
-Pixel work costs no more than on the stock driver.
+Goals of the old list that were done.
 
-| Goal | Status | Proof |
-|---|---|---|
-| Kraid's effect on speed measured | To do |  |
-| Kraid compiles every shader by default | To do |  |
-| At most 29 M arithmetic instructions per frame (41 M with v0.5.0-beta1, was 46 M, stock 24 M) | To do |  |
-| Hidden pixels are skipped before shading, with correct pictures | Done | patches 0049 to 0051, tools/depthtest.c: 22 ms down to 4 to 6 ms |
-| Pixel stage under 11 M cycles per frame (14.2 M with v0.5.0-beta1, was 16.3 M, stock 10.5 M) | To do |  |
-
-## M8 Cut the CPU cost: 33%
-
-The driver leaves the processor to the game. It matters most for PC games.
-
-| Goal | Status | Proof |
-|---|---|---|
-| CPU time per draw measured, against stock | Done | tools/recordtest.c |
-| CPU time per draw no higher than stock (lower for 5 of 7 kinds of draws, switching pipelines is slower) | In progress |  |
-| No shader stutter on the second run of a game | To do |  |
-
-## M9 Smooth frames: 0%
-
-The benchmark game holds 60 fps, and the slow frames are hard to notice.
-
-| Goal | Status | Proof |
-|---|---|---|
-| 60 fps in the benchmark game (56 to 60 with v0.5.0-beta1, one run) | To do |  |
-| Slowest 1% of frames under 22 ms, as on stock (34 to 38 ms) | To do |  |
-| Slowest 1% of frames under 16.7 ms | To do |  |
-
-## M10 Run cool: 0%
-
-The same frame rate for no more power than the stock driver.
-
-| Goal | Status | Proof |
-|---|---|---|
-| Power and temperature measured off the charger, against stock | To do |  |
-| 60 fps at 1100 MHz or less (39 fps at 1582 MHz, stock 60 fps at 1022 MHz) | To do |  |
-| Power at 60 fps no higher than stock | To do |  |
-| Less than 5% fps lost over 30 minutes | To do |  |
-
-## M11 Run PC games: 80%
-
-Windows games run through DXVK on our own build.
-
-| Goal | Status | Proof |
-|---|---|---|
-| Fallout: New Vegas plays (DirectX 9) | Done | v0.3.0-beta2, 58 fps |
-| Batman: Arkham Asylum plays (DirectX 9) | Done | v0.3.0-beta2, as fast as the phone's own driver |
-| Outlast 2 plays (DirectX 11) | Done | v0.3.0-beta3, 44 to 60 fps, 10 on the phone's own driver |
-| Monster Hunter: World gets in game (DirectX 11) | To do |  |
-| Works in GameNative and one more emulator | Done | v0.3.1-beta4: Fallout 4 (DirectX 11) plays in Winlator Ludashi |
-
-## M12 Release it for others: 40%
-
-Someone else can install it, and report problems usefully.
-
-| Goal | Status | Proof |
-|---|---|---|
-| Clear names and version numbers | Done | driver/README.md |
-| Install guide for our own builds | Done | README.md, Install |
-| Beta tested on 3 other phones | To do |  |
-| Problem report form | To do |  |
-| v1.0.0 released | To do |  |
+| Goal | Proof |
+|---|---|
+| Builds from source with one command | driver/all.sh |
+| Every build starts clean and replays our patches | driver/build.sh |
+| Packages with a public name and version | driver/package.py |
+| New shader compiler (Kraid) built in, no new test failures | driver/README.md |
+| Tested builds are tagged | tag v0.1.0-dev3 |
+| Screen buffers can be imported | patch 0001, tools/anbtest.c |
+| Finished frames reach the screen | patch 0002, tools/anbtest.c |
+| A 3D game starts and draws its scene | v0.1.0-dev3 |
+| All GPU queues run in one shared group | patches 0005 and 0006, tools/stalltest.sh |
+| Know where the GPU time goes, against stock | hardware counters, tools/gpucount |
+| Full benchmark run on our own build, as the new baseline | v0.1.0-dev11: 58, 36, 40, 49 and 42 fps, 31 M GPU cycles per frame |
+| Queues wait for each other on the GPU, without the CPU (6 interrupts per frame, 331 on g1fix2, stock 13) | v0.1.0-dev25, measured in a 3D game |
+| At most 15 cache flushes per frame (15, 104 on g1fix2, stock 9) | v0.1.0-dev25, measured in a 3D game |
+| Vertex stage under 6 M cycles per frame (was 15.2 M on g1fix2, stock 4.0 M) | v0.5.0-beta1: 5.7 M in a 3D game's benchmark, one run |
+| Deferred vertex shading works | patch 0027, tools/drawtest.c: 10.6 ms down to 5.1 ms |
+| PC textures use no more than 1.5 times their PC memory | tools/memtest.c: at most 1.08 times with v0.1.0-dev15 |
+| Destroyed textures and buffers give their memory back | patch 0048, tools/leaktest.c |
+| Screen images are compressed, without artifacts | patch 0003, tools/imagetest.c |
+| Hidden pixels are skipped before shading, with correct pictures | patches 0049 to 0051, tools/depthtest.c: 22 ms down to 4 to 6 ms |
+| CPU time per draw measured, against stock | tools/recordtest.c |
+| Fallout: New Vegas plays (DirectX 9) | v0.3.0-beta2, 58 fps |
+| Batman: Arkham Asylum plays (DirectX 9) | v0.3.0-beta2, as fast as the phone's own driver |
+| Outlast 2 plays (DirectX 11) | v0.3.0-beta3, 44 to 60 fps, 10 on the phone's own driver |
+| Works in GameNative and one more emulator | v0.3.1-beta4: Fallout 4 (DirectX 11) plays in Winlator Ludashi |
+| Clear names and version numbers | driver/README.md |
+| Install guide for our own builds | README.md, Install |

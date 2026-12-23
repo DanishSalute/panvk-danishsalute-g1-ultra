@@ -233,6 +233,10 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0087: the buffer that carries vertex positions to the tiler has 128 KiB instead of 64, on v14 only. In Fallout 4 it was full for 57% of the
   tiler's time, now 21%. In the same place: 10 to 17% fewer tiler cycles and about 2.5% fewer GPU cycles per frame (one pair of runs). 256 KiB was not
   better. With 512 KiB and more nothing is drawn, the reason is not known. `PANVK_GEOM_BUF_KB=64` brings the old size back.
+- 0088: memory that the processor maps as cached (command buffers, descriptors, HOST_CACHED memory) is allocated so that the GPU looks into the
+  processor's caches, so nothing has to be flushed after a write. Updating a descriptor set with 4 uniform buffers takes 16 ns instead of 286, begin
+  and end of a command buffer 502 instead of 924. The GPU is as fast as before in the tests. Only when the kernel reports a coherent GPU and keeps
+  the flag, otherwise as before. `PANVK_KBASE_COHERENT_POOLS=0` turns it off. No game measured yet.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

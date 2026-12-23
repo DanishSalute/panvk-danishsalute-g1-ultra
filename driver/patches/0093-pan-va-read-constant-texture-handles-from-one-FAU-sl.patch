@@ -1,0 +1,346 @@
+From 569a2418bc5c8179950b5fe462e36ac2af82185c Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Wed, 23 Dec 2026 16:55:42 +0000
+Subject: [PATCH] pan/va: read constant texture handles from one FAU slot on
+ v14
+
+A texture instruction reads its handle as one 64-bit source, a register
+pair or a whole FAU slot. The two words of a constant handle were promoted
+to FAU one by one, by how often each is used, so they rarely ended up in
+the same slot. Then both had to be copied to registers before every
+texture read.
+
+Give the handle a slot of its own, low word first. Instructions with the
+same handle share it. Handles that the shader computes are not touched.
+
+BIFROST_MESA_DEBUG=notexfau goes back to the copies. It takes the bit of a
+flag that nothing used, because the compiler flags are packed into a key
+for the shader cache that has no bit left.
+---
+ src/panfrost/compiler/bifrost/bi_debug.c      |   1 +
+ src/panfrost/compiler/bifrost/bi_debug.h      |   2 +-
+ .../valhall/test/test-lower-constants.cpp     | 204 ++++++++++++++++++
+ .../bifrost/valhall/va_lower_constants.c      |  49 +++++
+ 4 files changed, 255 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_debug.c b/src/panfrost/compiler/bifrost/bi_debug.c
+index 6e99189a..e7f99a84 100644
+--- a/src/panfrost/compiler/bifrost/bi_debug.c
++++ b/src/panfrost/compiler/bifrost/bi_debug.c
+@@ -12,6 +12,7 @@
+ 
+ /* clang-format off */
+ static const struct debug_named_value bifrost_debug_options[] = {
++   {"notexfau",   BIFROST_DBG_NOTEXFAU,   "Copy constant texture handles to registers"},
+    {"shaders",    BIFROST_DBG_SHADERS,	   "Dump shaders in NIR and MIR"},
+    {"shaderdb",   BIFROST_DBG_SHADERDB,	"Print statistics"},
+    {"verbose",    BIFROST_DBG_VERBOSE,	   "Disassemble verbosely"},
+diff --git a/src/panfrost/compiler/bifrost/bi_debug.h b/src/panfrost/compiler/bifrost/bi_debug.h
+index 3360e235..1acb4b14 100644
+--- a/src/panfrost/compiler/bifrost/bi_debug.h
++++ b/src/panfrost/compiler/bifrost/bi_debug.h
+@@ -14,7 +14,7 @@
+ extern "C" {
+ #endif
+ 
+-#define BIFROST_DBG_MSGS       0x0001
++#define BIFROST_DBG_NOTEXFAU   0x0001
+ #define BIFROST_DBG_SHADERS    0x0002
+ #define BIFROST_DBG_SHADERDB   0x0004
+ #define BIFROST_DBG_VERBOSE    0x0008
+diff --git a/src/panfrost/compiler/bifrost/valhall/test/test-lower-constants.cpp b/src/panfrost/compiler/bifrost/valhall/test/test-lower-constants.cpp
+index aa86514d..7d470f4b 100644
+--- a/src/panfrost/compiler/bifrost/valhall/test/test-lower-constants.cpp
++++ b/src/panfrost/compiler/bifrost/valhall/test/test-lower-constants.cpp
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include "bi_builder.h"
++#include "bi_debug.h"
+ #include "bi_test.h"
+ #include "va_compiler.h"
+ 
+@@ -238,3 +239,206 @@ TEST_F(LowerConstants, MaintainMkvecRestrictedSwizzles)
+         bi_mkvec_v2i8_to(b, bi_register(0), bi_register(0),
+                          bi_byte(va_lut(11), 2), va_lut(0)));
+ }
++
++/* Handles of texture instructions, from the constants to the packed word */
++class TextureHandle : public testing::Test {
++ protected:
++   TextureHandle()
++   {
++      mem_ctx = ralloc_context(NULL);
++      reset(14);
++   }
++
++   ~TextureHandle()
++   {
++      bifrost_debug = 0;
++      ralloc_free(mem_ctx);
++   }
++
++   void reset(unsigned arch)
++   {
++      b = bit_builder(mem_ctx, arch);
++      fau = rzalloc(mem_ctx, struct pan_fau_layout);
++      fau->max = PAN_MAX_PUSH;
++      b->shader->info.fau = fau;
++   }
++
++   bi_instr *tex(enum bi_opcode op, bi_index lo, bi_index hi)
++   {
++      bi_index dest = bi_temp(b->shader), sr = bi_temp(b->shader);
++      const enum bi_write_mask mask = (enum bi_write_mask)0x3;
++
++      switch (op) {
++      case BI_OPCODE_TEX_SINGLE:
++         return bi_tex_single_to(b, dest, sr, lo, hi, false, BI_DIMENSION_2D,
++                                 BI_REGISTER_FORMAT_F32, false, false,
++                                 BI_VA_LOD_MODE_COMPUTED_LOD, false, mask, 2);
++      case BI_OPCODE_TEX_FETCH:
++         return bi_tex_fetch_to(b, dest, sr, lo, hi, false, BI_DIMENSION_2D,
++                                BI_REGISTER_FORMAT_F32, false, false, mask, 2);
++      case BI_OPCODE_TEX_GATHER:
++         return bi_tex_gather_to(b, dest, sr, lo, hi, false, BI_DIMENSION_2D,
++                                 BI_FETCH_COMPONENT_GATHER4_R, false,
++                                 BI_REGISTER_FORMAT_F32, false, false,
++                                 false, mask, 2);
++      default: {
++         bi_instr *I = bi_tex_gradient_to(b, dest, sr, lo, hi, BI_DIMENSION_2D,
++                                          false, mask, 2);
++         I->register_format = BI_REGISTER_FORMAT_U32;
++         return I;
++      }
++      }
++   }
++
++   /* The passes that see the handle, in the order of the compiler. Returns the
++    * number of instructions they added. */
++   unsigned lower()
++   {
++      unsigned before = count();
++
++      bi_foreach_instr_global(b->shader, I) {
++         va_pair_constants(b->shader, I);
++      }
++
++      struct hash_table_u64 *stats = _mesa_hash_table_u64_create(b->shader);
++      bi_foreach_instr_global_safe(b->shader, I) {
++         va_lower_constants(b->shader, I, stats, 0);
++         bi_builder at = bi_init_builder(b->shader, bi_before_instr(I));
++         va_repair_fau(&at, I);
++      }
++      _mesa_hash_table_u64_destroy(stats);
++
++      va_lower_split_64bit(b->shader);
++      return count() - before;
++   }
++
++   unsigned count()
++   {
++      unsigned n = 0;
++      bi_foreach_instr_global(b->shader, I)
++         n++;
++      return n;
++   }
++
++   void expect_slot(bi_instr *I, unsigned slot)
++   {
++      enum bir_fau u = (enum bir_fau)(BIR_FAU_UNIFORM | slot);
++      EXPECT_TRUE(bi_is_equiv(I->src[1], bi_fau(u, false)));
++      EXPECT_TRUE(bi_is_equiv(I->src[2], bi_fau(u, true)));
++      EXPECT_TRUE(va_validate_fau(I));
++   }
++
++   void *mem_ctx;
++   bi_builder *b;
++   struct pan_fau_layout *fau;
++   const enum bi_opcode ops[4] = {BI_OPCODE_TEX_SINGLE, BI_OPCODE_TEX_FETCH,
++                                  BI_OPCODE_TEX_GATHER, BI_OPCODE_TEX_GRADIENT};
++   const uint32_t lo = 0x3e000005, hi = 0x3e000107;
++};
++
++TEST_F(TextureHandle, OneSlot)
++{
++   for (enum bi_opcode op : ops) {
++      /* Slot 33 is in the second page. Two handles with the same high word
++       * cannot both be in one slot by chance. */
++      reset(14);
++      fau->reserved = fau->count = 64;
++      bi_instr *H = tex(op, bi_imm_u32(lo + 1), bi_imm_u32(hi));
++      bi_instr *I = tex(op, bi_imm_u32(lo), bi_imm_u32(hi));
++
++      EXPECT_EQ(lower(), 0);
++      expect_slot(H, 32);
++      expect_slot(I, 33);
++      EXPECT_EQ(fau->count, 68);
++      EXPECT_EQ(fau->words[66].constant, lo);
++      EXPECT_EQ(fau->words[67].constant, hi);
++
++      I->dest[0] = bi_register(0);
++      I->src[0] = bi_register(4);
++      uint64_t hex = va_pack_instr(I, 14);
++      EXPECT_EQ(hex & 0xff, 0x82);
++      EXPECT_EQ((hex >> 57) & 3, 1);
++   }
++}
++
++TEST_F(TextureHandle, SmallConstantAsHighWord)
++{
++   bi_instr *I = tex(BI_OPCODE_TEX_SINGLE, bi_imm_u32(lo), bi_imm_u32(0));
++   EXPECT_EQ(lower(), 0);
++   expect_slot(I, 0);
++   EXPECT_EQ(fau->words[1].constant, 0);
++}
++
++TEST_F(TextureHandle, SameHandleSharesTheSlot)
++{
++   bi_instr *I = tex(BI_OPCODE_TEX_SINGLE, bi_imm_u32(lo), bi_imm_u32(hi));
++   bi_instr *J = tex(BI_OPCODE_TEX_GATHER, bi_imm_u32(lo), bi_imm_u32(hi));
++   EXPECT_EQ(lower(), 0);
++   expect_slot(I, 0);
++   expect_slot(J, 0);
++   EXPECT_EQ(fau->count, 2);
++}
++
++TEST_F(TextureHandle, LowWordInLowHalf)
++{
++   /* The same words the wrong way round cannot be used, and neither can a pair
++    * that starts in a high half */
++   pan_fau_emit_const(fau, hi);
++   pan_fau_emit_const(fau, lo);
++   pan_fau_emit_const(fau, hi);
++   bi_instr *I = tex(BI_OPCODE_TEX_SINGLE, bi_imm_u32(lo), bi_imm_u32(hi));
++   EXPECT_EQ(lower(), 0);
++   expect_slot(I, 2);
++   EXPECT_EQ(fau->words[4].constant, lo);
++   EXPECT_EQ(fau->words[5].constant, hi);
++}
++
++TEST_F(TextureHandle, NoRoom)
++{
++   for (unsigned used = PAN_MAX_PUSH - 1; used <= PAN_MAX_PUSH; ++used) {
++      reset(14);
++      fau->reserved = fau->count = used;
++      bi_instr *I = tex(BI_OPCODE_TEX_SINGLE, bi_imm_u32(lo), bi_imm_u32(hi));
++      va_pair_constants(b->shader, I);
++      EXPECT_EQ(fau->count, used);
++      EXPECT_EQ(I->src[1].type, BI_INDEX_CONSTANT);
++      EXPECT_EQ(I->src[2].type, BI_INDEX_CONSTANT);
++   }
++
++   /* The last two words are enough */
++   reset(14);
++   fau->reserved = fau->count = PAN_MAX_PUSH - 2;
++   bi_instr *I = tex(BI_OPCODE_TEX_SINGLE, bi_imm_u32(lo), bi_imm_u32(hi));
++   EXPECT_EQ(lower(), 0);
++   expect_slot(I, 63);
++}
++
++TEST_F(TextureHandle, OtherHandlesStay)
++{
++   /* A handle the shader computes, whole or in part */
++   bi_index x = bi_temp(b->shader), y = bi_temp(b->shader);
++   bi_instr *I = tex(BI_OPCODE_TEX_SINGLE, x, y);
++   bi_instr *J = tex(BI_OPCODE_TEX_FETCH, x, bi_imm_u32(hi));
++   bi_instr *K = tex(BI_OPCODE_TEX_GRADIENT, bi_imm_u32(lo), y);
++   bi_foreach_instr_global(b->shader, instr) {
++      va_pair_constants(b->shader, instr);
++   }
++   EXPECT_EQ(fau->count, 0);
++   EXPECT_TRUE(bi_is_equiv(I->src[1], x) && bi_is_equiv(I->src[2], y));
++   EXPECT_TRUE(bi_is_equiv(J->src[1], x));
++   EXPECT_EQ(J->src[2].type, BI_INDEX_CONSTANT);
++   EXPECT_EQ(K->src[1].type, BI_INDEX_CONSTANT);
++   EXPECT_TRUE(bi_is_equiv(K->src[2], y));
++
++   /* Other GPUs, and the switch */
++   for (unsigned arch : {9, 10, 11, 12, 13, 14}) {
++      reset(arch);
++      bifrost_debug = arch == 14 ? BIFROST_DBG_NOTEXFAU : 0;
++      I = tex(BI_OPCODE_TEX_SINGLE, bi_imm_u32(lo), bi_imm_u32(hi));
++      va_pair_constants(b->shader, I);
++      EXPECT_EQ(fau->count, 0);
++      EXPECT_EQ(I->src[1].type, BI_INDEX_CONSTANT);
++      tex(BI_OPCODE_TEX_SINGLE, bi_imm_u32(lo + 1), bi_imm_u32(hi));
++      EXPECT_GT(lower(), 0);
++   }
++}
+diff --git a/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c b/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c
+index 95abfe32..055beca3 100644
+--- a/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c
++++ b/src/panfrost/compiler/bifrost/valhall/va_lower_constants.c
+@@ -5,6 +5,7 @@
+  */
+ 
+ #include "bi_builder.h"
++#include "bi_debug.h"
+ #include "va_compiler.h"
+ #include "valhall.h"
+ 
+@@ -335,6 +336,48 @@ va_lookup_pushed_pair(const struct pan_fau_layout *fau, uint32_t a, uint32_t b)
+    return -1;
+ }
+ 
++/*
++ * A texture instruction reads its handle as one 64-bit source: a register pair
++ * or a whole FAU slot. The two words of a constant handle are placed on their
++ * own otherwise, and then have to be copied to registers. Give the handle a
++ * slot of its own, low word first. That is two words for two copies less per
++ * use, so there is no need to keep room for other constants.
++ */
++static void
++va_push_texture_handle(bi_context *ctx, bi_instr *I)
++{
++   struct pan_fau_layout *fau = ctx->info.fau;
++
++   /* The encoding is the same since v9, but only v14 was tried */
++   if (ctx->arch != 14 || (bifrost_debug & BIFROST_DBG_NOTEXFAU))
++      return;
++
++   if (I->src[1].type != BI_INDEX_CONSTANT ||
++       I->src[2].type != BI_INDEX_CONSTANT)
++      return;
++
++   const uint32_t lo = va_resolve_swizzles(ctx, I, 1);
++   const uint32_t hi = va_resolve_swizzles(ctx, I, 2);
++   int word = va_lookup_pushed_pair(fau, lo, hi);
++
++   /* The low word must be in the low half */
++   if (word < 0 || (word & 1)) {
++      const unsigned align = fau->count & 1;
++
++      if (pan_fau_available(fau) < 2 + align)
++         return;
++
++      if (align)
++         pan_fau_emit_const(fau, lo);
++
++      word = pan_fau_emit_const(fau, lo);
++      pan_fau_emit_const(fau, hi);
++   }
++
++   I->src[1] = bi_fau((enum bir_fau)(BIR_FAU_UNIFORM | (word >> 1)), false);
++   I->src[2] = bi_fau((enum bir_fau)(BIR_FAU_UNIFORM | (word >> 1)), true);
++}
++
+ /*
+  * An instruction can read one 64-bit FAU slot. If it uses two constants that
+  * are not in the same slot, va_repair_fau() copies one of them to a register
+@@ -348,6 +391,12 @@ va_pair_constants(bi_context *ctx, bi_instr *I)
+    unsigned srcs[2], n = 0;
+    uint32_t values[2];
+ 
++   if (I->op == BI_OPCODE_TEX_SINGLE || I->op == BI_OPCODE_TEX_FETCH ||
++       I->op == BI_OPCODE_TEX_GATHER || I->op == BI_OPCODE_TEX_GRADIENT) {
++      va_push_texture_handle(ctx, I);
++      return;
++   }
++
+    bi_foreach_src(I, s) {
+       if (I->src[s].type == BI_INDEX_FAU &&
+           !(I->src[s].value & BIR_FAU_IMMEDIATE))
+-- 
+2.53.0
+

@@ -250,6 +250,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0092: a thread that waits for the GPU could sleep up to 20 ms too long, because another thread had taken the notification. Now one thread reads the
   notifications and wakes all others. In `tools/waittest` with 3 waiting threads 28 to 60% of the waits were more than 5 ms late before (up to 28 ms), none
   after (at most 2.8 ms). `PANVK_KBASE_ONE_READER=0` brings the old way back. How much a game gains is not measured yet.
+- 0093: a texture read takes its handle as one pair of constants. The two halves of a constant handle rarely ended up side by side, so both were copied to
+  registers before every read. Now they get one slot together. It saves instructions, but no gain in time could be measured on the phone.
+  `BIFROST_MESA_DEBUG=notexfau` brings the copies back.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

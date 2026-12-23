@@ -1,0 +1,370 @@
+From 5465cc96c236164f38788a5f859acf0ebed74505 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Wed, 23 Dec 2026 16:41:56 +0000
+Subject: [PATCH] panvk/kbase: one thread reads the GPU's notifications and
+ wakes the others
+
+A thread that waits for the GPU polls the kbase file for at most 20 ms and
+reads one notification from it. The kernel has one notification for the
+whole context, so the thread that reads it takes it away from all others.
+If the same notification reported the work of a second thread, that thread
+slept on until the next notification or until its 20 ms were over. At the
+end of a frame no next one comes, and the frame was up to 20 ms late.
+
+Now only one thread polls and reads. The others sleep on a condition
+variable and are woken after every notification to look at their work
+again. A counter of the notifications, taken before that look, closes the
+gap between looking and sleeping. A group error reaches every waiting
+thread. If the reader's time is over, another waiting thread takes over,
+also when the reader was stopped or killed and never comes back.
+
+PANVK_KBASE_ONE_READER=0 brings the old way back. The line of
+PANVK_KBASE_WAIT_STATS=1 also tells how many waits ended because another
+thread read the notification.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/panfrost/lib/kmod/kbase_kmod.c           | 164 +++++++++++++++++--
+ src/panfrost/lib/kmod/kbase_kmod.h           |  16 +-
+ src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c |   6 +-
+ src/panfrost/vulkan/panvk_vX_query_pool.c    |  13 +-
+ 4 files changed, 173 insertions(+), 26 deletions(-)
+
+diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
+index 3415d769..9d0b9c71 100644
+--- a/src/panfrost/lib/kmod/kbase_kmod.c
++++ b/src/panfrost/lib/kmod/kbase_kmod.c
+@@ -52,8 +52,10 @@
+ #include <dlfcn.h>
+ #endif
+ 
++#include "util/cnd_monotonic.h"
+ #include "util/macros.h"
+ #include "util/os_time.h"
++#include "util/timespec.h"
+ #include "util/u_atomic.h"
+ #include "util/u_math.h"
+ #include "util/log.h"
+@@ -213,6 +215,19 @@ struct kbase_kmod_dev {
+     * reading every GPU subqueue context on every submission. */
+    uint32_t csf_error;
+ 
++   /* One waiting thread reads the CSF notifications and wakes the others, see
++    * kbase_csf_wait_one_reader().  Everything but gen is only used under
++    * lock, gen is only written under lock. */
++   struct {
++      bool one_reader; /* PANVK_KBASE_ONE_READER, set once */
++      mtx_t lock;
++      struct u_cnd_monotonic cond;
++      uint64_t reader_until; /* time until the reader counts, 0 = none */
++      uint32_t gen;          /* notifications read so far */
++      uint32_t error_gen;    /* gen of the last group error */
++      int error;
++   } events;
++
+    /* CS_QUEUE_GROUP_CREATE / CS_TILER_HEAP_INIT layout (ioctl size in
+     * bytes) that the kernel accepted first; 0 until then. */
+    uint32_t group_create_layout;
+@@ -1327,19 +1342,20 @@ kbase_kmod_csf_queue_kick(struct pan_kmod_dev *dev, uint64_t ringbuf_va)
+ /* PANVK_KBASE_WAIT_STATS=1 (diagnostics, off by default): once a second, one
+  * line over the CSF notification waits of that second: how many, how many
+  * slept a whole 20 ms slice without a notification (a late or missed
+- * wakeup), their mean and longest time, and whether KCPU fence waits are on. */
+-static int kbase_kmod_csf_wait_event_raw(struct pan_kmod_dev *dev,
+-                                         int64_t timeout_ns);
++ * wakeup), their mean and longest time, whether KCPU fence waits are on, and
++ * how many ended because another thread read a notification. */
++static int kbase_csf_wait(struct pan_kmod_dev *dev, uint32_t *seen_gen,
++                          int64_t timeout_ns, bool *by_other);
+ 
+ static struct {
+    simple_mtx_t lock;
+    int on; /* -1 = not read yet */
+-   uint64_t start_ns, n, full_slices, sum_ns, max_ns;
++   uint64_t start_ns, n, full_slices, by_other, sum_ns, max_ns;
+ } kbase_wait_stats = { .lock = SIMPLE_MTX_INITIALIZER, .on = -1 };
+ 
+ static void
+ kbase_wait_stats_add(struct pan_kmod_dev *dev, uint64_t t0, int64_t timeout_ns,
+-                     bool timed_out)
++                     bool timed_out, bool by_other)
+ {
+    struct kbase_kmod_dev *kd = container_of(dev, struct kbase_kmod_dev, base);
+    const uint64_t now = os_time_get_nano(), d = now - t0;
+@@ -1352,39 +1368,59 @@ kbase_wait_stats_add(struct pan_kmod_dev *dev, uint64_t t0, int64_t timeout_ns,
+    kbase_wait_stats.max_ns = MAX2(kbase_wait_stats.max_ns, d);
+    if (timed_out && timeout_ns >= 19000000)
+       kbase_wait_stats.full_slices++;
++   if (by_other)
++      kbase_wait_stats.by_other++;
+    if (now - kbase_wait_stats.start_ns >= 1000000000ull) {
+       mesa_logi("kbase: wait-stats waits=%" PRIu64 " full_20ms_slices=%" PRIu64
+-                " avg_ms=%.2f max_ms=%.2f kcpu=%d",
++                " avg_ms=%.2f max_ms=%.2f kcpu=%d by_other_thread=%" PRIu64,
+                 kbase_wait_stats.n, kbase_wait_stats.full_slices,
+                 (double)kbase_wait_stats.sum_ns / 1e6 / kbase_wait_stats.n,
+-                (double)kbase_wait_stats.max_ns / 1e6, kd->kcpu.valid);
++                (double)kbase_wait_stats.max_ns / 1e6, kd->kcpu.valid,
++                kbase_wait_stats.by_other);
+       kbase_wait_stats.start_ns = now;
+       kbase_wait_stats.n = kbase_wait_stats.full_slices = 0;
++      kbase_wait_stats.by_other = 0;
+       kbase_wait_stats.sum_ns = kbase_wait_stats.max_ns = 0;
+    }
+    simple_mtx_unlock(&kbase_wait_stats.lock);
+ }
+ 
++uint32_t
++kbase_kmod_csf_event_gen(const struct pan_kmod_dev *dev)
++{
++   const struct kbase_kmod_dev *kbase_dev =
++      container_of(dev, const struct kbase_kmod_dev, base);
++   return p_atomic_read(&kbase_dev->events.gen);
++}
++
+ int
+-kbase_kmod_csf_wait_event(struct pan_kmod_dev *dev, int64_t timeout_ns)
++kbase_kmod_csf_wait_event(struct pan_kmod_dev *dev, uint32_t *seen_gen,
++                          int64_t timeout_ns)
+ {
+-   if (unlikely(kbase_wait_stats.on))  {
+-      if (kbase_wait_stats.on < 0)
+-         kbase_wait_stats.on =
+-            debug_get_bool_option("PANVK_KBASE_WAIT_STATS", false);
+-      if (kbase_wait_stats.on) {
++   bool by_other = false;
++
++   int stats_on = p_atomic_read_relaxed(&kbase_wait_stats.on);
++   if (unlikely(stats_on)) {
++      if (stats_on < 0) {
++         stats_on = debug_get_bool_option("PANVK_KBASE_WAIT_STATS", false);
++         p_atomic_set(&kbase_wait_stats.on, stats_on);
++      }
++      if (stats_on) {
+          const uint64_t t0 = os_time_get_nano();
+-         int ret = kbase_kmod_csf_wait_event_raw(dev, timeout_ns);
++         int ret = kbase_csf_wait(dev, seen_gen, timeout_ns, &by_other);
+          kbase_wait_stats_add(dev, t0, timeout_ns, ret == 0 &&
+-                              os_time_get_nano() - t0 >= (uint64_t)timeout_ns);
++                              os_time_get_nano() - t0 >= (uint64_t)timeout_ns,
++                              by_other);
+          return ret;
+       }
+    }
+-   return kbase_kmod_csf_wait_event_raw(dev, timeout_ns);
++   return kbase_csf_wait(dev, seen_gen, timeout_ns, &by_other);
+ }
+ 
++/* got_event tells a notification from a timeout, both return 0. */
+ static int
+-kbase_kmod_csf_wait_event_raw(struct pan_kmod_dev *dev, int64_t timeout_ns)
++kbase_kmod_csf_wait_event_raw(struct pan_kmod_dev *dev, int64_t timeout_ns,
++                              bool *got_event)
+ {
+    /* Block until the kernel has a CSF notification pending, then consume one
+     * notification with read().  This is what drives kernel-side
+@@ -1427,9 +1463,91 @@ kbase_kmod_csf_wait_event_raw(struct pan_kmod_dev *dev, int64_t timeout_ns)
+       return -1;
+    }
+ 
++   *got_event = true;
+    return kbase_log_csf_notification(dev, &event);
+ }
+ 
++/* A reader that is this much over its time was stopped or killed, and another
++ * thread takes over. */
++#define KBASE_READER_GRACE_NS 5000000ull
++
++/* read() takes a notification away from all threads.  If every waiting thread
++ * polls, one of them gets it and another one, whose work the same
++ * notification reported, sleeps on until its time is over.  So only one
++ * thread polls and reads, and then wakes all others to look at their seqnos.
++ *
++ * *seen_gen is events.gen from before the caller looked at its seqno.  If it
++ * has moved, a notification was read in between and the caller has to look
++ * again before it may sleep.  It is set to the present number for the next
++ * look, so that no notification falls between two waits. */
++static int
++kbase_csf_wait_one_reader(struct kbase_kmod_dev *kd, uint32_t *seen_gen,
++                          int64_t timeout_ns, bool *by_other)
++{
++   const uint64_t end = os_time_get_nano() + MAX2(timeout_ns, 0);
++   int ret = 0;
++
++   mtx_lock(&kd->events.lock);
++   while (kd->events.gen == *seen_gen) {
++      const uint64_t now = os_time_get_nano();
++
++      if (now > kd->events.reader_until) {
++         /* No reader: this thread is the reader now. */
++         const uint64_t until = MAX2(end, now) + KBASE_READER_GRACE_NS;
++         bool got_event = false;
++
++         kd->events.reader_until = until;
++         mtx_unlock(&kd->events.lock);
++         ret = kbase_kmod_csf_wait_event_raw(
++            &kd->base, end > now ? end - now : 0, &got_event);
++         mtx_lock(&kd->events.lock);
++
++         if (got_event) {
++            p_atomic_inc(&kd->events.gen);
++            if (ret > 0) {
++               kd->events.error = ret;
++               kd->events.error_gen = kd->events.gen;
++            }
++         }
++         /* Not if another thread took over in the meantime. */
++         if (kd->events.reader_until == until)
++            kd->events.reader_until = 0;
++         /* Also after a timeout, so that one of the others reads on. */
++         u_cnd_monotonic_broadcast(&kd->events.cond);
++         goto out;
++      }
++
++      if (now >= end)
++         break;
++
++      struct timespec ts;
++      timespec_from_nsec(&ts, MIN2(end, kd->events.reader_until + 1));
++      u_cnd_monotonic_timedwait(&kd->events.cond, &kd->events.lock, &ts);
++   }
++
++   *by_other = kd->events.gen != *seen_gen;
++
++out:
++   /* Every waiting thread gets a group error, not only the reader. */
++   if (!ret && (int32_t)(kd->events.error_gen - *seen_gen) > 0)
++      ret = kd->events.error;
++   *seen_gen = kd->events.gen;
++   mtx_unlock(&kd->events.lock);
++   return ret;
++}
++
++static int
++kbase_csf_wait(struct pan_kmod_dev *dev, uint32_t *seen_gen, int64_t timeout_ns,
++               bool *by_other)
++{
++   struct kbase_kmod_dev *kd = container_of(dev, struct kbase_kmod_dev, base);
++   bool got_event;
++
++   if (kd->events.one_reader)
++      return kbase_csf_wait_one_reader(kd, seen_gen, timeout_ns, by_other);
++   return kbase_kmod_csf_wait_event_raw(dev, timeout_ns, &got_event);
++}
++
+ static int
+ kbase_kcpu_poll_fence(int fd, int64_t timeout_ns)
+ {
+@@ -2405,6 +2523,14 @@ kbase_kmod_dev_create(int fd, uint32_t flags,
+       }
+    }
+ 
++   if (is_csf && debug_get_bool_option("PANVK_KBASE_ONE_READER", true) &&
++       mtx_init(&kbase_dev->events.lock, mtx_plain) == thrd_success) {
++      if (u_cnd_monotonic_init(&kbase_dev->events.cond) == thrd_success)
++         kbase_dev->events.one_reader = true;
++      else
++         mtx_destroy(&kbase_dev->events.lock);
++   }
++
+    return &kbase_dev->base;
+ 
+ err_unmap_tracking:
+@@ -2438,6 +2564,10 @@ kbase_kmod_dev_destroy(struct pan_kmod_dev *dev)
+    }
+    simple_mtx_destroy(&kbase_dev->kcpu_export.lock);
+    simple_mtx_destroy(&kbase_dev->nc_lock);
++   if (kbase_dev->events.one_reader) {
++      u_cnd_monotonic_destroy(&kbase_dev->events.cond);
++      mtx_destroy(&kbase_dev->events.lock);
++   }
+ 
+    if (!kbase_dev->is_csf) {
+       simple_mtx_destroy(&kbase_dev->atoms_read_lock);
+diff --git a/src/panfrost/lib/kmod/kbase_kmod.h b/src/panfrost/lib/kmod/kbase_kmod.h
+index 5678d84c..2b482a01 100644
+--- a/src/panfrost/lib/kmod/kbase_kmod.h
++++ b/src/panfrost/lib/kmod/kbase_kmod.h
+@@ -148,11 +148,19 @@ void kbase_kmod_csf_queue_term(struct pan_kmod_dev *dev, uint64_t ringbuf_va,
+                                void *user_io);
+ int kbase_kmod_csf_queue_kick(struct pan_kmod_dev *dev, uint64_t ringbuf_va);
+ 
++/* Number of CSF notifications read so far.  Take it before looking at the
++ * memory the GPU writes, and pass it to kbase_kmod_csf_wait_event(). */
++uint32_t kbase_kmod_csf_event_gen(const struct pan_kmod_dev *dev);
++
+ /* Block (up to timeout_ns) until the kernel has a CSF notification, then
+- * consume one notification with read().  Lets the kernel event/OOM/
+- * scheduler path make progress while userspace waits for completion.
+- * Returns 0 on success (event consumed or timeout), -1 on error. */
+-int kbase_kmod_csf_wait_event(struct pan_kmod_dev *dev, int64_t timeout_ns);
++ * consume one notification with read(), or until another thread has consumed
++ * one since *seen_gen was taken.  Sets *seen_gen for the next look.  Lets the
++ * kernel event/OOM/scheduler path make progress while userspace waits for
++ * completion.
++ * Returns 0 on success (event consumed or timeout), -1 on error, and the
++ * error type + 1 after a queue-group error. */
++int kbase_kmod_csf_wait_event(struct pan_kmod_dev *dev, uint32_t *seen_gen,
++                              int64_t timeout_ns);
+ 
+ /* Wait for a 64-bit CSF event object to become greater than target_minus_one
+  * using a kernel CPU queue and a sync_file fence.  The event address must
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+index 0aeaaaa7..a31afd21 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -952,6 +952,9 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+    uint64_t prev_extract = 0xffffffffffffffffULL;
+    uint64_t prev_seqno = 0xffffffffffffffffULL;
+    int prev_error_type = 0xffffffff;
++   /* Before the look at the seqno, or a notification that another thread
++    * reads in between is missed. */
++   uint32_t event_gen = kbase_kmod_csf_event_gen(dev->kmod.dev);
+    while (true) {
+       uint64_t insert = *(volatile uint64_t *)(input_page +
+                                                 CS_USER_IO_INPUT_CS_INSERT);
+@@ -1117,7 +1120,8 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+                        : -1;
+ 
+       if (cqs_ret < 0) {
+-         int error_type = kbase_kmod_csf_wait_event(dev->kmod.dev, remaining);
++         int error_type =
++            kbase_kmod_csf_wait_event(dev->kmod.dev, &event_gen, remaining);
+ 
+          if (dev->debug.decode_ctx && insert > extract && error_type) {
+             // pandecode_user_msg(dev->debug.decode_ctx,
+diff --git a/src/panfrost/vulkan/panvk_vX_query_pool.c b/src/panfrost/vulkan/panvk_vX_query_pool.c
+index 9ea833a8..85e93d64 100644
+--- a/src/panfrost/vulkan/panvk_vX_query_pool.c
++++ b/src/panfrost/vulkan/panvk_vX_query_pool.c
+@@ -218,6 +218,14 @@ panvk_query_wait_for_available(struct panvk_device *dev,
+ {
+    int64_t abs_timeout_ns = os_time_get_absolute_timeout(PANVK_QUERY_TIMEOUT);
+    int64_t now;
++#if PAN_ARCH >= 10 && defined(HAVE_PAN_KMOD_KBASE)
++   const struct panvk_physical_device *phys_dev =
++      to_panvk_physical_device(dev->vk.physical);
++   /* Before the look at the query, see kbase_kmod_csf_wait_event(). */
++   uint32_t event_gen = phys_dev->kbase_node_path[0]
++                           ? kbase_kmod_csf_event_gen(dev->kmod.dev)
++                           : 0;
++#endif
+ 
+    while ((now = os_time_get_nano()) < abs_timeout_ns) {
+       if (panvk_query_is_available(pool, query))
+@@ -234,11 +242,8 @@ panvk_query_wait_for_available(struct panvk_device *dev,
+        */
+       int64_t step_ns = MIN2(abs_timeout_ns - now, 1000000);
+ #if PAN_ARCH >= 10 && defined(HAVE_PAN_KMOD_KBASE)
+-      const struct panvk_physical_device *phys_dev =
+-         to_panvk_physical_device(dev->vk.physical);
+-
+       if (phys_dev->kbase_node_path[0] &&
+-          kbase_kmod_csf_wait_event(dev->kmod.dev, step_ns) == 0)
++          kbase_kmod_csf_wait_event(dev->kmod.dev, &event_gen, step_ns) == 0)
+          continue;
+ #endif
+       os_time_sleep(MAX2(step_ns / 1000, 1));
+-- 
+2.53.0
+

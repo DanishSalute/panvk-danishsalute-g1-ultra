@@ -247,6 +247,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0091: `vkCmdWaitEvents` with the host as its only first stage waited for nothing, so the GPU ran on before the processor had set the event. Emulators
   use this form. In `tools/hosttest` (EVENT=5, DELAY=20) all 10 frames were wrong before and none after, with cached and with uncached memory. A program
   that never sets its event now hangs until the time limit, as Vulkan allows. No game measured yet.
+- 0092: a thread that waits for the GPU could sleep up to 20 ms too long, because another thread had taken the notification. Now one thread reads the
+  notifications and wakes all others. In `tools/waittest` with 3 waiting threads 28 to 60% of the waits were more than 5 ms late before (up to 28 ms), none
+  after (at most 2.8 ms). `PANVK_KBASE_ONE_READER=0` brings the old way back. How much a game gains is not measured yet.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

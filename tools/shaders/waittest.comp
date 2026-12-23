@@ -1,0 +1,10 @@
+#version 450
+// A job of a chosen length on one core only, so that it hardly warms the phone.
+layout(local_size_x = 16) in;
+layout(set = 0, binding = 0) buffer O { uint v[]; } o;
+layout(push_constant) uniform P { uint rounds, slot; } p;
+void main() {
+  uint x = gl_LocalInvocationID.x + p.slot;
+  for (uint i = 0; i < p.rounds; i++) x = x * 1664525u + (x >> 15) + i;
+  o.v[p.slot * 16 + gl_LocalInvocationID.x] = x;
+}

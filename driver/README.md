@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.6.1 (Mali-G1) |
-| File | `panvk_danishsalute_v0.6.1_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.6.1` |
+| In the app's driver list | PanVK DanishSalute v0.6.2 (Mali-G1) |
+| File | `panvk_danishsalute_v0.6.2_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.6.2` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -328,4 +328,5 @@ The stalls have not been measured in a game yet.
 | v0.6.1-beta1 | patches 0084 to 0086 | compute shaders with fewer than 16 threads per workgroup are up to 11 times faster, larger ones the same. Passes the small gate (random waits, shaders, links, tessellation, old texture data, scratch memory, compute, vktest) without Kraid. A run of Fallout 4 of two and a half minutes looks right, fps as with v0.6.0. No gain in a game measured |
 | **v0.6.1** | none | the same driver as v0.6.1-beta1 under its release name |
 | v0.6.2-beta1 | patch 0087 as a test build | the size of the position buffer can be chosen, 64 KiB by default. Fallout 4 ran on it with 64 and 128 KiB |
-| v0.6.2-beta2 | patch 0087 | position buffer of 128 KiB by default. Passes the gate without Kraid. No game run with this build yet |
+| v0.6.2-beta2 | patch 0087 | position buffer of 128 KiB by default. Passes the gate without Kraid. Fallout 4 looks right |
+| **v0.6.2** | none | the same driver as v0.6.2-beta2 under its release name |

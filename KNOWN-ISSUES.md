@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.6.1, 2026-12-23. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.6.2, 2026-12-24. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Warning: flashes of pure colour are possible in some programs
@@ -20,7 +20,7 @@ What still needs fixing, most important first. State of v0.6.1, 2026-12-23. Solv
 ## Batman: Arkham Asylum freezes for about 5 seconds
 
 - **Seen** in one session with v0.5.2: three freezes of about 5.07 s each, and uneven frames near 30 fps. The log shows no GPU error.
-- **Not known:** the cause, and whether v0.5.1, v0.6.0, v0.6.1 or the phone's own driver do it too.
+- **Not known:** the cause, and whether v0.5.1, any version since v0.6.0 or the phone's own driver do it too.
 - **Next:** the same place with `PANVK_VERTEX_AHEAD=0`.
 
 ## Tessellated draws are slower than on the phone's own driver
@@ -42,7 +42,7 @@ What still needs fixing, most important first. State of v0.6.1, 2026-12-23. Solv
 - **Slower than before:** 9600 patches that all have level 32 take about 10% longer than with v0.4.0.
 - **What is left:** in small draws that run side by side, one thread still makes all triangles of a patch, and a batch ends at every barrier. Draws whose
   shaders write memory or that count statistics still use the old way. With high levels everywhere, drawing the triangles is the slow part, not making them.
-- **May explain** [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1), a game that uses such draws and ran at 7 to 9 fps with v0.3.0. Not
+- **May explain** [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1), a game that uses such draws and ran at 7 to 9 fps with v0.3.0 and at about 14 with v0.6.1. Not
   proven, because its log does not say how many of its draws are tessellated.
 - **Next:** share high levels between threads in small draws too, as patch 0070 does in large ones.
 

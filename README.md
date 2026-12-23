@@ -2,7 +2,7 @@
 
 A custom Vulkan driver for running PC games on Android phones with the **Mali-G1-Ultra** GPU, such as the Oppo Find X9. No root needed.
 
-**v0.6.1 is the newest release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested on one phone. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
+**v0.6.2 is the newest release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested on one phone. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
 
 **Where it comes from:** Mesa's open source PanVK driver, zenithblue-oss's patches that make it run on Android, and on top of those our own patches for this GPU in [driver/patches](driver/patches). Everything is built here from source with one command, see [driver](driver/README.md).
 
@@ -20,7 +20,7 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**50% overall** with v0.6.1. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
+**50% overall** with v0.6.2. This counts finished goals, not time left. Every goal and its proof: [ROADMAP.md](ROADMAP.md).
 
 | Milestone | Progress | Goals done | Next |
 |---|---|---|---|
@@ -46,7 +46,8 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.6.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.6.1) | 2026-12-23 | Effects that split their work into very small groups run up to 11 times faster in our test. The driver left most of the GPU's lanes empty there | Newest release. Most games do not use such small groups and run at the same speed. Fallout 4 looks right in a short run. The warning about flashes of pure colour from v0.5.2 still applies |
+| [v0.6.2](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.6.2) | 2026-12-24 | Less waiting in games with much geometry: the memory that passes vertex positions on is twice as large. In Fallout 4 the geometry unit has 10 to 17% less work and the GPU about 2.5% less per frame, measured in one pair of runs | Newest release. Expect 1 to 2 fps at most. Fallout 4 looks right in two short runs, no other game tested. The warning about flashes of pure colour from v0.5.2 still applies |
+| [v0.6.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.6.1) | 2026-12-23 | Effects that split their work into very small groups run up to 11 times faster in our test. The driver left most of the GPU's lanes empty there | Use v0.6.2. Most games do not use such small groups and run at the same speed. Fallout 4 looks right in a short run. The warning about flashes of pure colour from v0.5.2 still applies |
 | [v0.6.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.6.0) | 2026-12-22 | Less work in frames made of many small steps: old depth is only loaded where something is drawn, and very small steps start faster. Two fixes for smoothed edges (MSAA): pictures that stayed old, and pixels that changed next to the updated part | Use v0.6.1. Faster in our small tests, the gain in games is not measured. Fallout 4 looks right in a short run. The warning about flashes of pure colour from v0.5.2 still applies |
 | [v0.5.2](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.5.2) | 2026-12-22 | Faster: 13% more fps in Fallout 4, because the GPU starts on the next part of a frame earlier, and less waiting between the small steps of a frame | Use v0.6.0. Warning: some programs can show flashes of pure colour, PANVK_VERTEX_AHEAD=0 turns that off. No flashes in short runs of four games. Batman: Arkham Asylum froze three times for about 5 seconds |
 | [v0.5.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.5.1) | 2026-12-21 | The sky in Fallout 4 no longer loses pieces while the view moves: the driver cut parts of it away because of a rounding error. Two more fixes for blended draws and for data that a game overwrote too early. Same speed as v0.5.0 | Use v0.5.2, it is faster. Use this one if v0.5.2 shows flashes. Steady sky in the intro of Fallout 4 |
@@ -122,7 +123,7 @@ Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720,
 | Game | API | Our driver | Phone's own driver |
 |---|---|---|---|
 | Outlast 2 | DirectX 11 | **44 to 60 fps**, looks right | 10 fps in the same scene |
-| Fallout 4 | DirectX 11 | about 52 to 63 fps with low settings. With god rays and v0.4.1: 44 fps on a cool phone, 28 to 30 after it got hot. The sky flickered up to v0.5.0. With v0.5.1 it is steady in the intro, other places not checked yet. v0.6.0: 51 to 60 fps in the first minute, about 38 once the phone was hot, looks right. v0.6.1: the same, about 58 at the start and 36 hot | does not run |
+| Fallout 4 | DirectX 11 | about 52 to 63 fps with low settings. With god rays and v0.4.1: 44 fps on a cool phone, 28 to 30 after it got hot. The sky flickered up to v0.5.0. With v0.5.1 it is steady in the intro, other places not checked yet. v0.6.0: 51 to 60 fps in the first minute, about 38 once the phone was hot, looks right. v0.6.1: the same, about 58 at the start and 36 hot. v0.6.2: looks right, about 2.5% less GPU work per frame in one pair of runs | does not run |
 | Batman: Arkham Asylum | DirectX 9 | 37 to 38 fps, looks right. 28 fps on 2026-12-20, place and settings not compared. With v0.5.2 near 30 fps, with three freezes of about 5 seconds | 38 fps |
 | Fallout: New Vegas | DirectX 9 | 57 to 58 fps, 23 to 33 with many characters, where the processor is the limit. Looks right | not tested |
 | Monster Hunter: World | DirectX 11 | not tested. With v2.0.0-g1fix2 it ran out of memory while loading | not tested |
@@ -136,7 +137,7 @@ Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, GameNative, 1280x720,
 
 1. Download the `.adpkg.zip` from [Releases](../../releases). Do not unzip it.
 2. In GameNative, open the driver manager and import the zip.
-3. In the game's graphics settings, select `PanVK DanishSalute v0.6.1 (Mali-G1)`.
+3. In the game's graphics settings, select `PanVK DanishSalute v0.6.2 (Mali-G1)`.
 4. Set BCn emulation to None, otherwise the app converts the textures itself.
 
 To undo it, select another driver. Your system driver is not changed. If the screen freezes, force-close the app, or hold the power button to restart.

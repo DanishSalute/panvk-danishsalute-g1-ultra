@@ -237,6 +237,10 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   processor's caches, so nothing has to be flushed after a write. Updating a descriptor set with 4 uniform buffers takes 16 ns instead of 286, begin
   and end of a command buffer 502 instead of 924. The GPU is as fast as before in the tests. Only when the kernel reports a coherent GPU and keeps
   the flag, otherwise as before. `PANVK_KBASE_COHERENT_POOLS=0` turns it off. No game measured yet.
+- 0089: a fourth memory type that is cached and coherent. Emulators ask for it first. Without it they took memory that the processor reads very
+  slowly when it is mapped at an address of their choice: 256 bytes in 925 ns, now 7. Zelda: Breath of the Wild in Peanuts, standing still at the
+  same spot: 26.6 fps before, 30.3 with this patch, which is the limit set there. DXVK 3.0 and newer puts all mapped memory into this type, no such
+  game is measured yet. Offered only when the kernel passes a test at the start. `PANVK_KBASE_CACHED_COHERENT=0` turns it off.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

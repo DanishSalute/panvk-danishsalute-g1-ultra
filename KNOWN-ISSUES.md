@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.6.2, 2026-12-24. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.6.3, 2026-12-25. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Warning: flashes of pure colour are possible in some programs
@@ -11,11 +11,19 @@ What still needs fixing, most important first. State of v0.6.2, 2026-12-24. Solv
 - **Off by itself** in programs whose name starts with `dev.nxnative.` (flashes seen) or `dev.eldennative.` (same base, not tested), and when the driver
   cannot read the program's name. `PANVK_VERTEX_AHEAD=1` turns it on there too. The log says once what applies, `panvk: vertex ahead on (default)`
   or `off (known to flash: ...)`.
-- **Seen without flashes:** short runs of Fallout 4, GTA 5, Fallout: New Vegas and a Batman game, a few minutes each. Other programs can still flash. Please report them.
+- **Seen without flashes:** short runs of Fallout 4, Fallout: New Vegas, a Batman game and a native 3D game, a few minutes each. Other programs can still flash. Please report them.
 - **Cause not known.** Waiting for fragments stops the flashes; waiting for earlier vertex work or emptying the texture caches does not. Also ruled out:
   deferred vertex shading, linear images that are also buffers (patch 0058), fragment shaders that write memory, command buffers that do not know
   about waits of the one before, and geometry memory that is used again too early (`tools/aheadtest.c`).
 - **Next:** find out whether the vertex stages read something too early or overwrite something too early.
+
+## Dark dots in the shadows of an emulated game at a resolution scale of 0.75
+
+- **What:** with v0.6.3, Zelda: Breath of the Wild in the emulator Peanuts can show rows of dark dots on sunlit ground.
+- **Avoid it:** set the resolution scale to 1x. The picture was clean there and about as fast, 48 to 51 fps.
+- **Cause:** the emulator, as far as we can tell. It keeps one half-size depth picture at the wrong size. In one run its log shows that size changing, with dots before
+  the change and none after it, on the same driver. Why v0.6.2 was clean at 0.75 is not known, the likely reason is timing.
+- `PANVK_KBASE_CACHED_COHERENT=0` goes back to the slower memory of v0.6.2. Whether the dots go away with it has not been tested.
 
 ## Batman: Arkham Asylum freezes for about 5 seconds
 

@@ -1,0 +1,351 @@
+From a910c2b3ea3cc56ced70b169d6cf3c40e623cc6e Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Wed, 23 Dec 2026 12:36:38 +0000
+Subject: [PATCH] panvk/kbase: memory type that is cached and coherent
+
+Emulators and other programs that read their mapped memory ask for a type
+with DEVICE_LOCAL, HOST_VISIBLE, HOST_COHERENT and HOST_CACHED. There was
+none, so they took the coherent type without cache. Mapped at an address
+the program chooses, that memory is slow to read.
+
+Measured on a Mali-G1 Ultra, memory mapped at a chosen address: reading
+256 bytes takes 931 ns without cache and 14 ns with it.
+
+The new type is the last one and the others stay as they are. It is only
+offered on CSF GPUs with ACE-Lite or ACE and a dma-heap, after a test
+allocation of each kind (dma-buf and kbase memory) kept
+BASE_MEM_COHERENT_SYSTEM. An allocation of this type is coherent or it
+fails. Imported memory, memory for export and images for the screen are
+allocated as before.
+
+PANVK_KBASE_CACHED_COHERENT=0 turns it off.
+---
+ src/panfrost/lib/kmod/kbase_kmod.c          | 110 +++++++++++++++++---
+ src/panfrost/lib/kmod/pan_kmod.h            |   6 ++
+ src/panfrost/vulkan/panvk_device.h          |   3 +-
+ src/panfrost/vulkan/panvk_device_memory.c   |   8 +-
+ src/panfrost/vulkan/panvk_physical_device.c |  15 +++
+ src/panfrost/vulkan/panvk_wsi.c             |  17 +++
+ 6 files changed, 142 insertions(+), 17 deletions(-)
+
+diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
+index 4a9de08b..3415d769 100644
+--- a/src/panfrost/lib/kmod/kbase_kmod.c
++++ b/src/panfrost/lib/kmod/kbase_kmod.c
+@@ -70,6 +70,10 @@
+ static bool
+ kbase_kmod_imports_are_system_coherent(const struct pan_kmod_dev *dev);
+ 
++struct kbase_kmod_dev;
++static const char *
++kbase_probe_cached_coherent(struct kbase_kmod_dev *kbase_dev);
++
+ /* ION new-ABI uapi (<linux/ion.h> is not in the NDK). */
+ struct kbase_ion_alloc {
+    uint64_t len;
+@@ -2378,6 +2382,12 @@ kbase_kmod_dev_create(int fd, uint32_t flags,
+       kbase_dev->csif_info.cs_reg_count = cs_reg_count;
+    }
+ 
++   const char *not_offered = kbase_probe_cached_coherent(kbase_dev);
++   kbase_dev->base.props.cached_coherent_bos = !not_offered;
++   mesa_logi("kbase: cached and coherent memory type %s%s",
++             not_offered ? "not offered: " : "offered",
++             not_offered ? not_offered : "");
++
+    const char *kcpu_sync = getenv("PANVK_KBASE_KCPU_SYNC");
+    /* Keep this path opt-in for now.  A KCPU CQS wait needs two enqueue
+     * ioctls (shipping kernels accept one command per enqueue), which is a
+@@ -2522,6 +2532,17 @@ to_kbase_mem_flags(struct kbase_kmod_dev *kbase_dev, uint32_t kmod_flags)
+    return flags;
+ }
+ 
++/* WB_MMAP with IO_COHERENT: the caller promises the application that no flush
++ * and no invalidate is needed. Such a BO is BASE_MEM_COHERENT_SYSTEM or its
++ * allocation fails. */
++static bool
++kbase_must_be_coherent(uint32_t kmod_flags)
++{
++   const uint32_t both = PAN_KMOD_BO_FLAG_WB_MMAP | PAN_KMOD_BO_FLAG_IO_COHERENT;
++
++   return (kmod_flags & both) == both;
++}
++
+ struct pan_kmod_bo *
+ kbase_kmod_bo_import_host(struct pan_kmod_dev *dev, void *host_ptr,
+                           uint64_t size)
+@@ -2596,7 +2617,8 @@ kbase_kmod_bo_import_host(struct pan_kmod_dev *dev, void *host_ptr,
+  * reader snoops them. On Mali-G1-Ultra (v14, Dimensity 9500) the display and
+  * other contexts do not: screens show black dashes, one per missing cache
+  * line. Import as inner-shareable there, so the normal cache cleans reach
+- * memory. */
++ * memory. Our own buffers that only this process reads are the exception, see
++ * kbase_must_be_coherent(). */
+ static bool
+ kbase_kmod_imports_are_system_coherent(const struct pan_kmod_dev *dev)
+ {
+@@ -2612,6 +2634,7 @@ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
+    struct kbase_kmod_dev *kbase_dev =
+       container_of(dev, struct kbase_kmod_dev, base);
+    const uint64_t page_size = kbase_kmod_page_size();
++   const bool must_be_coherent = kbase_must_be_coherent(kmod_flags);
+    struct kbase_kmod_bo *kbase_bo =
+       pan_kmod_dev_alloc(dev, sizeof(*kbase_bo));
+    if (!kbase_bo)
+@@ -2627,8 +2650,9 @@ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
+       BASE_MEM_PROT_CPU_RD | BASE_MEM_PROT_CPU_WR |
+       BASE_MEM_PROT_GPU_RD | BASE_MEM_PROT_GPU_WR |
+       BASE_MEM_IMPORT_SHARED |
+-      (kbase_kmod_imports_are_system_coherent(dev) ? BASE_MEM_COHERENT_SYSTEM
+-                                                   : BASE_MEM_COHERENT_LOCAL);
++      (must_be_coherent || kbase_kmod_imports_are_system_coherent(dev)
++          ? BASE_MEM_COHERENT_SYSTEM
++          : BASE_MEM_COHERENT_LOCAL);
+ 
+    if (kmod_flags & PAN_KMOD_BO_FLAG_GPU_UNCACHED)
+       import_flags |= BASE_MEM_UNCACHED_GPU;
+@@ -2716,6 +2740,14 @@ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
+       goto err_close_dmabuf;
+    }
+ 
++   if (must_be_coherent && !(req.out.flags & BASE_MEM_COHERENT_SYSTEM)) {
++      mesa_logw("kbase: the kernel dropped BASE_MEM_COHERENT_SYSTEM from a "
++                "dma-buf (flags 0x%llx)", (unsigned long long)req.out.flags);
++      struct kbase_ioctl_mem_free free_req = { .gpu_addr = req.out.gpu_va };
++      ioctl(dev->fd, KBASE_IOCTL_MEM_FREE, &free_req);
++      goto err_close_dmabuf;
++   }
++
+    const uint64_t bo_size = req.out.va_pages * page_size;
+    /* SAME_VA and NEED_MMAP are different contracts (UAPI: SAME_VA regions
+     * return a mmap cookie and the mmap return address becomes both VAs;
+@@ -2940,6 +2972,7 @@ kbase_kmod_bo_alloc(struct pan_kmod_dev *dev,
+ {
+    struct kbase_kmod_dev *kbase_dev =
+       container_of(dev, struct kbase_kmod_dev, base);
++   const bool must_be_coherent = kbase_must_be_coherent(kmod_flags);
+ 
+    if (!exclusive_vm &&
+        !(kmod_flags & (PAN_KMOD_BO_FLAG_EXECUTABLE |
+@@ -2947,6 +2980,11 @@ kbase_kmod_bo_alloc(struct pan_kmod_dev *dev,
+                        PAN_KMOD_BO_FLAG_CSF_EVENT))) {
+       if (kbase_dev->dma_heap_fd >= 0)
+          return kbase_kmod_bo_alloc_dmabuf(dev, size, kmod_flags);
++      if (must_be_coherent) {
++         /* Not offered without a dma-heap, gralloc was never probed. */
++         errno = ENOTSUP;
++         return NULL;
++      }
+       struct pan_kmod_bo *bo = kbase_kmod_bo_alloc_ahb(dev, size, kmod_flags);
+       if (bo)
+          return bo;
+@@ -2976,13 +3014,14 @@ kbase_kmod_bo_alloc(struct pan_kmod_dev *dev,
+     * together). GPU-only, growable, GPU-uncached, executable and event
+     * memory keep the 114 flags. */
+    bool want_coherent =
+-      p_atomic_read(&kbase_dev->coherent_pools) &&
+-      (kmod_flags & PAN_KMOD_BO_FLAG_WB_MMAP) &&
+-      !(kmod_flags & (PAN_KMOD_BO_FLAG_EXECUTABLE |
+-                      PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT |
+-                      PAN_KMOD_BO_FLAG_NO_MMAP |
+-                      PAN_KMOD_BO_FLAG_GPU_UNCACHED |
+-                      PAN_KMOD_BO_FLAG_CSF_EVENT));
++      must_be_coherent ||
++      (p_atomic_read(&kbase_dev->coherent_pools) &&
++       (kmod_flags & PAN_KMOD_BO_FLAG_WB_MMAP) &&
++       !(kmod_flags & (PAN_KMOD_BO_FLAG_EXECUTABLE |
++                       PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT |
++                       PAN_KMOD_BO_FLAG_NO_MMAP |
++                       PAN_KMOD_BO_FLAG_GPU_UNCACHED |
++                       PAN_KMOD_BO_FLAG_CSF_EVENT)));
+    if (want_coherent) {
+       alloc_flags &= ~BASE_MEM_COHERENT_LOCAL;
+       alloc_flags |= BASE_MEM_COHERENT_SYSTEM;
+@@ -3142,16 +3181,23 @@ retry_alloc:;
+           * GPU-coherent: free it and allocate with the 114 flags. */
+          struct kbase_ioctl_mem_free free_req = { .gpu_addr = alloc_gpu_va };
+          ioctl(dev->fd, KBASE_IOCTL_MEM_FREE, &free_req);
++         if (must_be_coherent) {
++            mesa_logw("kbase: the kernel dropped BASE_MEM_COHERENT_SYSTEM "
++                      "(flags 0x%" PRIx64 ")", alloc_flags);
++            goto err_free_bo;
++         }
+          kbase_coherent_pools_off(kbase_dev, "the kernel dropped "
+                                              "BASE_MEM_COHERENT_SYSTEM");
+          want_coherent = false;
+          alloc_flags = to_kbase_mem_flags(kbase_dev, kmod_flags);
+          goto retry_alloc;
+       }
+-      mesa_logi_once("kbase: coherent pools on: the kernel kept "
+-                     "BASE_MEM_COHERENT_SYSTEM (flags 0x%" PRIx64 "), no CPU "
+-                     "cache maintenance on CPU-cached BOs",
+-                     alloc_flags);
++      /* Says nothing about the pools when the caller asked for it. */
++      if (!must_be_coherent)
++         mesa_logi_once("kbase: coherent pools on: the kernel kept "
++                        "BASE_MEM_COHERENT_SYSTEM (flags 0x%" PRIx64 "), no "
++                        "CPU cache maintenance on CPU-cached BOs",
++                        alloc_flags);
+    }
+ 
+    kbase_bo->same_va = (alloc_flags & BASE_MEM_SAME_VA) != 0;
+@@ -3211,7 +3257,7 @@ retry_alloc:;
+    return &kbase_bo->base;
+ 
+ err_alloc:
+-   if (want_coherent) {
++   if (want_coherent && !must_be_coherent) {
+       kbase_coherent_pools_off(kbase_dev, "a BASE_MEM_COHERENT_SYSTEM "
+                                           "allocation failed");
+       want_coherent = false;
+@@ -3264,6 +3310,40 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
+    pan_kmod_dev_free(bo->dev, kbase_bo);
+ }
+ 
++/* Allocates one page each way panvk allocates HOST_VISIBLE memory. Returns
++ * NULL if both came out cached and system-coherent, else the reason. */
++static const char *
++kbase_probe_cached_coherent(struct kbase_kmod_dev *kbase_dev)
++{
++   if (!debug_get_bool_option("PANVK_KBASE_CACHED_COHERENT", true))
++      return "PANVK_KBASE_CACHED_COHERENT=0";
++
++   if (!kbase_dev->is_csf ||
++       (kbase_dev->coherency_mode != DRM_PANTHOR_GPU_COHERENCY_ACE_LITE &&
++        kbase_dev->coherency_mode != DRM_PANTHOR_GPU_COHERENCY_ACE))
++      return "it needs CSF and ACE-Lite or ACE";
++
++   /* A map at an address of the application's choice needs a dma-buf. */
++   if (kbase_dev->dma_heap_fd < 0)
++      return "there is no dma-heap";
++
++   /* Any VM makes kbase_kmod_bo_alloc() use kbase memory, none the heap. */
++   struct pan_kmod_vm any_vm = { 0 };
++   struct pan_kmod_vm *const vms[] = { NULL, &any_vm };
++
++   for (unsigned i = 0; i < ARRAY_SIZE(vms); i++) {
++      struct pan_kmod_bo *bo = kbase_kmod_bo_alloc(
++         &kbase_dev->base, vms[i], kbase_kmod_page_size(),
++         PAN_KMOD_BO_FLAG_WB_MMAP | PAN_KMOD_BO_FLAG_IO_COHERENT);
++      if (!bo)
++         return vms[i] ? "the kernel refuses it for its own memory"
++                       : "the kernel refuses it for a dma-buf";
++      kbase_kmod_bo_free(bo);
++   }
++
++   return NULL;
++}
++
+ /*
+  * dma-buf import is not yet implemented: pan_kmod_bo_import() first calls
+  * drmPrimeFDToHandle() which requires a DRM fd.  It will fail gracefully
+diff --git a/src/panfrost/lib/kmod/pan_kmod.h b/src/panfrost/lib/kmod/pan_kmod.h
+index b61d6e3f..3eb567e8 100644
+--- a/src/panfrost/lib/kmod/pan_kmod.h
++++ b/src/panfrost/lib/kmod/pan_kmod.h
+@@ -282,6 +282,12 @@ struct pan_kmod_dev_props {
+     */
+    bool is_io_coherent;
+ 
++   /* BOs with WB_MMAP and IO_COHERENT can be allocated although the device as
++    * a whole is not IO coherent. Such an allocation fails if the kernel does
++    * not make it coherent.
++    */
++   bool cached_coherent_bos;
++
+    /* Bitmask encoding the available GPU page sizes */
+    uint64_t pgsize_bitmap;
+ };
+diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
+index b0318866..b93a232d 100644
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -402,8 +402,9 @@ panvk_device_adjust_bo_flags(const struct panvk_device *device,
+       (pdev->kmod.dev->props.supported_bo_flags & PAN_KMOD_BO_FLAG_WB_MMAP) &&
+       !PANVK_DEBUG(DUMP) && !PANVK_DEBUG(NO_WB_MMAP);
+ 
++   /* Uncached memory is coherent without IO_COHERENT. */
+    if (!allow_wb_mmap)
+-      bo_flags &= ~PAN_KMOD_BO_FLAG_WB_MMAP;
++      bo_flags &= ~(PAN_KMOD_BO_FLAG_WB_MMAP | PAN_KMOD_BO_FLAG_IO_COHERENT);
+ 
+    if (PANVK_DEBUG(DUMP) || PANVK_DEBUG(TRACE))
+       bo_flags &= ~PAN_KMOD_BO_FLAG_NO_MMAP;
+diff --git a/src/panfrost/vulkan/panvk_device_memory.c b/src/panfrost/vulkan/panvk_device_memory.c
+index a04bf734..1807f58b 100644
+--- a/src/panfrost/vulkan/panvk_device_memory.c
++++ b/src/panfrost/vulkan/panvk_device_memory.c
+@@ -122,9 +122,15 @@ panvk_AllocateMemory(VkDevice _device,
+        * behavior.
+        */
+       if (!can_be_exported &&
+-          (type->propertyFlags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT))
++          (type->propertyFlags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT)) {
+          bo_flags |= PAN_KMOD_BO_FLAG_WB_MMAP;
+ 
++         /* The type promises both: coherent memory or no memory. */
++         if ((type->propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) &&
++             physical_device->kmod.dev->props.cached_coherent_bos)
++            bo_flags |= PAN_KMOD_BO_FLAG_IO_COHERENT;
++      }
++
+       /* A placed map aliases the BO at a caller-chosen address; on kbase
+        * only shareable (dma-buf backed) BOs can be mapped twice. */
+       bool shareable =
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+index 579c5792..0be36ee7 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -589,6 +589,21 @@ get_device_heaps(struct panvk_physical_device *device,
+          host_cached_not_coherent_type;
+    }
+ 
++   /* Emulators ask for all four flags first. It is the last type, so that a
++    * search which finds one of the types above still finds the same one.
++    */
++   if (!PANVK_DEBUG(NO_WB_MMAP) &&
++       device->kmod.dev->props.cached_coherent_bos) {
++      assert(device->memory.type_count < ARRAY_SIZE(device->memory.types));
++      device->memory.types[device->memory.type_count++] = (VkMemoryType) {
++         .propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
++                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
++                          VK_MEMORY_PROPERTY_HOST_CACHED_BIT |
++                          VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
++         .heapIndex = 0,
++      };
++   }
++
+    const uint64_t request_va =
+       PANVK_DEBUG(NO_EXTENDED_VA_RANGE) ? 1ull << 32 : 1ull << 48;
+    device->memory.max_supported_va =
+diff --git a/src/panfrost/vulkan/panvk_wsi.c b/src/panfrost/vulkan/panvk_wsi.c
+index f7ff5449..c6a7830c 100644
+--- a/src/panfrost/vulkan/panvk_wsi.c
++++ b/src/panfrost/vulkan/panvk_wsi.c
+@@ -741,6 +741,23 @@ panvk_wsi_init(struct panvk_physical_device *physical_device)
+    if (result != VK_SUCCESS)
+       return result;
+ 
++   /* Images for the screen keep the memory types they had before the cached
++    * and coherent one: the WSI code sees that one as DEVICE_LOCAL only and
++    * finds an earlier type first.
++    */
++   if (physical_device->kmod.dev->props.cached_coherent_bos) {
++      VkPhysicalDeviceMemoryProperties *props =
++         &physical_device->wsi_device.memory_props;
++      const VkMemoryPropertyFlags both = VK_MEMORY_PROPERTY_HOST_CACHED_BIT |
++                                         VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
++
++      for (uint32_t i = 0; i < props->memoryTypeCount; i++) {
++         if ((props->memoryTypes[i].propertyFlags & both) == both)
++            props->memoryTypes[i].propertyFlags =
++               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
++      }
++   }
++
+    /* kbase syncs carry GPU seqno state in userspace and cannot be copied via
+     * DRM syncobj fd payloads.  Keep even empty WSI submits on the real queue
+     * so present fences are backed by the kbase submission timeline.
+-- 
+2.53.0
+

@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.6.2 (Mali-G1) |
-| File | `panvk_danishsalute_v0.6.2_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.6.2` |
+| In the app's driver list | PanVK DanishSalute v0.6.3 (Mali-G1) |
+| File | `panvk_danishsalute_v0.6.3_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.6.3` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -233,6 +233,15 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0087: the buffer that carries vertex positions to the tiler has 128 KiB instead of 64, on v14 only. In Fallout 4 it was full for 57% of the
   tiler's time, now 21%. In the same place: 10 to 17% fewer tiler cycles and about 2.5% fewer GPU cycles per frame (one pair of runs). 256 KiB was not
   better. With 512 KiB and more nothing is drawn, the reason is not known. `PANVK_GEOM_BUF_KB=64` brings the old size back.
+- 0088: memory that the processor maps as cached (command buffers, descriptors, HOST_CACHED memory) is allocated so that the GPU looks into the
+  processor's caches, so nothing has to be flushed after a write. Updating a descriptor set with 4 uniform buffers takes 16 ns instead of 286, begin
+  and end of a command buffer 502 instead of 924. The GPU is as fast as before in the tests. Only when the kernel reports a coherent GPU and keeps
+  the flag, otherwise as before. `PANVK_KBASE_COHERENT_POOLS=0` turns it off. No game measured yet.
+- 0089: a fourth memory type that is cached and coherent. Emulators ask for it first. Without it they took memory that the processor reads very
+  slowly when it is mapped at an address of their choice: 256 bytes in 925 ns, now 7. Zelda: Breath of the Wild in Peanuts, standing still at the
+  same spot: 26.6 fps before, 30.3 with this patch, which is the limit set there. DXVK 3.0 and newer puts all mapped memory into this type, no such
+  game is measured yet. Offered only when the kernel passes a test at the start. `PANVK_KBASE_CACHED_COHERENT=0` turns it off.
+  Known issue: Zelda can show dark dots in the shadows at a resolution scale of 0.75 in the emulator, at 1x the picture is clean, see [KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -307,7 +316,7 @@ The stalls have not been measured in a game yet.
 | v0.5.1-beta2 | patches 0073 to 0075 | no more holes in the sky of Fallout 4 in our tests, steady in a first game run. A recorded frame takes the same GPU time as with v0.5.0 (17.1 ms, three rounds in turn). Passes the gate with and without Kraid. Khronos CTS, depth and clipping: 1655 pass, 4 fail, the same 4 as with v0.5.0 |
 | **v0.5.1** | none | the same driver as v0.5.1-beta2 under its release name |
 | v0.5.2-beta1 | patches 0076 and 0077 | passes the gate without Kraid. Fallout 4 looks right, an emulator shows no flashes with the default settings. A recorded frame takes about 6% less time than with v0.5.1 |
-| v0.5.2-beta4 | patch 0078 | vertex work starts early by default, 13% more fps in Fallout 4. Short runs of Fallout 4, GTA 5, Fallout: New Vegas and Batman without flashes, Batman froze three times for about 5 seconds. Passes the gate with and without Kraid |
+| v0.5.2-beta4 | patch 0078 | vertex work starts early by default, 13% more fps in Fallout 4. Short runs of Fallout 4, a native 3D game, Fallout: New Vegas and Batman without flashes, Batman froze three times for about 5 seconds. Passes the gate with and without Kraid |
 | **v0.5.2** | none | the same driver as v0.5.2-beta4 under its release name |
 | v0.6.0-beta2 | patches 0079 to 0083 | less work for passes with old depth and for very small passes, two fixes for resolves. Passes the gate with and without Kraid. A two minute run of Fallout 4 looks right: 51 to 60 fps, about 38 once the phone is hot. Speed and memory not compared with v0.5.2 in a game |
 | **v0.6.0** | none | the same driver as v0.6.0-beta2 under its release name |
@@ -316,3 +325,5 @@ The stalls have not been measured in a game yet.
 | v0.6.2-beta1 | patch 0087 as a test build | the size of the position buffer can be chosen, 64 KiB by default. Fallout 4 ran on it with 64 and 128 KiB |
 | v0.6.2-beta2 | patch 0087 | position buffer of 128 KiB by default. Passes the gate without Kraid. Fallout 4 looks right |
 | **v0.6.2** | none | the same driver as v0.6.2-beta2 under its release name |
+| v0.6.3-beta2 | patches 0088 and 0089 | much less processor time per frame in programs that write a lot of memory. Passes a short gate without Kraid. Ran in Zelda and Fallout 4 |
+| **v0.6.3** | none | the same driver as v0.6.3-beta2 under its release name |

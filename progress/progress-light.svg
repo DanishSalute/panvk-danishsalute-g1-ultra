@@ -1,78 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 862" width="860" height="862" role="img" aria-labelledby="t d" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
-<title id="t">Driver progress: 50% overall</title><desc id="d">Build our own driver 100%; Run a game cleanly 57%; Pass the driver tests 95%; Keep the GPU busy 80%; Speed up the vertex stage 33%; Use less memory 60%; Speed up pixels and shaders 20%; Cut the CPU cost 33%; Smooth frames 0%; Run cool 0%; Run PC games 80%; Release it for others 40%</desc>
-<rect width="860" height="862" rx="8" fill="#ffffff"/>
-<text x="24" y="70" font-size="48" font-weight="600" fill="#191919">50%</text>
-<text x="142" y="48" font-size="16" font-weight="600" fill="#191919">PanVK DanishSalute v0.6.2</text>
-<text x="142" y="70" font-size="13" fill="#666666">Average of all milestones. Counts finished goals, not time left.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 490" width="860" height="490" role="img" aria-labelledby="t d" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<title id="t">Driver progress: 38% overall</title><desc id="d">As fast as the phone's own driver 56%; Smooth frames 43%; Little processor work 49%; Stays fast when hot 0%; Right picture, no crashes 57%; More games, more phones 23%</desc>
+<rect width="860" height="490" rx="8" fill="#ffffff"/>
+<text x="24" y="70" font-size="48" font-weight="600" fill="#191919">38%</text>
+<text x="142" y="48" font-size="16" font-weight="600" fill="#191919">PanVK DanishSalute v0.6.3</text>
+<text x="142" y="70" font-size="13" fill="#666666">How much of the way from the start to the goal is done, measured. Not time left.</text>
 <line x1="24" y1="98" x2="836" y2="98" stroke="#e4e4e4"/>
-<text x="24" y="132" font-size="14" font-weight="600" fill="#191919">M1  Build our own driver</text>
-<text x="584" y="132" font-size="12" text-anchor="end" fill="#666666">Complete</text>
+<text x="24" y="132" font-size="14" font-weight="600" fill="#191919">M1  As fast as the phone's own driver</text>
 <rect x="24" y="142" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="142" width="560.0" height="12" rx="4" fill="#257de0"><title>Build our own driver: 5 of 5</title></rect>
-<text x="608" y="153" font-size="16" font-weight="600" fill="#191919">100%</text>
-<text x="666" y="153" font-size="13" fill="#666666">5 of 5 goals</text>
-<text x="24" y="194" font-size="14" font-weight="600" fill="#191919">M2  Run a game cleanly</text>
-<text x="584" y="194" font-size="12" text-anchor="end" fill="#666666">Next: No artifacts on screen</text>
+<rect x="24" y="142" width="313.6" height="12" rx="4" fill="#257de0"><title>As fast as the phone's own driver: 56%</title></rect>
+<text x="608" y="153" font-size="16" font-weight="600" fill="#191919">56%</text>
+<text x="666" y="153" font-size="13" fill="#666666">0 of 6 goals reached</text>
+<text x="24" y="194" font-size="14" font-weight="600" fill="#191919">M2  Smooth frames</text>
 <rect x="24" y="204" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="204" width="319.2" height="12" rx="4" fill="#257de0"><title>Run a game cleanly: 4 of 7</title></rect>
-<text x="608" y="215" font-size="16" font-weight="600" fill="#191919">57%</text>
-<text x="666" y="215" font-size="13" fill="#666666">4 of 7 goals</text>
-<text x="24" y="256" font-size="14" font-weight="600" fill="#191919">M3  Pass the driver tests</text>
-<text x="584" y="256" font-size="12" text-anchor="end" fill="#666666">5 checks left</text>
+<rect x="24" y="204" width="240.8" height="12" rx="4" fill="#257de0"><title>Smooth frames: 43%</title></rect>
+<text x="608" y="215" font-size="16" font-weight="600" fill="#191919">43%</text>
+<text x="666" y="215" font-size="13" fill="#666666">0 of 4 goals reached</text>
+<text x="24" y="256" font-size="14" font-weight="600" fill="#191919">M3  Little processor work</text>
 <rect x="24" y="266" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="266" width="532.0" height="12" rx="4" fill="#257de0"><title>Pass the driver tests: 113 of 118</title></rect>
-<text x="608" y="277" font-size="16" font-weight="600" fill="#191919">95%</text>
-<text x="666" y="277" font-size="13" fill="#666666">113 of 118 checks</text>
-<text x="24" y="318" font-size="14" font-weight="600" fill="#191919">M4  Keep the GPU busy</text>
-<text x="584" y="318" font-size="12" text-anchor="end" fill="#666666">Next: No queue has work for under 8% of GPU time</text>
+<rect x="24" y="266" width="274.4" height="12" rx="4" fill="#257de0"><title>Little processor work: 49%</title></rect>
+<text x="608" y="277" font-size="16" font-weight="600" fill="#191919">49%</text>
+<text x="666" y="277" font-size="13" fill="#666666">1 of 3 goals reached</text>
+<text x="24" y="318" font-size="14" font-weight="600" fill="#191919">M4  Stays fast when hot</text>
 <rect x="24" y="328" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="328" width="448.0" height="12" rx="4" fill="#257de0"><title>Keep the GPU busy: 4 of 5</title></rect>
-<text x="608" y="339" font-size="16" font-weight="600" fill="#191919">80%</text>
-<text x="666" y="339" font-size="13" fill="#666666">4 of 5 goals</text>
-<text x="24" y="380" font-size="14" font-weight="600" fill="#191919">M5  Speed up the vertex stage</text>
-<text x="584" y="380" font-size="12" text-anchor="end" fill="#666666">Next: Deferred vertex shading covers 90% of triangles</text>
+<text x="608" y="339" font-size="16" font-weight="600" fill="#191919">0%</text>
+<text x="666" y="339" font-size="13" fill="#666666">0 of 2 goals reached</text>
+<text x="24" y="380" font-size="14" font-weight="600" fill="#191919">M5  Right picture, no crashes</text>
 <rect x="24" y="390" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="390" width="184.8" height="12" rx="4" fill="#257de0"><title>Speed up the vertex stage: 2 of 6</title></rect>
-<text x="608" y="401" font-size="16" font-weight="600" fill="#191919">33%</text>
-<text x="666" y="401" font-size="13" fill="#666666">2 of 6 goals</text>
-<text x="24" y="442" font-size="14" font-weight="600" fill="#191919">M6  Use less memory</text>
-<text x="584" y="442" font-size="12" text-anchor="end" fill="#666666">Next: The tiler recovers when its memory runs out, instead of crashing the GPU</text>
+<rect x="24" y="390" width="319.2" height="12" rx="4" fill="#257de0"><title>Right picture, no crashes: 57%</title></rect>
+<text x="608" y="401" font-size="16" font-weight="600" fill="#191919">57%</text>
+<text x="666" y="401" font-size="13" fill="#666666">0 of 3 goals reached</text>
+<text x="24" y="442" font-size="14" font-weight="600" fill="#191919">M6  More games, more phones</text>
 <rect x="24" y="452" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="452" width="336.0" height="12" rx="4" fill="#257de0"><title>Use less memory: 3 of 5</title></rect>
-<text x="608" y="463" font-size="16" font-weight="600" fill="#191919">60%</text>
-<text x="666" y="463" font-size="13" fill="#666666">3 of 5 goals</text>
-<text x="24" y="504" font-size="14" font-weight="600" fill="#191919">M7  Speed up pixels and shaders</text>
-<text x="584" y="504" font-size="12" text-anchor="end" fill="#666666">Next: Kraid's effect on speed measured</text>
-<rect x="24" y="514" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="514" width="112.0" height="12" rx="4" fill="#257de0"><title>Speed up pixels and shaders: 1 of 5</title></rect>
-<text x="608" y="525" font-size="16" font-weight="600" fill="#191919">20%</text>
-<text x="666" y="525" font-size="13" fill="#666666">1 of 5 goals</text>
-<text x="24" y="566" font-size="14" font-weight="600" fill="#191919">M8  Cut the CPU cost</text>
-<text x="584" y="566" font-size="12" text-anchor="end" fill="#666666">Next: CPU time per draw no higher than stock</text>
-<rect x="24" y="576" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="576" width="184.8" height="12" rx="4" fill="#257de0"><title>Cut the CPU cost: 1 of 3</title></rect>
-<text x="608" y="587" font-size="16" font-weight="600" fill="#191919">33%</text>
-<text x="666" y="587" font-size="13" fill="#666666">1 of 3 goals</text>
-<text x="24" y="628" font-size="14" font-weight="600" fill="#191919">M9  Smooth frames</text>
-<text x="584" y="628" font-size="12" text-anchor="end" fill="#666666">Next: 60 fps in the benchmark game</text>
-<rect x="24" y="638" width="560" height="12" rx="4" fill="#cce3fd"/>
-<text x="608" y="649" font-size="16" font-weight="600" fill="#191919">0%</text>
-<text x="666" y="649" font-size="13" fill="#666666">0 of 3 goals</text>
-<text x="24" y="690" font-size="14" font-weight="600" fill="#191919">M10  Run cool</text>
-<text x="584" y="690" font-size="12" text-anchor="end" fill="#666666">Next: Power and temperature measured off the charger, against stock</text>
-<rect x="24" y="700" width="560" height="12" rx="4" fill="#cce3fd"/>
-<text x="608" y="711" font-size="16" font-weight="600" fill="#191919">0%</text>
-<text x="666" y="711" font-size="13" fill="#666666">0 of 4 goals</text>
-<text x="24" y="752" font-size="14" font-weight="600" fill="#191919">M11  Run PC games</text>
-<text x="584" y="752" font-size="12" text-anchor="end" fill="#666666">Next: Monster Hunter: World gets in game</text>
-<rect x="24" y="762" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="762" width="448.0" height="12" rx="4" fill="#257de0"><title>Run PC games: 4 of 5</title></rect>
-<text x="608" y="773" font-size="16" font-weight="600" fill="#191919">80%</text>
-<text x="666" y="773" font-size="13" fill="#666666">4 of 5 goals</text>
-<text x="24" y="814" font-size="14" font-weight="600" fill="#191919">M12  Release it for others</text>
-<text x="584" y="814" font-size="12" text-anchor="end" fill="#666666">Next: Beta tested on 3 other phones</text>
-<rect x="24" y="824" width="560" height="12" rx="4" fill="#cce3fd"/>
-<rect x="24" y="824" width="224.0" height="12" rx="4" fill="#257de0"><title>Release it for others: 2 of 5</title></rect>
-<text x="608" y="835" font-size="16" font-weight="600" fill="#191919">40%</text>
-<text x="666" y="835" font-size="13" fill="#666666">2 of 5 goals</text>
+<rect x="24" y="452" width="128.8" height="12" rx="4" fill="#257de0"><title>More games, more phones: 23%</title></rect>
+<text x="608" y="463" font-size="16" font-weight="600" fill="#191919">23%</text>
+<text x="666" y="463" font-size="13" fill="#666666">0 of 4 goals reached</text>
 </svg>

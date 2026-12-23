@@ -4,13 +4,14 @@
 
 ## Rules
 
-1. **One goal at a time.** Take the next unfinished goal of the lowest unfinished milestone. A crash or wrong picture comes before speed.
+1. **One goal at a time.** Take the goal in [ROADMAP.md](ROADMAP.md) that is furthest from its target and that we can move. A crash or wrong picture comes before speed.
 2. **Reproduce it in a small test first.** The test runs from a command line in seconds. Always run it on a driver that works too, so a broken test shows up.
 3. **Measure before guessing.** After two wrong guesses, stop and collect data: counters (`tools/gpucount`), logs, or a comparison with the stock driver.
 4. **One change, one patch, one commit.** To undo it, revert the commit and build again.
 5. **First make it work, then the gate.** A patch has to show its effect in the small test and in a game. Only then it goes through `driver/check.sh`. Nothing is committed or released
    as a version without passing it, in the size that fits the version (see "The gate").
-6. **Done needs proof.** A goal is finished when a test, a tag or a recorded result shows it.
+6. **Every goal is a number.** It has a start, a target and a way to measure it. Progress is the way that is done, calculated by `progress/build.py`, never typed by hand. A number
+   counts for the version it was measured with. If it got worse, it is written down as well. "Not measured" counts as 0%.
 
 ## Branches
 
@@ -21,13 +22,13 @@
 
 | Step | What happens | Result |
 |---|---|---|
-| 1. Pick | Take the goal, mark it `doing` in `progress/milestones.json` | one clear target |
+| 1. Pick | Take the goal and measure where it stands today | one number to beat |
 | 2. Reproduce | Write or extend a test in `tools/` | it fails on ours, passes on a good driver |
 | 3. Fix | Add one patch in `driver/patches/` with `driver/edit.sh` | the test passes |
 | 4. Try it | `QUICK=1 driver/check.sh kraid 0.3.0-beta1`, then run the game and record the result | real numbers and a right picture, or back to step 3 |
 | 5. Check | `SWITCH=PAN_USE_KRAID=none driver/check.sh kraid 0.3.0-beta1`, once | PASS, or back to step 3 |
 | 6. Save | Commit the patch, commit the test, tag the build, push | can be undone |
-| 7. Update | Mark the goal `done` with its proof, add the version to the top of `progress/updates.json`, run `python progress/build.py`, commit | the chart and the front page move |
+| 7. Update | Add the new value with its version to `hist` of the goal in `progress/milestones.json`, add the version to the top of `progress/updates.json`, run `python progress/build.py`, commit | the chart and the front page move |
 
 ## The gate
 
@@ -70,7 +71,8 @@ Every time, when the work is finished and before anything is published:
 3. **Run the gate** that fits the version, see the table above, if this library has not passed it yet. A main version also with Kraid (`SWITCH=PAN_USE_KRAID=all`). Never at the same time as another phone test.
 4. **Same library.** A release is the last beta under its release name, with the library that passed that gate and ran in a game. Compare the
    checksums. Anything else goes through the gate again.
-5. **Update** the version in `progress/milestones.json`, `progress/updates.json` and the README files, and run `python progress/build.py`.
+5. **Measure and update.** Run the benchmark once and add the values of this version to `progress/milestones.json`. A value that was not measured again stays as it is. Then update the version in
+   `progress/milestones.json`, `progress/updates.json` and the README files, and run `python progress/build.py`.
 6. **Commit, tag, push, publish.** Now `main` moves to the tagged commit. The notes say what changed, what was tested and what is still wrong. Then download the published package and compare its
    checksum.
 

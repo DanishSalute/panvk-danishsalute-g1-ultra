@@ -241,6 +241,7 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   slowly when it is mapped at an address of their choice: 256 bytes in 925 ns, now 7. Zelda: Breath of the Wild in Peanuts, standing still at the
   same spot: 26.6 fps before, 30.3 with this patch, which is the limit set there. DXVK 3.0 and newer puts all mapped memory into this type, no such
   game is measured yet. Offered only when the kernel passes a test at the start. `PANVK_KBASE_CACHED_COHERENT=0` turns it off.
+  Known fault: with this build Zelda shows dark dots in the shadows above 30 fps. The cause is not known yet.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

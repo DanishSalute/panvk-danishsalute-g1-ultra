@@ -10,6 +10,7 @@
 # ONLY="<names>" is the small gate for betas and minor versions: the first checks always run, after them only the parts named here, for example
 # ONLY="shaders vktest". Names: triangles passes waits shaders links hidden blend tess clip depth texdata readback empty scratch compute oom stalls vktest.
 # It copies the package to the phone, but keeps progress/vktest.txt and the reference driver as they are. That is not a pass either.
+# LIB=<file> tests this finished library and builds nothing. Use a variant name of its own, its folder in driver/out is overwritten.
 # PAUSE=<seconds> lets the phone rest that long whenever the gate has worked for 90 seconds or the skin sensor shows 37 degrees or more (COOL=<degrees>),
 # and goes on only when it is cooler. The gate then takes about 2 hours, but the phone stays cool.
 # On a pass it updates progress/vktest.txt and copies the package to the phone's Downloads.
@@ -22,7 +23,9 @@ PARTS="triangles passes waits shaders links hidden blend tess clip depth texdata
 want() { [ -z "${ONLY:-}" ] || [[ " $ONLY " == *[[:space:]]"$1"[[:space:]]* ]]; }
 [ -z "${ONLY:-}" ] || [ -z "${QUICK:-}" ] || fail "use QUICK or ONLY, not both"
 for p in ${ONLY:-}; do case " $PARTS " in *" $p "*) ;; *) fail "unknown name $p in ONLY, valid names: $PARTS";; esac; done
-bash driver/all.sh "$V" | grep -E 'exit|applied|ours|error' ; [ "${PIPESTATUS[0]}" = 0 ] || fail "the build failed, see driver/out/build-$V.log"
+if [ -n "${LIB:-}" ]; then mkdir -p "$O/$V" && cp "$LIB" "$O/$V/libvulkan_panfrost.so" || fail "cannot copy $LIB"; echo "not built, the finished library $(sha256sum "$LIB" | cut -c1-16) is tested"
+else bash driver/all.sh "$V" | grep -E 'exit|applied|ours|error' ; [ "${PIPESTATUS[0]}" = 0 ] || fail "the build failed, see driver/out/build-$V.log"
+fi
 python driver/package.py "$V" "$VER" "$NDK" || fail "packing failed"
 Z="$O/panvk_danishsalute_v${VER}_mali-g1.adpkg.zip"; rm -rf "$O/check"; mkdir -p "$O/check"; unzip -q "$Z" -d "$O/check" || fail "cannot open the package"
 C=$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/clang* | grep -E '/clang(\.exe)?$' | head -1)

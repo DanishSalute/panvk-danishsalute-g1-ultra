@@ -1,0 +1,84 @@
+From 6f56986940121b47deaca07c74d74ae31bc148be Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Wed, 23 Dec 2026 21:56:33 +0000
+Subject: [PATCH] pan/bi: estimate the registers before spilled phis lose their
+ SSA index
+
+"pan/bi: do not give up on 32 registers after one try" asks for the
+register demand once more after bi_lower_spill(). The value of a phi that
+was spilled is an offset in memory by then, but liveness and
+bi_calc_register_demand() use it as an SSA index. So the estimate is wrong
+for such shaders, and an offset above the number of SSA values writes past
+the end of three arrays. A build with asserts stops with "broken SSA".
+
+Ask right after bi_spill_ssa() instead, while everything still has its SSA
+index. Shaders that do not spill use the first estimate, which saves them
+one pass of liveness.
+---
+ src/panfrost/compiler/bifrost/bi_ra.c | 27 ++++++++++++++++-----------
+ 1 file changed, 16 insertions(+), 11 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_ra.c b/src/panfrost/compiler/bifrost/bi_ra.c
+index 4339f759..f33be65e 100644
+--- a/src/panfrost/compiler/bifrost/bi_ra.c
++++ b/src/panfrost/compiler/bifrost/bi_ra.c
+@@ -2044,19 +2044,24 @@ bi_register_allocate(bi_context *ctx)
+    /* get estimate of register demand (must be done in SSA form)
+     * and do a preliminary spill; this doesn't have to be perfect,
+     * since register allocation can spill too, but RA is really slow
+-    * so the closer we get to having enough registers free, the better
++    * so the closer we get to having enough registers free, the better.
++    *
++    * It also tells below if trying again can help. It is a bit too high for
++    * shaders with vectors.
+     */
++   bi_compute_liveness_ssa(ctx);
++   unsigned min_regs = bi_calc_register_demand(ctx);
++   const unsigned slack = 4;
++
+    if (!(bifrost_debug & BIFROST_DBG_NOSSARA)) {
+       unsigned regs_to_use =
+          ((bifrost_debug & BIFROST_DBG_SPILL) && !ctx->inputs->is_blend) ? 16 : BI_MAX_REGS;
+       bool verbose = bifrost_debug & BIFROST_DBG_VERBOSE;
+ 
+-      bi_compute_liveness_ssa(ctx);
+       if (verbose) {
+          bi_print_shader(ctx, stderr);
+       }
+-      unsigned register_demand = bi_calc_register_demand(ctx);
+-      if (register_demand > regs_to_use) {
++      if (min_regs > regs_to_use) {
+          /* spill registers if we can */
+          if (ctx->inputs->is_blend)
+             UNREACHABLE("Blend shaders may not spill");
+@@ -2067,6 +2072,13 @@ bi_register_allocate(bi_context *ctx)
+           * rest one RA pass at a time. Leave room for the reservation.
+           */
+          bi_spill_ssa(ctx, MAX2(regs_to_use - 8, 16));
++
++         /* Not after bi_lower_spill(): the values of spilled phis are offsets
++          * in memory then, and no index into anything per SSA value.
++          */
++         bi_compute_liveness_ssa(ctx);
++         min_regs = bi_calc_register_demand(ctx);
++
+          spill_count += bi_lower_spill(ctx, spill_count);
+ 
+          /* By default, we use packed TLS addressing on Valhall.
+@@ -2083,13 +2095,6 @@ bi_register_allocate(bi_context *ctx)
+       }
+    }
+ 
+-   /* What the shader needs at least, to see if trying again can help. The
+-    * estimate is a bit too high for shaders with vectors.
+-    */
+-   bi_compute_liveness_ssa(ctx);
+-   const unsigned min_regs = bi_calc_register_demand(ctx);
+-   const unsigned slack = 4;
+-
+    /* Lower tied operands. SSA is broken from here on. */
+    unsigned first_reg = bi_out_of_ssa(ctx);
+    bi_lower_vector(ctx, first_reg);
+-- 
+2.53.0
+

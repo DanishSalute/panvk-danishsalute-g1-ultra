@@ -263,6 +263,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0096: at the end of every render pass the driver waits until the geometry is ready, and a barrier right after it asked the GPU to wait for the same thing
   again. The driver now remembers the first wait. 20 small passes with a barrier each take 0.69 ms instead of 0.94 (6 runs each). In a recorded Fallout 4
   frame 49 of 104 such waits go away, which should be less than half a millisecond. Not measured in a game yet.
+- 0097: a fault of our own patch 0032. For a shader that needs more registers than there are, the compiler counted registers with numbers that were memory
+  offsets by then, and could write past the end of its lists. A test shader with an array of 512 numbers crashed the compiler, now it compiles. 1201 game
+  shaders compile to exactly the same code as before.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

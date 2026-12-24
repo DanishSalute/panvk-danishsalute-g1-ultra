@@ -1,5 +1,5 @@
 {
- "version": "v0.6.3",
+ "version": "v0.6.4",
  "counting_since": "2026-12-24",
  "milestones": [
   {
@@ -26,6 +26,10 @@
       {
        "v": "v0.6.3",
        "x": 24.4
+      },
+      {
+       "v": "v0.6.4",
+       "x": 24.9
       }
      ],
      "goal": 15.4,
@@ -50,6 +54,10 @@
       {
        "v": "v0.6.3",
        "x": 5.1
+      },
+      {
+       "v": "v0.6.4",
+       "x": 5.2
       }
      ],
      "goal": 3.5,
@@ -74,6 +82,10 @@
       {
        "v": "v0.6.3",
        "x": 14.1
+      },
+      {
+       "v": "v0.6.4",
+       "x": 14.3
       }
      ],
      "goal": 10.4,
@@ -98,6 +110,10 @@
       {
        "v": "v0.6.3",
        "x": 40.7
+      },
+      {
+       "v": "v0.6.4",
+       "x": 41.4
       }
      ],
      "goal": 23.1,
@@ -122,6 +138,10 @@
       {
        "v": "v0.6.3",
        "x": 381
+      },
+      {
+       "v": "v0.6.4",
+       "x": 387
       }
      ],
      "goal": 335,
@@ -145,7 +165,7 @@
       }
      ],
      "goal": 5.0,
-     "how": "`tools/tesstest`, middle of three runs"
+     "how": "`tools/tesstest`, middle of three runs. Not steady: the GPU clock changes during the test, so one version takes between 9 and 20 ms. At full clock v0.6.4 takes 10.2 ms and the phone's own driver 3.7"
     }
    ]
   },
@@ -173,6 +193,10 @@
       {
        "v": "v0.6.3",
        "x": 56.7
+      },
+      {
+       "v": "v0.6.4",
+       "x": 56.0
       }
      ],
      "goal": 59.9,
@@ -197,6 +221,10 @@
       {
        "v": "v0.6.3",
        "x": 25.7
+      },
+      {
+       "v": "v0.6.4",
+       "x": 26.9
       }
      ],
      "goal": 24.3,
@@ -207,7 +235,7 @@
      "unit": "%",
      "hist": [
       {
-       "v": "v0.6.2",
+       "v": "v0.6.4",
        "x": 54
       },
       {
@@ -216,7 +244,7 @@
       }
      ],
      "goal": 95,
-     "how": "time on the screen of every frame for 35 s, panel at 120 Hz. The value for v0.6.2 is a test build with the fix of v0.7.0 switched off"
+     "how": "time on the screen of every frame for 35 s, panel at 120 Hz. The value for v0.6.4 is a test build of v0.7.0 with its fix switched off"
     },
     {
      "t": "Fallout 4 walking for 60 s, limit 40 fps: slowest 5 seconds",
@@ -243,6 +271,10 @@
       {
        "v": "v0.6.3",
        "x": 16
+      },
+      {
+       "v": "v0.6.4",
+       "x": 18
       }
      ],
      "goal": 16,
@@ -259,6 +291,10 @@
       {
        "v": "v0.6.3",
        "x": 502
+      },
+      {
+       "v": "v0.6.4",
+       "x": 496
       }
      ],
      "goal": 49,
@@ -271,6 +307,10 @@
       {
        "v": "v0.6.2",
        "x": 371
+      },
+      {
+       "v": "v0.6.4",
+       "x": 374
       }
      ],
      "goal": 246,

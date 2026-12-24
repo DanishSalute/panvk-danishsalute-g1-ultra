@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.6.3, 2026-12-25. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.6.4, 2026-12-26. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Warning: flashes of pure colour are possible in some programs
@@ -19,7 +19,7 @@ What still needs fixing, most important first. State of v0.6.3, 2026-12-25. Solv
 
 ## Dark dots in the shadows of an emulated game at a resolution scale of 0.75
 
-- **What:** with v0.6.3, Zelda: Breath of the Wild in the emulator Peanuts can show rows of dark dots on sunlit ground.
+- **What:** since v0.6.3, Zelda: Breath of the Wild in the emulator Peanuts can show rows of dark dots on sunlit ground.
 - **Avoid it:** set the resolution scale to 1x. The picture was clean there and about as fast, 48 to 51 fps.
 - **Cause:** the emulator, as far as we can tell. It keeps one half-size depth picture at the wrong size. In one run its log shows that size changing, with dots before
   the change and none after it, on the same driver. Why v0.6.2 was clean at 0.75 is not known, the likely reason is timing.

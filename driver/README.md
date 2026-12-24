@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.6.3 (Mali-G1) |
-| File | `panvk_danishsalute_v0.6.3_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.6.3` |
+| In the app's driver list | PanVK DanishSalute v0.6.4 (Mali-G1) |
+| File | `panvk_danishsalute_v0.6.4_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.6.4` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -242,6 +242,11 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   same spot: 26.6 fps before, 30.3 with this patch, which is the limit set there. DXVK 3.0 and newer puts all mapped memory into this type, no such
   game is measured yet. Offered only when the kernel passes a test at the start. `PANVK_KBASE_CACHED_COHERENT=0` turns it off.
   Known issue: Zelda can show dark dots in the shadows at a resolution scale of 0.75 in the emulator, at 1x the picture is clean, see [KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
+- 0090: `vkSetEvent` and `vkResetEvent` make sure that everything the processor wrote before is visible before the event changes. The GPU may already
+  wait for the event, and no submit follows that would do it. Found by reading the source, no fault seen in a test.
+- 0091: `vkCmdWaitEvents` with the host as its only first stage waited for nothing, so the GPU ran on before the processor had set the event. Emulators
+  use this form. In `tools/hosttest` (EVENT=5, DELAY=20) all 10 frames were wrong before and none after, with cached and with uncached memory. A program
+  that never sets its event now hangs until the time limit, as Vulkan allows. Zelda: Breath of the Wild in Peanuts ran with it for four minutes, about as fast as before.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.
@@ -327,3 +332,5 @@ The stalls have not been measured in a game yet.
 | **v0.6.2** | none | the same driver as v0.6.2-beta2 under its release name |
 | v0.6.3-beta2 | patches 0088 and 0089 | much less processor time per frame in programs that write a lot of memory. Passes a short gate without Kraid. Ran in Zelda and Fallout 4 |
 | **v0.6.3** | none | the same driver as v0.6.3-beta2 under its release name |
+| v0.6.4-beta1 | patches 0090 and 0091 | the GPU waits for events that the processor sets. Passes the gate without Kraid. Ran in Zelda |
+| **v0.6.4** | none | the same driver as v0.6.4-beta1 under its release name |

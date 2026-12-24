@@ -1,25 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 490" width="860" height="490" role="img" aria-labelledby="t d" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
-<title id="t">Driver progress: 38% overall</title><desc id="d">As fast as the phone's own driver 56%; Smooth frames 43%; Little processor work 49%; Stays fast when hot 0%; Right picture, no crashes 57%; More games, more phones 23%</desc>
+<title id="t">Driver progress: 37% overall</title><desc id="d">As fast as the phone's own driver 53%; Smooth frames 40%; Little processor work 49%; Stays fast when hot 0%; Right picture, no crashes 57%; More games, more phones 23%</desc>
 <rect width="860" height="490" rx="8" fill="#191919"/>
-<text x="24" y="70" font-size="48" font-weight="600" fill="#efefef">38%</text>
-<text x="142" y="48" font-size="16" font-weight="600" fill="#efefef">PanVK DanishSalute v0.6.3</text>
+<text x="24" y="70" font-size="48" font-weight="600" fill="#efefef">37%</text>
+<text x="142" y="48" font-size="16" font-weight="600" fill="#efefef">PanVK DanishSalute v0.6.4</text>
 <text x="142" y="70" font-size="13" fill="#9c9c9c">How much of the way from the start to the goal is done, measured. Not time left.</text>
 <line x1="24" y1="98" x2="836" y2="98" stroke="#383838"/>
 <text x="24" y="132" font-size="14" font-weight="600" fill="#efefef">M1  As fast as the phone's own driver</text>
 <rect x="24" y="142" width="560" height="12" rx="4" fill="#12305a"/>
-<rect x="24" y="142" width="313.6" height="12" rx="4" fill="#338ced"><title>As fast as the phone's own driver: 56%</title></rect>
-<text x="608" y="153" font-size="16" font-weight="600" fill="#efefef">56%</text>
+<rect x="24" y="142" width="296.8" height="12" rx="4" fill="#338ced"><title>As fast as the phone's own driver: 53%</title></rect>
+<text x="608" y="153" font-size="16" font-weight="600" fill="#efefef">53%</text>
 <text x="666" y="153" font-size="13" fill="#9c9c9c">0 of 6 goals reached</text>
 <text x="24" y="194" font-size="14" font-weight="600" fill="#efefef">M2  Smooth frames</text>
 <rect x="24" y="204" width="560" height="12" rx="4" fill="#12305a"/>
-<rect x="24" y="204" width="240.8" height="12" rx="4" fill="#338ced"><title>Smooth frames: 43%</title></rect>
-<text x="608" y="215" font-size="16" font-weight="600" fill="#efefef">43%</text>
+<rect x="24" y="204" width="224.0" height="12" rx="4" fill="#338ced"><title>Smooth frames: 40%</title></rect>
+<text x="608" y="215" font-size="16" font-weight="600" fill="#efefef">40%</text>
 <text x="666" y="215" font-size="13" fill="#9c9c9c">0 of 4 goals reached</text>
 <text x="24" y="256" font-size="14" font-weight="600" fill="#efefef">M3  Little processor work</text>
 <rect x="24" y="266" width="560" height="12" rx="4" fill="#12305a"/>
 <rect x="24" y="266" width="274.4" height="12" rx="4" fill="#338ced"><title>Little processor work: 49%</title></rect>
 <text x="608" y="277" font-size="16" font-weight="600" fill="#efefef">49%</text>
-<text x="666" y="277" font-size="13" fill="#9c9c9c">1 of 3 goals reached</text>
+<text x="666" y="277" font-size="13" fill="#9c9c9c">0 of 3 goals reached</text>
 <text x="24" y="318" font-size="14" font-weight="600" fill="#efefef">M4  Stays fast when hot</text>
 <rect x="24" y="328" width="560" height="12" rx="4" fill="#12305a"/>
 <text x="608" y="339" font-size="16" font-weight="600" fill="#efefef">0%</text>

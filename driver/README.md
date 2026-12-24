@@ -257,6 +257,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0094: 32 vertex buffers and vertex inputs instead of 16. DXVK binds up to 32 without looking at the limit. The driver wrote past its list then, and
   inputs from 16 on read wrong data. In `tools/attribtest` every picture with 17 or more inputs was completely wrong before. Now all are exact, with 1 to
   32 inputs, instances, indirect draws and geometry shaders. A draw costs the processor the same as before.
+- 0095: `PANVK_PASS_STATS=<seconds>` writes a table for one frame to the log every so many seconds: size, targets, vertex time, pixel time and waiting time of
+  each render pass, most expensive first. For programs that never present, `PANVK_PASS_STATS=<seconds>,<submits>` sets the length of a frame. Off by
+  default. With a table every 0.2 seconds a tiny render pass takes 52 to 58 us instead of 50 to 53, large ones cost the same. No game measured yet.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

@@ -132,6 +132,19 @@ What still needs fixing, most important first. State of v0.6.2, 2026-12-24. Solv
   per start of a game. `core.gs_side_effect_passthrough` measures exactly that, so it sits at its limit: it failed 10 of 10 times with v0.4.0-beta1, but passed in one of the two gate runs. The gate keeps it as `fail`.
 - Getting the memory before it is needed would fix it, but costs 64 MiB in every game that uses one geometry shader.
 
+## Depth bounds test ignored in some pipelines
+
+- **What:** a pipeline that leaves all its depth and stencil state open until the draw gets no depth bounds test. DXVK makes such pipelines. Found by reading
+  the source and counting: 0 of 1630 pipeline libraries of a game got the version with the test.
+- **Who notices:** hardly anyone. DirectX 11 has no such test of its own, a game can only ask for it through extensions of graphics card makers.
+- **Next:** nothing until a game shows it.
+
+## The compiler crashes with very large arrays in one shader
+
+- **What:** a shader that uses more than 32 KB of memory per thread and also needs more registers than there are crashes the compiler. Older versions do
+  the same. Seen only with a test shader made for it, none of 1201 game shaders does that.
+- **Not the same** as the crash with smaller arrays that patch 0097 fixes.
+
 ## Screen images are not compressed
 
 - Patch 0025 asks for uncompressed images, because the display showed our compressed ones grey. Compression saves memory traffic and power, and the

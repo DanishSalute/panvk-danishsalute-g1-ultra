@@ -10,7 +10,7 @@ This repository started as a fork of faux123's driver. Only the two oldest relea
 
 ## Progress
 
-Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driver-performs) | [Install](#install)
+Jump to: [Milestones](#milestones) | [Updates](#updates) | [Next versions](#next-versions) | [Speed](#how-our-driver-performs) | [Install](#install)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/progress-dark.svg">
@@ -90,6 +90,18 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 | [v0.5.2](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.5.2) | 2026-12-22 | Faster: 13% more fps in Fallout 4, because the GPU starts on the next part of a frame earlier, and less waiting between the small steps of a frame | Use v0.6.0. Warning: some programs can show flashes of pure colour, PANVK_VERTEX_AHEAD=0 turns that off. No flashes in short runs of four games. Batman: Arkham Asylum froze three times for about 5 seconds |
 <!-- end of updates -->
 
+### Next versions
+
+Built, but not released yet:
+
+| Version | What it brings | State |
+|---|---|---|
+| v0.6.4 | Two fixes for programs in which the GPU waits for the processor. The driver did not wait at all in one case | Passed our tests, ran in Zelda |
+| v0.7.0 | Steadier frames. In Fallout 4, standing still with a limit of 40 fps, 88% of the frames came exactly on time instead of 54% (one pair of runs) | Passed all our tests, ran in Fallout 4 and Zelda |
+| v0.7.1 | Right pictures in programs with 17 to 32 vertex inputs, two fixes in the shader compiler, less waiting between the steps of a frame | Beta, no game tested yet |
+
+After that: find out why Fallout 4 drops below its frame limit while walking, and which steps of a frame cost more than on the phone's own driver.
+
 ### How our driver performs
 
 Built-in benchmark of a native 3D game on the Oppo Find X9, one run per version, passes 0 to 3. More fps is better, everything else is better when it is lower.
@@ -122,7 +134,7 @@ g1fix2 is faux123's driver with two fixes, where we started.
 
 ## Game results
 
-Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, 1280x720, short sessions of a few minutes. Outlast 2, Batman and Fallout: New Vegas ran in GameNative, Fallout 4 in Winlator Ludashi.
+Oppo Find X9 (PLJ110, about 11 GB usable RAM), Android 17, 1280x720, short sessions of a few minutes. Outlast 2, Batman and Fallout: New Vegas ran in GameNative, Fallout 4 in Winlator Ludashi, Zelda in the emulator Peanuts.
 A game **works** when it gets in game, runs at 30 fps or more on average, has no known picture fault and does not freeze.
 
 | Game | API | Works | fps, cool phone | fps, hot phone | Tested with | Phone's own driver |
@@ -131,19 +143,25 @@ A game **works** when it gets in game, runs at 30 fps or more on average, has no
 | Fallout: New Vegas | DirectX 9 | **yes** | 57 to 58, with many characters 23 to 33 | not measured | v0.5.2 looks right, fps from v0.3.0 | not tested |
 | Outlast 2 | DirectX 11 | no, black rectangles in one night scene | 44 to 60 | not measured | v0.3.0 | 10 fps in the same scene |
 | Batman: Arkham Asylum | DirectX 9 | no, three freezes of about 5 seconds | 37 to 38 with v0.3.0, near 30 with v0.5.2 | not measured | v0.5.2 | 38 fps |
+| Zelda: Breath of the Wild | Vulkan, emulated | **yes**, at a resolution scale of 1x | 46 to 51 | 23 to 45 with a newer test build | v0.6.3 | not tested |
 | Monster Hunter: World | DirectX 11 | not tested | - | - | v2.0.0-g1fix2 ran out of memory while loading | not tested |
 
 - **Outlast 2 hangs while loading with v0.2.0 and older.** DXVK uses very large empty surfaces there, and the phone's own driver walks over them too,
   which is why it is so slow.
+- Zelda shows dark dots in the shadows at a resolution scale of 0.75. The low value on the hot phone is one dip of 35 seconds, in which the phone had halved its
+  processor speed.
 - In Batman the GPU is not the limit, so a driver makes little difference. In New Vegas the processor is the limit when many characters are there.
 - A native Android 3D game also looks right and runs without crashes, see [Speed](#how-our-driver-performs).
 
 ## Install
 
 1. Download the `.adpkg.zip` from [Releases](../../releases). Do not unzip it.
-2. In GameNative, open the driver manager and import the zip.
-3. In the game's graphics settings, select `PanVK DanishSalute v0.6.3 (Mali-G1)`.
+2. Import the zip in the driver manager of your app, for example GameNative or Winlator.
+3. In the graphics settings of the game, or of its container or shortcut, select `PanVK DanishSalute v0.6.3 (Mali-G1)`. Importing alone does not switch to it,
+   also not after an update.
 4. Set BCn emulation to None, otherwise the app converts the textures itself.
+
+The first minutes after a driver change can stutter more, because the shaders are compiled again. Judge the speed from the second start.
 
 To undo it, select another driver. Your system driver is not changed. If the screen freezes, force-close the app, or hold the power button to restart.
 

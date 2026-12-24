@@ -1,0 +1,51 @@
+From 94df6f1f4dead70f27f31f435c8bdc0003baacb9 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Wed, 23 Dec 2026 19:15:55 +0000
+Subject: [PATCH] panvk/csf: do not wait twice for the geometry of a render
+ pass
+
+At the end of a render pass the fragment subqueue always waits for the
+vertex/tiler subqueue, but that wait was not noted. A barrier that also
+names compute then made the fragment subqueue wait for the same sync point
+once more before its next commands.
+
+Note the sync point, as cmd_flush_lazy_sync() does after the same wait. No
+wait that a barrier asked for is lost: a sync point is a counter that only
+goes up, and this stream has already waited for the point. Points older than
+sync_point_base were rounded up to it when the wait was sent, such a longer
+wait can be dropped too.
+---
+ src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+index c53d33a9..b0eaa9e4 100644
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -7800,6 +7800,9 @@ wait_finish_tiling(struct panvk_cmd_buffer *cmdbuf)
+    uint64_t rel_vt_sync_point =
+       cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].relative_sync_point;
+ 
++   /* Noted below, so it must not end up in a branch. */
++   assert(!b->blocks.stack);
++
+    cs_load64_to(b, vt_sync_addr, cs_subqueue_ctx_reg(b),
+                 offsetof(struct panvk_cs_subqueue_context, syncobjs));
+ 
+@@ -7810,6 +7813,13 @@ wait_finish_tiling(struct panvk_cmd_buffer *cmdbuf)
+    panvk_instr_sync64_wait(cmdbuf, PANVK_SUBQUEUE_FRAGMENT, false,
+                            MALI_CS_CONDITION_GREATER, vt_sync_point,
+                            vt_sync_addr);
++
++   /* Barriers need not wait for this sync point again, see
++    * cmd_flush_lazy_sync(). */
++   cmdbuf->state.cs[PANVK_SUBQUEUE_FRAGMENT]
++      .waited_point[PANVK_SUBQUEUE_VERTEX_TILER] =
++      cmdbuf->state.cs[PANVK_SUBQUEUE_VERTEX_TILER].sync_point_base +
++      rel_vt_sync_point + 1;
+ }
+ 
+ static uint32_t
+-- 
+2.53.0
+

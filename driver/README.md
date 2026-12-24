@@ -260,6 +260,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0095: `PANVK_PASS_STATS=<seconds>` writes a table for one frame to the log every so many seconds: size, targets, vertex time, pixel time and waiting time of
   each render pass, most expensive first. For programs that never present, `PANVK_PASS_STATS=<seconds>,<submits>` sets the length of a frame. Off by
   default. With a table every 0.2 seconds a tiny render pass takes 52 to 58 us instead of 50 to 53, large ones cost the same. No game measured yet.
+- 0096: at the end of every render pass the driver waits until the geometry is ready, and a barrier right after it asked the GPU to wait for the same thing
+  again. The driver now remembers the first wait. 20 small passes with a barrier each take 0.69 ms instead of 0.94 (6 runs each). In a recorded Fallout 4
+  frame 49 of 104 such waits go away, which should be less than half a millisecond. Not measured in a game yet.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

@@ -2,7 +2,7 @@
 
 A custom Vulkan driver for running PC games on Android phones with the **Mali-G1-Ultra** GPU, such as the Oppo Find X9. No root needed.
 
-**v0.6.2 is the newest release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested here on one phone, with reports from a second one with the same GPU. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
+**v0.6.3 is the newest release of our own driver**, built from source on Mesa and [zenithblue-oss/panvk-kbase-android](https://github.com/zenithblue-oss/panvk-kbase-android). It is an early version, tested here on one phone, with reports from a second one with the same GPU. Some games may crash or show glitches. It is not made or supported by faux123, zenithblue-oss or Mesa, so please do not report problems with it to them.
 
 **Where it comes from:** Mesa's open source PanVK driver, zenithblue-oss's patches that make it run on Android, and on top of those our own patches for this GPU in [driver/patches](driver/patches). Everything is built here from source with one command, see [driver](driver/README.md).
 
@@ -20,41 +20,41 @@ Jump to: [Milestones](#milestones) | [Updates](#updates) | [Speed](#how-our-driv
 ### Milestones
 
 <!-- milestones: written by progress/build.py -->
-**29% overall** with v0.6.2. Every goal is a number we measure, and progress is how much of the way from the start to the goal is done. How each one is measured: [ROADMAP.md](ROADMAP.md).
+**38% overall** with v0.6.3. Every goal is a number we measure, and progress is how much of the way from the start to the goal is done. How each one is measured: [ROADMAP.md](ROADMAP.md).
 
-**M1 As fast as the phone's own driver** `█████░░░░░` 52%
+**M1 As fast as the phone's own driver** `█████░░░░░` 56%
 
 | | Start | Now | Goal | Progress |
 |---|---|---|---|---|
-| GPU work per frame | 40.1 M cycles | **24.6 M cycles** | 15.4 M cycles | 62% |
-| Vertex work per frame | 15.2 M cycles | **5.7 M cycles** | 3.5 M cycles | 81% |
-| Pixel work per frame | 16.3 M cycles | **14.2 M cycles** | 10.4 M cycles | 35% |
-| Arithmetic instructions per frame | 46.2 M | **40.8 M** | 23.1 M | 23% |
-| Memory moved per frame | 427 MB | **392 MB** | 335 MB | 38% |
+| GPU work per frame | 40.1 M cycles | **24.4 M cycles** | 15.4 M cycles | 63% |
+| Vertex work per frame | 15.2 M cycles | **5.1 M cycles** | 3.5 M cycles | 86% |
+| Pixel work per frame | 16.3 M cycles | **14.1 M cycles** | 10.4 M cycles | 37% |
+| Arithmetic instructions per frame | 46.2 M | **40.7 M** | 23.1 M | 23% |
+| Memory moved per frame | 427 MB | **381 MB** | 335 MB | 50% |
 | 300 small tessellated draws | 41 ms | **13.6 ms** | 5 ms | 76% |
 
-**M2 Smooth frames** `████░░░░░░` 42%
+**M2 Smooth frames** `████░░░░░░` 43%
 
 | | Start | Now | Goal | Progress |
 |---|---|---|---|---|
-| Average speed in the benchmark | 39.2 fps | **56.3 fps** | 59.9 fps | 82% |
-| 99 of 100 frames in the benchmark are faster than | 37.1 ms | **25.8 ms** | 24.3 ms | 88% |
+| Average speed in the benchmark | 39.2 fps | **56.7 fps** | 59.9 fps | 84% |
+| 99 of 100 frames in the benchmark are faster than | 37.1 ms | **25.7 ms** | 24.3 ms | 89% |
 | Fallout 4 standing, limit 40 fps: frames shown exactly on time | 54% | **54%** | 95% | 0% |
 | Fallout 4 walking for 60 s, limit 40 fps: slowest 5 seconds | not measured | **not measured** | 36 fps | 0% |
 
-**M3 Little processor work** `░░░░░░░░░░` 0%
+**M3 Little processor work** `████░░░░░░` 49%
 
 | | Start | Now | Goal | Progress |
 |---|---|---|---|---|
-| Update 4 uniform buffers | 286 ns | **286 ns** | 16 ns | 0% |
-| Begin and end a command buffer | 924 ns | **924 ns** | 49 ns | 0% |
+| Update 4 uniform buffers | 286 ns | **16 ns** | 16 ns | 100% |
+| Begin and end a command buffer | 924 ns | **502 ns** | 49 ns | 48% |
 | Draw with a new pipeline | 371 ns | **371 ns** | 246 ns | 0% |
 
 **M4 Stays fast when hot** `░░░░░░░░░░` 0%
 
 | | Start | Now | Goal | Progress |
 |---|---|---|---|---|
-| Fallout 4, limit 60 fps, phone at about 50 degrees | not measured | **not measured** | 54 fps | 0% |
+| Fallout 4, limit 60 fps, phone at about 50 degrees | 43 fps | **43 fps** | 54 fps | 0% |
 | Battery power at 60 fps, against the phone's own driver | not measured | **not measured** | 1x | 0% |
 
 **M5 Right picture, no crashes** `█████░░░░░` 57%
@@ -83,11 +83,11 @@ how we work in [WORKFLOW.md](WORKFLOW.md).
 <!-- updates: written by progress/build.py -->
 | Version | Date | What got better | State |
 |---|---|---|---|
-| [v0.6.2](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.6.2) | 2026-12-24 | Less waiting in games with much geometry: the memory that passes vertex positions on is twice as large. In Fallout 4 the geometry unit has 10 to 17% less work and the GPU about 2.5% less per frame, measured in one pair of runs | Newest release. Expect 1 to 2 fps at most. Fallout 4 looks right in two short runs, no other game tested. The warning about flashes of pure colour from v0.5.2 still applies |
+| [v0.6.3](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.6.3) | 2026-12-25 | Much less work for the processor in emulators: memory that games read and write is now cached. Zelda: Breath of the Wild in Peanuts went from 32 to 46 fps at almost the same spot, one pair of runs | Newest release. Games where the GPU is the limit run at the same speed. Zelda can show dark dots in the shadows at a resolution scale of 0.75, use 1x. Fallout 4 ran without a GPU error. The warning about flashes of pure colour from v0.5.2 still applies |
+| [v0.6.2](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.6.2) | 2026-12-24 | Less waiting in games with much geometry: the memory that passes vertex positions on is twice as large. In Fallout 4 the geometry unit has 10 to 17% less work and the GPU about 2.5% less per frame, measured in one pair of runs | Use v0.6.3. Expect 1 to 2 fps at most. Fallout 4 looks right in two short runs, no other game tested. The warning about flashes of pure colour from v0.5.2 still applies |
 | [v0.6.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.6.1) | 2026-12-23 | Effects that split their work into very small groups run up to 11 times faster in our test. The driver left most of the GPU's lanes empty there | Use v0.6.2. Most games do not use such small groups and run at the same speed. Fallout 4 looks right in a short run. The warning about flashes of pure colour from v0.5.2 still applies |
 | [v0.6.0](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.6.0) | 2026-12-22 | Less work in frames made of many small steps: old depth is only loaded where something is drawn, and very small steps start faster. Two fixes for smoothed edges (MSAA): pictures that stayed old, and pixels that changed next to the updated part | Use v0.6.1. Faster in our small tests, the gain in games is not measured. Fallout 4 looks right in a short run. The warning about flashes of pure colour from v0.5.2 still applies |
 | [v0.5.2](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.5.2) | 2026-12-22 | Faster: 13% more fps in Fallout 4, because the GPU starts on the next part of a frame earlier, and less waiting between the small steps of a frame | Use v0.6.0. Warning: some programs can show flashes of pure colour, PANVK_VERTEX_AHEAD=0 turns that off. No flashes in short runs of four games. Batman: Arkham Asylum froze three times for about 5 seconds |
-| [v0.5.1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/tree/v0.5.1) | 2026-12-21 | The sky in Fallout 4 no longer loses pieces while the view moves: the driver cut parts of it away because of a rounding error. Two more fixes for blended draws and for data that a game overwrote too early. Same speed as v0.5.0 | Use v0.5.2, it is faster. Use this one if v0.5.2 shows flashes. Steady sky in the intro of Fallout 4 |
 <!-- end of updates -->
 
 ### How our driver performs
@@ -96,15 +96,15 @@ Built-in benchmark of a native 3D game on the Oppo Find X9, one run per version,
 g1fix2 is faux123's driver with two fixes, where we started.
 
 <!-- speed: written by progress/build.py -->
-| Benchmark | g1fix2 | v0.2.0 | **v0.5.0** | Phone's own driver |
-|---|---|---|---|---|
-| GPU work per frame, M cycles | 40.1 | 25.1 | **24.6** | 15.4 |
-| Vertex work per frame, M cycles | 15.2 | 6 | **5.7** | 3.5 |
-| Pixel work per frame, M cycles | 16.3 | 14.9 | **14.2** | 10.4 |
-| Arithmetic instructions per frame, M | 46.2 | 44.2 | **40.8** | 23.1 |
-| Memory moved per frame, MB | 427 | 389 | **392** | 335 |
-| Average speed in the benchmark, fps | 39.2 | 51.6 | **56.3** | 59.9 |
-| 99 of 100 frames in the benchmark are faster than, ms | 37.1 | 33.5 | **25.8** | 24.3 |
+| Benchmark | g1fix2 | v0.2.0 | v0.5.0 | **v0.6.3** | Phone's own driver |
+|---|---|---|---|---|---|
+| GPU work per frame, M cycles | 40.1 | 25.1 | 24.6 | **24.4** | 15.4 |
+| Vertex work per frame, M cycles | 15.2 | 6 | 5.7 | **5.1** | 3.5 |
+| Pixel work per frame, M cycles | 16.3 | 14.9 | 14.2 | **14.1** | 10.4 |
+| Arithmetic instructions per frame, M | 46.2 | 44.2 | 40.8 | **40.7** | 23.1 |
+| Memory moved per frame, MB | 427 | 389 | 392 | **381** | 335 |
+| Average speed in the benchmark, fps | 39.2 | 51.6 | 56.3 | **56.7** | 59.9 |
+| 99 of 100 frames in the benchmark are faster than, ms | 37.1 | 33.5 | 25.8 | **25.7** | 24.3 |
 <!-- end of speed -->
 
 - The game stops at about 60 fps, so the phone's own driver could be faster than its fps say. The work per frame does not have that limit.
@@ -127,7 +127,7 @@ A game **works** when it gets in game, runs at 30 fps or more on average, has no
 
 | Game | API | Works | fps, cool phone | fps, hot phone | Tested with | Phone's own driver |
 |---|---|---|---|---|---|---|
-| Fallout 4, low settings | DirectX 11 | **yes** | 51 to 60 | 36 to 38 | v0.6.2 looks right, fps from v0.6.0 and v0.6.1 | does not run |
+| Fallout 4, low settings | DirectX 11 | **yes** | 51 to 60 | 36 to 43 | v0.6.2 looks right, fps from v0.6.0, v0.6.1 and v0.6.3 | does not run |
 | Fallout: New Vegas | DirectX 9 | **yes** | 57 to 58, with many characters 23 to 33 | not measured | v0.5.2 looks right, fps from v0.3.0 | not tested |
 | Outlast 2 | DirectX 11 | no, black rectangles in one night scene | 44 to 60 | not measured | v0.3.0 | 10 fps in the same scene |
 | Batman: Arkham Asylum | DirectX 9 | no, three freezes of about 5 seconds | 37 to 38 with v0.3.0, near 30 with v0.5.2 | not measured | v0.5.2 | 38 fps |
@@ -142,7 +142,7 @@ A game **works** when it gets in game, runs at 30 fps or more on average, has no
 
 1. Download the `.adpkg.zip` from [Releases](../../releases). Do not unzip it.
 2. In GameNative, open the driver manager and import the zip.
-3. In the game's graphics settings, select `PanVK DanishSalute v0.6.2 (Mali-G1)`.
+3. In the game's graphics settings, select `PanVK DanishSalute v0.6.3 (Mali-G1)`.
 4. Set BCn emulation to None, otherwise the app converts the textures itself.
 
 To undo it, select another driver. Your system driver is not changed. If the screen freezes, force-close the app, or hold the power button to restart.
@@ -156,6 +156,7 @@ To undo it, select another driver. Your system driver is not changed. If the scr
 - PC (BC) textures are converted, because the GPU cannot read them. BC1 and BC3 colours are within a few levels, but BC3 alpha that varies
   inside a 4x4 block can be off by up to about 30 of 255.
 - One night scene in Outlast 2 shows black rectangles.
+- Zelda: Breath of the Wild in Peanuts can show dark dots in the shadows at a resolution scale of 0.75. Use 1x.
 - Open bugs are listed in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 - The driver is not conformant, and other games may crash or show glitches.
 

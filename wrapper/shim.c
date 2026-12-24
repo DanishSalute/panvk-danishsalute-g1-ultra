@@ -63,7 +63,7 @@ static void set_env(void) {
   for (t = strtok_r(v, " ", &save); t; t = strtok_r(0, " ", &save)) {
     eq = strchr(t, '=');
     // Only driver switches, so a stray property cannot change anything else in the app.
-    if (!eq || (strncmp(t, "PANVK_", 6) && strncmp(t, "PAN_", 4) && strncmp(t, "MESA_", 5))) { LOG("'%s' ignored", t); continue; }
+    if (!eq || (strncmp(t, "PANVK_", 6) && strncmp(t, "PAN_", 4) && strncmp(t, "MESA_", 5) && strncmp(t, "BIFROST_", 8))) { LOG("'%s' ignored", t); continue; }
     *eq = 0;
     setenv(t, eq + 1, 1);
   }

@@ -1,0 +1,50 @@
+From c6d21f64fe25011d9978f9937d94f38ba0e02488 Mon Sep 17 00:00:00 2001
+From: build <build@localhost>
+Date: Thu, 24 Dec 2026 15:04:29 +0000
+Subject: [PATCH] nir: leave variables of whole copies alone in
+ nir_opt_large_constants
+
+The pass expects that copy_deref is lowered and has only an assert against
+it. The Vulkan driver runs it early, when nir_lower_io_vars_to_temporaries
+has just added copies for the outputs. Without asserts the copy is ignored.
+A vertex shader that fills a large output array with constants and reads
+one entry with a variable index then lost the constants: all outputs got
+the same undefined value.
+
+A copy is a write to one variable and a read of the other. Mark both as not
+constant.
+---
+ src/compiler/nir/nir_opt_large_constants.c | 17 +++++++++++++++--
+ 1 file changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/src/compiler/nir/nir_opt_large_constants.c b/src/compiler/nir/nir_opt_large_constants.c
+index 54fd2f7b..e73b4188 100644
+--- a/src/compiler/nir/nir_opt_large_constants.c
++++ b/src/compiler/nir/nir_opt_large_constants.c
+@@ -567,8 +567,21 @@ opt_large_constants_impl(nir_function_impl *impl,
+             break;
+ 
+          case nir_intrinsic_copy_deref:
+-            assert(!"Lowering of copy_deref with large constants is prohibited");
+-            break;
++            /* A copy is a write to one variable and a read of the other, and
++             * this pass can follow neither. Leave both variables alone, or a
++             * table that is overwritten by a copy keeps its first values, and
++             * a table that is copied loses its stores.
++             */
++            for (unsigned i = 0; i < 2; i++) {
++               nir_deref_instr *deref = nir_src_as_deref(intrin->src[i]);
++               nir_variable *var =
++                  nir_deref_mode_may_be(deref, nir_var_function_temp)
++                     ? nir_deref_instr_get_variable(deref) : NULL;
++
++               if (var && var->data.mode == nir_var_function_temp)
++                  var_infos[var->index].is_constant = false;
++            }
++            continue;
+ 
+          default:
+             continue;
+-- 
+2.53.0
+

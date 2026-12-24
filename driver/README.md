@@ -266,6 +266,9 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
 - 0097: a fault of our own patch 0032. For a shader that needs more registers than there are, the compiler counted registers with numbers that were memory
   offsets by then, and could write past the end of its lists. A test shader with an array of 512 numbers crashed the compiler, now it compiles. 1201 game
   shaders compile to exactly the same code as before.
+- 0098: a fault of the base driver. A vertex shader that fills a list of more than 256 bytes with constants and also reads from it with a variable index lost
+  the constants, and all outputs got the same wrong value. None of the 1201 game shaders does that. With this patch all of them also compile with every
+  assert switched on, to the same code as before.
 
 With the screen off the phone dozes and the GPU runs about four times slower. Heavy tests then run into their time limit and look like a hang. Keep the
 screen on while testing.

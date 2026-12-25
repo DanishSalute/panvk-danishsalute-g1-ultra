@@ -25,6 +25,12 @@ What still needs fixing, most important first. State of v0.6.4, 2026-12-26. Solv
   the change and none after it, on the same driver. Why v0.6.2 was clean at 0.75 is not known, the likely reason is timing.
 - `PANVK_KBASE_CACHED_COHERENT=0` goes back to the slower memory of v0.6.2. Whether the dots go away with it has not been tested.
 
+## Tears of the Kingdom: broken picture in the Water Temple
+
+- **Reported** with v0.6.3 on a second phone with the same GPU, in TOTKDroid 0.6.0-beta: large white areas, purple and pink blocks, broken geometry and
+  10 to 15 fps, see [issue #13](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/13).
+- **Not looked into yet:** whether the driver or the emulator causes it. Not tested with v0.6.4.
+
 ## Batman: Arkham Asylum freezes for about 5 seconds
 
 - **Seen** in one session with v0.5.2: three freezes of about 5.07 s each, and uneven frames near 30 fps. The log shows no GPU error.
@@ -139,6 +145,19 @@ What still needs fixing, most important first. State of v0.6.4, 2026-12-26. Solv
 - **Cause:** the shared work area of 64 MiB gets its memory piece by piece when the GPU first touches it, and each piece stops the GPU. It happens once
   per start of a game. `core.gs_side_effect_passthrough` measures exactly that, so it sits at its limit: it failed 10 of 10 times with v0.4.0-beta1, but passed in one of the two gate runs. The gate keeps it as `fail`.
 - Getting the memory before it is needed would fix it, but costs 64 MiB in every game that uses one geometry shader.
+
+## Depth bounds test ignored in some pipelines
+
+- **What:** a pipeline that leaves all its depth and stencil state open until the draw gets no depth bounds test. DXVK makes such pipelines. Found by reading
+  the source and counting: 0 of 1630 pipeline libraries of a game got the version with the test.
+- **Who notices:** hardly anyone. DirectX 11 has no such test of its own, a game can only ask for it through extensions of graphics card makers.
+- **Next:** nothing until a game shows it.
+
+## The compiler crashes with very large arrays in one shader
+
+- **What:** a shader that uses more than 32 KB of memory per thread and also needs more registers than there are crashes the compiler. Older versions do
+  the same. Seen only with a test shader made for it, none of 1201 game shaders does that.
+- **Not the same** as the crash with smaller arrays that patch 0097 fixes. That patch is not in v0.6.4, it is planned for v0.7.1.
 
 ## Screen images are not compressed
 

@@ -7,32 +7,32 @@
   <img alt="Progress per milestone, same numbers as below" src="progress/progress-light.svg">
 </picture>
 
-**38% overall** for v0.6.3. Every goal is a number that we measure. Its progress is how much of the way from the start to the goal is done, a milestone is the average of its goals. Something nobody measured yet counts as 0%.
+**37% overall** for v0.6.4. Every goal is a number that we measure. Its progress is how much of the way from the start to the goal is done, a milestone is the average of its goals. Something nobody measured yet counts as 0%.
 
 This way of counting is new since 2026-12-24. Before, a goal counted only when it was finished, so percentages of older versions cannot be compared with these.
 
-## M1 As fast as the phone's own driver: 56%
+## M1 As fast as the phone's own driver: 53%
 
 Every number of a frame is as low as on the phone's own driver.
 
 | Goal | Start | Now | Goal | Progress | Version | How it is measured |
 |---|---|---|---|---|---|---|
-| GPU work per frame | 40.1 M cycles | **24.4 M cycles** | 15.4 M cycles | 63% | v0.6.3 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
-| Vertex work per frame | 15.2 M cycles | **5.1 M cycles** | 3.5 M cycles | 86% | v0.6.3 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
-| Pixel work per frame | 16.3 M cycles | **14.1 M cycles** | 10.4 M cycles | 37% | v0.6.3 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
-| Arithmetic instructions per frame | 46.2 M | **40.7 M** | 23.1 M | 23% | v0.6.3 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
-| Memory moved per frame | 427 MB | **381 MB** | 335 MB | 50% | v0.6.3 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
-| 300 small tessellated draws | 41 ms | **13.6 ms** | 5 ms | 76% | v0.6.2 | `tools/tesstest`, middle of three runs |
+| GPU work per frame | 40.1 M cycles | **24.9 M cycles** | 15.4 M cycles | 61% | v0.6.4 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| Vertex work per frame | 15.2 M cycles | **5.2 M cycles** | 3.5 M cycles | 85% | v0.6.4 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| Pixel work per frame | 16.3 M cycles | **14.3 M cycles** | 10.4 M cycles | 33% | v0.6.4 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| Arithmetic instructions per frame | 46.2 M | **41.4 M** | 23.1 M | 20% | v0.6.4 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| Memory moved per frame | 427 MB | **387 MB** | 335 MB | 43% | v0.6.4 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| 300 small tessellated draws | 41 ms | **13.6 ms** | 5 ms | 76% | v0.6.2 | `tools/tesstest`, middle of three runs. Not steady: the GPU clock changes during the test, so one version takes between 9 and 20 ms. At full clock v0.6.4 takes 10.2 ms and the phone's own driver 3.7 |
 
-## M2 Smooth frames: 43%
+## M2 Smooth frames: 40%
 
 No frame that you notice, standing or walking.
 
 | Goal | Start | Now | Goal | Progress | Version | How it is measured |
 |---|---|---|---|---|---|---|
-| Average speed in the benchmark | 39.2 fps | **56.7 fps** | 59.9 fps | 84% | v0.6.3 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py`. The game stops at about 60 |
-| 99 of 100 frames in the benchmark are faster than | 37.1 ms | **25.7 ms** | 24.3 ms | 89% | v0.6.3 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
-| Fallout 4 standing, limit 40 fps: frames shown exactly on time | 54% | **54%** | 95% | 0% | v0.6.2 | time on the screen of every frame for 35 s, panel at 120 Hz. The value for v0.6.2 is a test build with the fix of v0.7.0 switched off |
+| Average speed in the benchmark | 39.2 fps | **56 fps** | 59.9 fps | 81% | v0.6.4 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py`. The game stops at about 60 |
+| 99 of 100 frames in the benchmark are faster than | 37.1 ms | **26.9 ms** | 24.3 ms | 79% | v0.6.4 | benchmark of a native 3D game, passes 0 to 3, one run per version, `tools/gpucount` and `tools/perframe.py` |
+| Fallout 4 standing, limit 40 fps: frames shown exactly on time | 54% | **54%** | 95% | 0% | v0.6.4 | time on the screen of every frame for 35 s, panel at 120 Hz. The value for v0.6.4 is a test build of v0.7.0 with its fix switched off |
 | Fallout 4 walking for 60 s, limit 40 fps: slowest 5 seconds | not measured | **not measured** | 36 fps | 0% | - | not measured yet on a fixed way. First walks dropped to between 13 and 24 |
 
 ## M3 Little processor work: 49%
@@ -41,9 +41,9 @@ The driver leaves the processor to the game.
 
 | Goal | Start | Now | Goal | Progress | Version | How it is measured |
 |---|---|---|---|---|---|---|
-| Update 4 uniform buffers | 286 ns | **16 ns** | 16 ns | 100% | v0.6.3 | `tools/calltest`, two runs |
-| Begin and end a command buffer | 924 ns | **502 ns** | 49 ns | 48% | v0.6.3 | `tools/calltest`, two runs |
-| Draw with a new pipeline | 371 ns | **371 ns** | 246 ns | 0% | v0.6.2 | `tools/recordtest`, two runs |
+| Update 4 uniform buffers | 286 ns | **18 ns** | 16 ns | 99% | v0.6.4 | `tools/calltest`, two runs |
+| Begin and end a command buffer | 924 ns | **496 ns** | 49 ns | 48% | v0.6.4 | `tools/calltest`, two runs |
+| Draw with a new pipeline | 371 ns | **374 ns** | 246 ns | 0% | v0.6.4 | `tools/recordtest`, two runs |
 
 ## M4 Stays fast when hot: 0%
 
@@ -60,7 +60,7 @@ Every test passes and no fault is known in a game.
 
 | Goal | Start | Now | Goal | Progress | Version | How it is measured |
 |---|---|---|---|---|---|---|
-| vktest checks that pass | 0 | **113** | 118 | 95% | v0.6.3 | vktest 1.39 has 119 checks, the GPU has no hardware for one of them |
+| vktest checks that pass | 0 | **113** | 118 | 95% | v0.6.4 | vktest 1.39 has 119 checks, the GPU has no hardware for one of them |
 | Picture faults found in games that are cured | 0 | **7** | 9 | 77% | v0.6.2 | cured: square patches, black dashes, lost colours, coloured dots, grey screen, black surfaces, missing sky. Open: flashes of pure colour with early vertex work, black rectangles in one scene |
 | Games played for 30 minutes without a crash or freeze | 0 | **0** | 3 | 0% | v0.6.2 | not tried yet, our test runs last a few minutes |
 

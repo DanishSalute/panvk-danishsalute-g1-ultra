@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.6.3, 2026-12-25. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.6.4, 2026-12-26. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Warning: flashes of pure colour are possible in some programs
@@ -19,11 +19,17 @@ What still needs fixing, most important first. State of v0.6.3, 2026-12-25. Solv
 
 ## Dark dots in the shadows of an emulated game at a resolution scale of 0.75
 
-- **What:** with v0.6.3, Zelda: Breath of the Wild in the emulator Peanuts can show rows of dark dots on sunlit ground.
+- **What:** since v0.6.3, Zelda: Breath of the Wild in the emulator Peanuts can show rows of dark dots on sunlit ground.
 - **Avoid it:** set the resolution scale to 1x. The picture was clean there and about as fast, 48 to 51 fps.
 - **Cause:** the emulator, as far as we can tell. It keeps one half-size depth picture at the wrong size. In one run its log shows that size changing, with dots before
   the change and none after it, on the same driver. Why v0.6.2 was clean at 0.75 is not known, the likely reason is timing.
 - `PANVK_KBASE_CACHED_COHERENT=0` goes back to the slower memory of v0.6.2. Whether the dots go away with it has not been tested.
+
+## Tears of the Kingdom: broken picture in the Water Temple
+
+- **Reported** with v0.6.3 on a second phone with the same GPU, in TOTKDroid 0.6.0-beta: large white areas, purple and pink blocks, broken geometry and
+  10 to 15 fps, see [issue #13](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/13).
+- **Not looked into yet:** whether the driver or the emulator causes it. Not tested with v0.6.4.
 
 ## Batman: Arkham Asylum freezes for about 5 seconds
 

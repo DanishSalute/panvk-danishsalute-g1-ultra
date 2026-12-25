@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.6.3 (Mali-G1) |
-| File | `panvk_danishsalute_v0.6.3_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.6.3` |
+| In the app's driver list | PanVK DanishSalute v0.6.4 (Mali-G1) |
+| File | `panvk_danishsalute_v0.6.4_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.6.4` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -246,7 +246,7 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   wait for the event, and no submit follows that would do it. Found by reading the source, no fault seen in a test.
 - 0091: `vkCmdWaitEvents` with the host as its only first stage waited for nothing, so the GPU ran on before the processor had set the event. Emulators
   use this form. In `tools/hosttest` (EVENT=5, DELAY=20) all 10 frames were wrong before and none after, with cached and with uncached memory. A program
-  that never sets its event now hangs until the time limit, as Vulkan allows. No game measured yet.
+  that never sets its event now hangs until the time limit, as Vulkan allows. Zelda: Breath of the Wild in Peanuts ran with it for four minutes, about as fast as before.
 - 0092: a thread that waits for the GPU could sleep up to 20 ms too long, because another thread had taken the notification. Now one thread reads the
   notifications and wakes all others. In `tools/waittest` with 3 waiting threads 28 to 60% of the waits were more than 5 ms late before (up to 28 ms), none
   after (at most 2.8 ms). `PANVK_KBASE_ONE_READER=0` brings the old way back. In Fallout 4,
@@ -354,3 +354,5 @@ The stalls have not been measured in a game yet.
 | **v0.6.2** | none | the same driver as v0.6.2-beta2 under its release name |
 | v0.6.3-beta2 | patches 0088 and 0089 | much less processor time per frame in programs that write a lot of memory. Passes a short gate without Kraid. Ran in Zelda and Fallout 4 |
 | **v0.6.3** | none | the same driver as v0.6.3-beta2 under its release name |
+| v0.6.4-beta1 | patches 0090 and 0091 | the GPU waits for events that the processor sets. Passes the gate without Kraid. Ran in Zelda |
+| **v0.6.4** | none | the same driver as v0.6.4-beta1 under its release name |

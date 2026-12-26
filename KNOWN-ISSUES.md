@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.6.4, 2026-12-26. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.7.0, 2026-12-27. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Warning: flashes of pure colour are possible in some programs
@@ -29,13 +29,26 @@ What still needs fixing, most important first. State of v0.6.4, 2026-12-26. Solv
 
 - **Reported** with v0.6.3 on a second phone with the same GPU, in TOTKDroid 0.6.0-beta: large white areas, purple and pink blocks, broken geometry and
   10 to 15 fps, see [issue #13](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/13).
-- **Not looked into yet:** whether the driver or the emulator causes it. Not tested with v0.6.4.
+- **Not cured** by v0.6.4 with `PANVK_VERTEX_AHEAD=0`, so early vertex work is very likely not the cause.
+- **Not known:** whether the driver or the emulator causes it. The phone's own driver has not been compared yet.
 
 ## Batman: Arkham Asylum freezes for about 5 seconds
 
 - **Seen** in one session with v0.5.2: three freezes of about 5.07 s each, and uneven frames near 30 fps. The log shows no GPU error.
 - **Not known:** the cause, and whether v0.5.1, any version since v0.6.0 or the phone's own driver do it too.
 - **Next:** the same place with `PANVK_VERTEX_AHEAD=0`.
+
+## Uneven frames while walking in Fallout 4
+
+- **What:** v0.7.0 makes the frames even while standing still. While walking the speed still drops below a limit of 40 fps, with hardly a difference
+  to the version before.
+- **Ruled out** in one walk: new shaders and the conversion of textures. **Suspected, not proven:** memory, Android reported that it was running low.
+
+## Wrong pictures with more than 16 vertex inputs
+
+- **What:** a program that uses 17 to 32 vertex inputs or vertex buffers gets wrong data, and the driver writes past the end of a list. DXVK allows up to 32.
+- **Who notices:** no game is known to be affected. Seen with a test made for it.
+- **Next:** fixed by patch 0094, which is planned for v0.7.1.
 
 ## Tessellated draws are slower than on the phone's own driver
 
@@ -95,6 +108,8 @@ What still needs fixing, most important first. State of v0.6.4, 2026-12-26. Solv
   changed that. The game of [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1) has about 185 passes per frame. Next: find out how the phone's own driver loads depth.
 - **Reading constants** in pixel shaders is the slowest part in `tools/pixeltest`: 3.8 ms against 1.1 on the phone's own driver (scene 4, 2026-12-21). Arithmetic takes about 7.5 ms
   against 6.8, textures and render passes are level.
+- **Draws that leave some colour targets out** hide nothing behind them. In a test made for it a full screen pass takes 2.8 ms, 1.2 on the phone's own driver.
+  How often games do that is not known. Next: a test build with a fix exists, it has to prove itself in a game.
 - **Hidden pixels** still get shaded in three cases where the phone's own driver skips them: shaders that write depth (22 ms against 5 in
   `TIME=60 KIND=3 tools/depthtest`), shaders that write the sample mask (`KIND=5`), and everything that Kraid compiled. Games rarely do the first two.
 - **Vertex work:** draws made by tessellation and geometry shaders do not use deferred vertex shading yet, because the memory they read is used
@@ -157,7 +172,7 @@ What still needs fixing, most important first. State of v0.6.4, 2026-12-26. Solv
 
 - **What:** a shader that uses more than 32 KB of memory per thread and also needs more registers than there are crashes the compiler. Older versions do
   the same. Seen only with a test shader made for it, none of 1201 game shaders does that.
-- **Not the same** as the crash with smaller arrays that patch 0097 fixes. That patch is not in v0.6.4, it is planned for v0.7.1.
+- **Not the same** as the crash with smaller arrays that patch 0097 fixes. That patch is not in v0.7.0, it is planned for v0.7.1.
 
 ## Screen images are not compressed
 

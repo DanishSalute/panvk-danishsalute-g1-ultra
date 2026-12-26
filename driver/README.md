@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.6.4 (Mali-G1) |
-| File | `panvk_danishsalute_v0.6.4_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.6.4` |
+| In the app's driver list | PanVK DanishSalute v0.7.0 (Mali-G1) |
+| File | `panvk_danishsalute_v0.7.0_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.7.0` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -356,3 +356,5 @@ The stalls have not been measured in a game yet.
 | **v0.6.3** | none | the same driver as v0.6.3-beta2 under its release name |
 | v0.6.4-beta1 | patches 0090 and 0091 | the GPU waits for events that the processor sets. Passes the gate without Kraid. Ran in Zelda |
 | **v0.6.4** | none | the same driver as v0.6.4-beta1 under its release name |
+| v0.7.0-beta1 | patch 0092 | waits for the GPU end on time, so frames come more evenly. Passes the gate with and without Kraid. Ran in Fallout 4 and the benchmark of a native 3D game |
+| **v0.7.0** | none | the same driver as v0.7.0-beta1 under its release name |

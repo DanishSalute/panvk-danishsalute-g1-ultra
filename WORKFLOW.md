@@ -17,6 +17,7 @@
 
 - `own-build`: all development. Every commit is pushed here.
 - `main`: the stable version, what visitors see. It only moves at a release, to the commit of the new version tag.
+- Pull requests from others go into `own-build`, see [CONTRIBUTING.md](CONTRIBUTING.md). The maintainer builds and tests them before merging.
 
 ## One round
 

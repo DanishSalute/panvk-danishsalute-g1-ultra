@@ -1,0 +1,29 @@
+name: Idea or planned change
+description: Ask before you write a larger patch, or suggest something
+title: "[Idea] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is the problem?
+      description: What goes wrong or costs time today, and how you can see or measure it.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you change?
+      description: Name the files or the Mesa commit if you know them.
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Do you want to write it yourself?
+      options:
+        - Yes, and I can test it on a phone with a Mali-G1-Ultra
+        - Yes, but I cannot test it on a phone
+        - No, it is only an idea
+    validations:
+      required: true

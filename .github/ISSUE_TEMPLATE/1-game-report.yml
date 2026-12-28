@@ -1,0 +1,84 @@
+name: Game report
+description: A game that works, or one that crashes, is slow or looks wrong
+title: "[Game] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Games that work are as useful as games that do not. Any language is fine.
+        **Flashes of pure colour are possible in some programs.** If you are sensitive to flashing light, set `PANVK_VERTEX_AHEAD=0` before you start a game.
+  - type: dropdown
+    id: result
+    attributes:
+      label: What happened?
+      options:
+        - It works, no fault seen
+        - Wrong picture
+        - Crash or it does not start
+        - Freeze
+        - Too slow
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game and version
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone, GPU and Android version
+      placeholder: Oppo Find X9, Mali-G1-Ultra, Android 17
+    validations:
+      required: true
+  - type: input
+    id: driver
+    attributes:
+      label: Driver version
+      description: The name in the driver list of your app. Please try the newest release first.
+      placeholder: v0.7.1
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App and version, and DXVK version if it has one
+      placeholder: GameNative 1.4.2, DXVK 2.7
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Where in the game, graphics settings and resolution, fps, for how long, was the phone cool or hot. For a wrong picture add a screenshot.
+    validations:
+      required: true
+  - type: dropdown
+    id: stock
+    attributes:
+      label: The same place with the phone's own driver
+      options:
+        - Not tried
+        - Same fault there
+        - Fine there
+        - The game does not run there
+    validations:
+      required: true
+  - type: dropdown
+    id: ahead
+    attributes:
+      label: With PANVK_VERTEX_AHEAD=0
+      description: An environment variable in the settings of the game or container.
+      options:
+        - Not tried
+        - Same fault
+        - The fault is gone
+        - No fault to begin with
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Attach it as a file. Read it first, logs can hold account names, paths and serial numbers.

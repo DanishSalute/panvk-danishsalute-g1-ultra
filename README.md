@@ -10,7 +10,7 @@ This repository started as a fork of faux123's driver. Only the two oldest relea
 
 ## Progress
 
-Jump to: [Milestones](#milestones) | [Updates](#updates) | [Next versions](#next-versions) | [Speed](#how-our-driver-performs) | [Install](#install)
+Jump to: [Milestones](#milestones) | [Updates](#updates) | [Next versions](#next-versions) | [Speed](#how-our-driver-performs) | [Install](#install) | [Contributing](#contributing)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/progress-dark.svg">
@@ -176,7 +176,7 @@ To undo it, select another driver. Your system driver is not changed. If the scr
 
 ## Reporting results
 
-[Open an issue](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/new), for games that work as well as games that don't. Please include:
+[Open an issue](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/new/choose), for games that work as well as games that don't. Please include:
 
 - Phone model, GPU and Android version
 - App and version, for example GameNative 1.4.2
@@ -184,6 +184,10 @@ To undo it, select another driver. Your system driver is not changed. If the scr
 - What happened, with a screenshot if something looks wrong
 
 Logs can contain account details, so check them before posting.
+
+## Contributing
+
+Game reports, bug reports, patches and corrections to the text are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how, step by step. Pull requests go into the branch `own-build`.
 
 ## Credits
 

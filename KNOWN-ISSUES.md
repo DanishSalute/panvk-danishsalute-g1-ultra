@@ -35,7 +35,11 @@ What still needs fixing, most important first. State of v0.7.1, 2026-12-28. Solv
 ## Bioshock Infinite in Peanuts: nothing is drawn after the intro videos
 
 - **Reported** on 2026-12-27, see [issue #15](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/15). The videos play, then the picture stays empty.
-- **Not looked into yet.** The report does not name the driver version, and it is not known whether the driver or the emulator causes it.
+- **Seen in the log** (v0.6.4): the game stops sending frames when the last video ends. Sound goes on, there is no GPU error, and
+  no draw of the game itself ever reaches the driver.
+- **Not known:** whether the driver, the emulator or the game waits for something there. One suspect on our side is patch 0091, new in v0.6.4: the GPU now really waits for
+  events that the processor sets.
+- **Next:** the same place with the phone's own driver, and with the emulator's setting `DM_VK_EVENT_WAIT=2`.
 
 ## Batman: Arkham Asylum freezes for about 5 seconds
 

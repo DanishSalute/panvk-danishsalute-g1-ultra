@@ -1,0 +1,50 @@
+# Checks scripts, generated pages and that every patch applies to the clean source. It does not build the driver.
+name: check
+on:
+  pull_request:
+  push:
+    branches: [own-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The pull request goes into own-build
+        if: always() && github.base_ref == 'main'
+        run: |
+          echo "::error::Please change the target branch of this pull request from main to own-build, see CONTRIBUTING.md"
+          exit 1
+      - name: Scripts can be read
+        run: |
+          git ls-files -z '*.sh' | xargs -0 -n1 bash -n
+          python3 -m compileall -q driver progress tools patches
+      - name: Patch numbers are used once
+        run: |
+          bad=$(ls driver/patches | grep -vE '^[0-9]{4}-.+\.patch$' || true); twice=$(ls driver/patches | cut -c1-4 | uniq -d)
+          [ -z "$bad$twice" ] || { echo "::error::wrong name or number used twice: $bad $twice"; exit 1; }
+      - name: No logs, packages or built drivers
+        run: |
+          bad=$(git ls-files | grep -iE '\.(so|zip|apk|log|spv|rdc|vhdx)$' || true)
+          [ -z "$bad" ] || { echo "::error::please remove: $bad"; exit 1; }
+      - name: Pages written by progress/build.py are up to date
+        run: python3 progress/build.py && git diff --exit-code --stat
+  patches:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Every patch applies
+        run: |
+          sudo mkdir /work && sudo chown "$USER" /work && sudo ln -s "$PWD/driver/patches" /patches
+          APPLY_ONLY=1 bash driver/build.sh plain

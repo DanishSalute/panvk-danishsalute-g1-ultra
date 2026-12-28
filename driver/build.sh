@@ -5,6 +5,7 @@
 #   kraid   also builds Kraid, Mesa's Rust shader compiler
 # Every build starts from the clean base and applies patches/*.patch in order, so removing a patch rolls it back.
 # The finished library goes to /out/<variant>/.
+# APPLY_ONLY=1 stops before the build. It only shows that every patch applies.
 set -euo pipefail
 V=$1; shift; ZB_REV=cf70e02b918e1864cbcd746a7fefa57b96c673ce; MESA_REV=5a07217f034b3e50d8c7c7794f97a2df1742613b
 cd /work; git config --global user.name build; git config --global user.email build@localhost; git config --global --add safe.directory '*'
@@ -25,6 +26,7 @@ if [ "$(cat mesa/.git/ours-applied 2>/dev/null)" != "$WANT" ]; then
   echo "$WANT" > mesa/.git/ours-applied
 fi
 echo "base $(git -C mesa rev-parse --short ours-base), our patches: $(git -C mesa rev-list --count ours-base..HEAD)"
+[ -n "${APPLY_ONLY:-}" ] && exit 0
 OPTS="$*"; [ "$V" = kraid ] && OPTS="-Dpanfrost-rust=true $OPTS"; [ "$V" = plain ] && OPTS="-Dpanfrost-rust=false $OPTS"
 # The base's build script has no hook for extra options, so add them in a copy.
 sed "s|-Dcpp_link_args=-static-libstdc++|-Dcpp_link_args=-static-libstdc++ $OPTS|" zb/scripts/build-android.sh > zb/scripts/build-android-ours.sh

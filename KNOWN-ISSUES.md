@@ -1,6 +1,6 @@
 # Known issues
 
-What still needs fixing, most important first. State of v0.7.0, 2026-12-27. Solved and outdated entries are removed before every release, see
+What still needs fixing, most important first. State of v0.7.1, 2026-12-28. Solved and outdated entries are removed before every release, see
 [WORKFLOW.md](WORKFLOW.md#before-a-release). What each fix did is in [driver/README.md](driver/README.md).
 
 ## Warning: flashes of pure colour are possible in some programs
@@ -32,6 +32,11 @@ What still needs fixing, most important first. State of v0.7.0, 2026-12-27. Solv
 - **Not cured** by v0.6.4 with `PANVK_VERTEX_AHEAD=0`, so early vertex work is very likely not the cause.
 - **Not known:** whether the driver or the emulator causes it. The phone's own driver has not been compared yet.
 
+## Bioshock Infinite in Peanuts: nothing is drawn after the intro videos
+
+- **Reported** on 2026-12-27, see [issue #15](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/15). The videos play, then the picture stays empty.
+- **Not looked into yet.** The report does not name the driver version, and it is not known whether the driver or the emulator causes it.
+
 ## Batman: Arkham Asylum freezes for about 5 seconds
 
 - **Seen** in one session with v0.5.2: three freezes of about 5.07 s each, and uneven frames near 30 fps. The log shows no GPU error.
@@ -43,12 +48,6 @@ What still needs fixing, most important first. State of v0.7.0, 2026-12-27. Solv
 - **What:** v0.7.0 makes the frames even while standing still. While walking the speed still drops below a limit of 40 fps, with hardly a difference
   to the version before.
 - **Ruled out** in one walk: new shaders and the conversion of textures. **Suspected, not proven:** memory, Android reported that it was running low.
-
-## Wrong pictures with more than 16 vertex inputs
-
-- **What:** a program that uses 17 to 32 vertex inputs or vertex buffers gets wrong data, and the driver writes past the end of a list. DXVK allows up to 32.
-- **Who notices:** no game is known to be affected. Seen with a test made for it.
-- **Next:** fixed by patch 0094, which is planned for v0.7.1.
 
 ## Tessellated draws are slower than on the phone's own driver
 
@@ -69,7 +68,7 @@ What still needs fixing, most important first. State of v0.7.0, 2026-12-27. Solv
 - **Slower than before:** 9600 patches that all have level 32 take about 10% longer than with v0.4.0.
 - **What is left:** in small draws that run side by side, one thread still makes all triangles of a patch, and a batch ends at every barrier. Draws whose
   shaders write memory or that count statistics still use the old way. With high levels everywhere, drawing the triangles is the slow part, not making them.
-- **May explain** [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1), a game that uses such draws and ran at 7 to 9 fps with v0.3.0 and at about 14 with v0.6.1. Not
+- **May explain** [issue #1](https://github.com/DanishSalute/panvk-danishsalute-g1-ultra/issues/1), a game that uses such draws and ran at 7 to 9 fps with v0.3.0 and at 12 to 14 since v0.5.0. Not
   proven, because its log does not say how many of its draws are tessellated.
 - **Next:** share high levels between threads in small draws too, as patch 0070 does in large ones.
 
@@ -109,7 +108,7 @@ What still needs fixing, most important first. State of v0.7.0, 2026-12-27. Solv
 - **Reading constants** in pixel shaders is the slowest part in `tools/pixeltest`: 3.8 ms against 1.1 on the phone's own driver (scene 4, 2026-12-21). Arithmetic takes about 7.5 ms
   against 6.8, textures and render passes are level.
 - **Draws that leave some colour targets out** hide nothing behind them. In a test made for it a full screen pass takes 2.8 ms, 1.2 on the phone's own driver.
-  How often games do that is not known. Next: a test build with a fix exists, it has to prove itself in a game.
+  How often games do that is not known. A test build with a fix brought nothing in the benchmark of a native 3D game. Next: try it in a heavier game.
 - **Hidden pixels** still get shaded in three cases where the phone's own driver skips them: shaders that write depth (22 ms against 5 in
   `TIME=60 KIND=3 tools/depthtest`), shaders that write the sample mask (`KIND=5`), and everything that Kraid compiled. Games rarely do the first two.
 - **Vertex work:** draws made by tessellation and geometry shaders do not use deferred vertex shading yet, because the memory they read is used

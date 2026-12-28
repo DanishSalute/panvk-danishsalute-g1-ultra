@@ -14,9 +14,9 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 
 | Where | Name |
 |---|---|
-| In the app's driver list | PanVK DanishSalute v0.7.0 (Mali-G1) |
-| File | `panvk_danishsalute_v0.7.0_mali-g1.adpkg.zip` |
-| Git tag and release | `v0.7.0` |
+| In the app's driver list | PanVK DanishSalute v0.7.1 (Mali-G1) |
+| File | `panvk_danishsalute_v0.7.1_mali-g1.adpkg.zip` |
+| Git tag and release | `v0.7.1` |
 
 - **0.3.0**, the middle number: something new or clearly faster
 - **0.2.1**, the last number: only fixes
@@ -24,7 +24,7 @@ To roll back a change, revert its commit (or remove its patch) and build again.
 - **1.0.0:** five games look right and run without crashes, three of them Windows games through DXVK, the gate passes, and someone has tested it
   on a second phone
 
-Every main version passes `check.sh` in both modes, a minor version after v0.6.0 a smaller part of it (see [WORKFLOW.md](../WORKFLOW.md)). Each is looked at in a game before it is released. v0.1.0-dev1 to v0.1.0-dev25 were development
+Every main version passes `check.sh` in both modes, a minor version after v0.6.0 a smaller part of it (see [WORKFLOW.md](../WORKFLOW.md)). v0.7.1 only had a short check and vktest. Each is looked at in a game before it is released. v0.1.0-dev1 to v0.1.0-dev25 were development
 builds, before this rule. The v2.0.0-g1fix packages are faux123's driver with small fixes, not these builds, even if their number is higher.
 
 ## vktest on the Find X9, 2026-12-13
@@ -252,17 +252,17 @@ Kraid for fragment shaders fixes stress.spill_helper_lanes and adds no new failu
   after (at most 2.8 ms). `PANVK_KBASE_ONE_READER=0` brings the old way back. In Fallout 4,
   standing still with a limit of 40 fps, 88% of the frames came exactly on time instead of 54%, and none took more than 40 ms instead of 12%.
 - 0093: a texture read takes its handle as one pair of constants. The two halves of a constant handle rarely ended up side by side, so both were copied to
-  registers before every read. Now they get one slot together. It saves instructions, but no gain in time could be measured on the phone.
+  registers before every read. Now they get one slot together. The benchmark of a native 3D game needs about 8% fewer arithmetic instructions, but is not faster.
   `BIFROST_MESA_DEBUG=notexfau` brings the copies back.
 - 0094: 32 vertex buffers and vertex inputs instead of 16. DXVK binds up to 32 without looking at the limit. The driver wrote past its list then, and
   inputs from 16 on read wrong data. In `tools/attribtest` every picture with 17 or more inputs was completely wrong before. Now all are exact, with 1 to
   32 inputs, instances, indirect draws and geometry shaders. A draw costs the processor the same as before.
 - 0095: `PANVK_PASS_STATS=<seconds>` writes a table for one frame to the log every so many seconds: size, targets, vertex time, pixel time and waiting time of
   each render pass, most expensive first. For programs that never present, `PANVK_PASS_STATS=<seconds>,<submits>` sets the length of a frame. Off by
-  default. With a table every 0.2 seconds a tiny render pass takes 52 to 58 us instead of 50 to 53, large ones cost the same. No game measured yet.
+  default. With a table every 0.2 seconds a tiny render pass takes 52 to 58 us instead of 50 to 53, large ones cost the same. Used in Fallout 4.
 - 0096: at the end of every render pass the driver waits until the geometry is ready, and a barrier right after it asked the GPU to wait for the same thing
   again. The driver now remembers the first wait. 20 small passes with a barrier each take 0.69 ms instead of 0.94 (6 runs each). In a recorded Fallout 4
-  frame 49 of 104 such waits go away, which should be less than half a millisecond. Not measured in a game yet.
+  frame 49 of 104 such waits go away, which should be less than half a millisecond. No gain in fps was seen in a game.
 - 0097: a fault of our own patch 0032. For a shader that needs more registers than there are, the compiler counted registers with numbers that were memory
   offsets by then, and could write past the end of its lists. A test shader with an array of 512 numbers crashed the compiler, now it compiles. 1201 game
   shaders compile to exactly the same code as before.
@@ -358,3 +358,5 @@ The stalls have not been measured in a game yet.
 | **v0.6.4** | none | the same driver as v0.6.4-beta1 under its release name |
 | v0.7.0-beta1 | patch 0092 | waits for the GPU end on time, so frames come more evenly. Passes the gate with and without Kraid. Ran in Fallout 4 and the benchmark of a native 3D game |
 | **v0.7.0** | none | the same driver as v0.7.0-beta1 under its release name |
+| v0.7.1-beta2 | patches 0093 to 0098 | 32 vertex inputs, two fixes in the shader compiler, a repeated wait less per render pass, a table of the cost of each pass. Passes a short check (screen, waits, shaders, vertex inputs, blending, all of vktest), the full gate was not run. Ran in Fallout 4, Skyrim and the benchmark of a native 3D game |
+| **v0.7.1** | none | the same driver as v0.7.1-beta2 under its release name. The switch wrapper also accepts `BIFROST_` switches |

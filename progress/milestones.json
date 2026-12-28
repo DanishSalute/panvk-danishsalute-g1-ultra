@@ -1,5 +1,5 @@
 {
- "version": "v0.7.0",
+ "version": "v0.7.1",
  "counting_since": "2026-12-24",
  "milestones": [
   {
@@ -34,6 +34,10 @@
       {
        "v": "v0.7.0",
        "x": 24.5
+      },
+      {
+       "v": "v0.7.1",
+       "x": 24.1
       }
      ],
      "goal": 15.4,
@@ -66,6 +70,10 @@
       {
        "v": "v0.7.0",
        "x": 5.1
+      },
+      {
+       "v": "v0.7.1",
+       "x": 4.9
       }
      ],
      "goal": 3.5,
@@ -98,6 +106,10 @@
       {
        "v": "v0.7.0",
        "x": 14.1
+      },
+      {
+       "v": "v0.7.1",
+       "x": 14.0
       }
      ],
      "goal": 10.4,
@@ -130,6 +142,10 @@
       {
        "v": "v0.7.0",
        "x": 41.0
+      },
+      {
+       "v": "v0.7.1",
+       "x": 37.6
       }
      ],
      "goal": 23.1,
@@ -162,6 +178,10 @@
       {
        "v": "v0.7.0",
        "x": 381
+      },
+      {
+       "v": "v0.7.1",
+       "x": 382
       }
      ],
      "goal": 335,
@@ -221,6 +241,10 @@
       {
        "v": "v0.7.0",
        "x": 56.2
+      },
+      {
+       "v": "v0.7.1",
+       "x": 56.7
       }
      ],
      "goal": 59.9,
@@ -253,6 +277,10 @@
       {
        "v": "v0.7.0",
        "x": 26.4
+      },
+      {
+       "v": "v0.7.1",
+       "x": 26.1
       }
      ],
      "goal": 24.3,
@@ -269,10 +297,14 @@
       {
        "v": "v0.7.0",
        "x": 88
+      },
+      {
+       "v": "v0.7.1",
+       "x": 84
       }
      ],
      "goal": 95,
-     "how": "time on the screen of every frame for 35 s, panel at 120 Hz. The value for v0.6.4 is a test build of v0.7.0 with its fix switched off"
+     "how": "time on the screen of every frame for 35 s, panel at 120 Hz. The value for v0.6.4 is a test build of v0.7.0 with its fix switched off. The value for v0.7.1 was taken with extra logging switched on"
     },
     {
      "t": "Fallout 4 walking for 60 s, limit 40 fps: slowest 5 seconds",
@@ -307,6 +339,10 @@
       {
        "v": "v0.7.0",
        "x": 18
+      },
+      {
+       "v": "v0.7.1",
+       "x": 18
       }
      ],
      "goal": 16,
@@ -331,6 +367,10 @@
       {
        "v": "v0.7.0",
        "x": 481
+      },
+      {
+       "v": "v0.7.1",
+       "x": 475
       }
      ],
      "goal": 49,
@@ -351,6 +391,10 @@
       {
        "v": "v0.7.0",
        "x": 377
+      },
+      {
+       "v": "v0.7.1",
+       "x": 392
       }
      ],
      "goal": 246,
@@ -472,6 +516,14 @@
       {
        "v": "v0.6.1",
        "x": 14.1
+      },
+      {
+       "v": "v0.7.0",
+       "x": 12.5
+      },
+      {
+       "v": "v0.7.1",
+       "x": 12.4
       }
      ],
      "goal": 30,

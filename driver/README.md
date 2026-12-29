@@ -4,6 +4,7 @@ Base: Mesa 5a07217 plus zenithblue-oss/panvk-kbase-android at cf70e02 (its relea
 
 - `Dockerfile`: build container (Ubuntu 26.04, NDK r29, Rust, LLVM 21)
 - `all.sh plain kraid`: builds the container and the named variants. Results go to `out/`
+- `clean.sh`: shows what the build takes on the disk and deletes old test builds. `all.sh` runs it after every build
 - `build.sh`: runs inside the container. Starts from a clean base and applies `patches/` in order on every build
 - `package.py kraid 0.1.0-dev2 <NDK folder>`: packs a driver with the switch wrapper
 - `kraid` is the same tree with `-Dpanfrost-rust=true`. Kraid is only used when `PAN_USE_KRAID` is set (cs, fs, vs, internal, all)

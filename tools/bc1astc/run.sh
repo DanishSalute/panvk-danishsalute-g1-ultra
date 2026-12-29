@@ -3,6 +3,7 @@
 # tree in the panvk-work volume, so the phone is not needed. Every ASTC block is decoded by Mesa's ASTC decoder.
 #   test_bc1astc: exact BC1 colours, per block class. NEAR=<n> makes endpoints n levels apart, as real encoders do.
 #   test_bc3astc: BC3 -> ASTC against today's BC3 -> ETC2 transcoder, colour and alpha in dB, on random blocks and pictures.
+# Needs the build folder of the variant plain: run driver/all.sh plain first. clean.sh deletes that folder after 7 days.
 # usage: tools/bc1astc/run.sh [blocks]
 set -e; export MSYS_NO_PATHCONV=1; cd "$(dirname "$0")"; H=$(pwd -W 2>/dev/null || pwd)
 docker run --rm -e NEAR -v panvk-work:/work:ro -v "$H:/t:ro" panvk-build bash -c "

@@ -9,8 +9,14 @@
 set -euo pipefail
 V=$1; shift; ZB_REV=cf70e02b918e1864cbcd746a7fefa57b96c673ce; MESA_REV=5a07217f034b3e50d8c7c7794f97a2df1742613b
 cd /work; git config --global user.name build; git config --global user.email build@localhost; git config --global --add safe.directory '*'
-[ -d zb/.git ] || git clone -q https://github.com/zenithblue-oss/panvk-kbase-android zb
-git -C zb checkout -q "$ZB_REV"
+# Only this one version and only the folders the build needs: about 50 MB instead of 4 GB. An older full copy is replaced, its built tools stay.
+if [ "$(git -C zb rev-parse -q --verify HEAD 2>/dev/null)" != "$ZB_REV" ] || [ ! -f zb/.git/shallow ]; then
+  rm -rf zb.new; git init -q zb.new; git -C zb.new remote add origin https://github.com/zenithblue-oss/panvk-kbase-android
+  git -C zb.new sparse-checkout set --no-cone '/*' '!/apps/' '!/validation/' '!/worklogs/'
+  git -C zb.new fetch -q --depth 1 --filter=blob:none origin "$ZB_REV"; git -C zb.new checkout -q --detach FETCH_HEAD
+  for d in build work; do [ ! -d zb/$d ] || mv zb/$d zb.new/; done
+  rm -rf zb; mv zb.new zb
+fi
 if ! git -C mesa rev-parse -q --verify refs/tags/ours-base >/dev/null 2>&1; then
   rm -rf mesa; git init -q mesa; git -C mesa remote add origin https://gitlab.freedesktop.org/mesa/mesa.git
   git -C mesa fetch -q --depth 1 origin "$MESA_REV"; git -C mesa checkout -q --detach FETCH_HEAD
@@ -33,7 +39,8 @@ sed "s|-Dcpp_link_args=-static-libstdc++|-Dcpp_link_args=-static-libstdc++ $OPTS
 if [ "$V" = kraid ]; then
   grep -q '^rust' zb/meson/android-aarch64.ini || sed -i "s|^strip = .*|&\nrust = ['rustc', '--target=aarch64-linux-android', '-Clinker=aarch64-linux-android29-clang']|" zb/meson/android-aarch64.ini
 fi
-export MESA=/work/mesa BDIR=/work/out-$V DDIR=/out/$V PATH="/usr/lib/ccache:$PATH"
+export MESA=/work/mesa BDIR=/work/out-$V DDIR=/out/$V PATH="/usr/lib/ccache:$PATH" CCACHE_MAXSIZE=1G
+mkdir -p "$BDIR"; touch "$BDIR/.last-build"  # clean.sh deletes build folders by the age of this file
 rm -f "$DDIR"/*.so
 time sh zb/scripts/build-android-ours.sh --profile g615-v11-csf --api 29 --ndk /opt/android-sdk/ndk
 ls -la "$DDIR"; sha256sum "$DDIR"/*.so

@@ -54,7 +54,8 @@ issue that only asks for a private contact, without details.
 
 ### Set up
 
-Fork the repository on GitHub, then:
+Fork the repository on GitHub. Untick "Copy the `main` branch only", because all work starts from `own-build`. Then make a branch for each change,
+with any name you like:
 
 ```bash
 git clone -b own-build https://github.com/<your name>/panvk-danishsalute-g1-ultra.git

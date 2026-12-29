@@ -49,7 +49,7 @@ issue that only asks for a private contact, without details.
 
 - Docker, Git and Python 3, callable as `python`. On Windows run the scripts in Git Bash, not in WSL.
 - To make a package and to test it: the Android NDK on your PC and `adb`. Set `NDK` to its folder, on Windows written like `C:/...`.
-- A lot of free disk space. The build container alone takes about 7 GB, the Mesa source and the build come on top.
+- About 15 GB of free disk space. See [Disk space](#disk-space).
 - A phone with a Mali-G1-Ultra for the tests. Without one you can still send a change. Say that it was not tested on a phone.
 
 ### Set up
@@ -65,6 +65,35 @@ bash driver/all.sh kraid
 
 The first run builds the container and downloads Mesa. The result is `driver/out/kraid/libvulkan_panfrost.so`, the log `driver/out/build-kraid.log`.
 Build once before you change anything, so that you know your setup works.
+
+### Disk space
+
+After the first build the setup takes about 5 GB: 4 GB for the container, and 1.2 GB for the Mesa source, one build and the compiler cache.
+The cache can grow to 1 GB. After every build `all.sh` cleans up by itself:
+
+- build folders of variants that you did not build for 7 days, and an older version of the container
+- test packages (`-dev`) older than 7 days. The newest 3 stay. Betas, releases and finished libraries are never deleted
+
+```bash
+bash driver/clean.sh          # shows what takes space, deletes nothing
+bash driver/clean.sh all      # when you are done: deletes everything the build put into Docker. Asks first
+```
+
+- Do not keep more copies of the Mesa source in the volume `panvk-work`. Each one with its build takes 1 GB or more, and no script deletes it.
+- Never let the disk run full during a build. Docker can then stop working until it is repaired.
+- **On Windows the disk file of Docker grows, but does not shrink by itself.** Deleted data leaves empty room in it that Docker uses again. To give that
+  room back to Windows, quit Docker Desktop, run `wsl --shutdown` (this stops all your WSL systems), open `diskpart` as administrator and type:
+
+  ```text
+  select vdisk file="C:\Users\<your name>\AppData\Local\Docker\wsl\disk\docker_data.vhdx"
+  attach vdisk readonly
+  compact vdisk
+  detach vdisk
+  exit
+  ```
+
+  The path is different if you moved Docker's data. Do not start Docker before `detach vdisk` is done. Never use "Reset to factory defaults" for this,
+  it deletes the data of all your projects.
 
 ### Make a patch
 
